@@ -3,6 +3,7 @@ import { describe, it, expect, beforeEach, vi, type Mock } from "vitest";
 vi.mock("@/lib/prisma", () => ({ prisma: { title: { findMany: vi.fn() }, review: { findMany: vi.fn() } } }));
 vi.mock("@/lib/tmdb", () => ({ getRecommendations: vi.fn() }));
 vi.mock("@/lib/trending", () => ({ getTrendingItems: vi.fn() }));
+vi.mock("@/lib/co-likes", () => ({ getCoLikeIndex: vi.fn().mockResolvedValue({ version: 1, candidates: () => [] }) }));
 
 import { prisma } from "@/lib/prisma";
 import { getRecommendations } from "@/lib/tmdb";

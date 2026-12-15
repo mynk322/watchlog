@@ -65,7 +65,8 @@ export function rankDiscovery(catalog: DiscoveryMovie[], entries: TasteEntry[], 
     const popularity = Math.min(1, Math.log1p(Math.max(0, movie.popularity ?? 0)) / Math.log(201));
     const quality = Math.max(0, Math.min(1, movie.voteAverage / 10));
     const freshness = dailyVariation(`${day}:${fingerprint}:${movieKey(movie)}`) * 0.045;
-    return { movie, score: 0.70 * popularity + 0.12 * quality + 0.38 * positive(movie) - 0.23 * negative(movie) + freshness };
+    const coLike = Math.max(0, Math.min(1, movie.coLikeScore ?? 0));
+    return { movie, score: 0.70 * popularity + 0.12 * quality + 0.38 * positive(movie) - 0.23 * negative(movie) + 0.95 * coLike + freshness };
   }).sort((a,b) => b.score - a.score || a.movie.tmdbId - b.movie.tmdbId);
 
   const result: DiscoveryMovie[] = [];

@@ -13,6 +13,7 @@ export interface DiscoveryMovie {
   shortRuntime?: boolean;
   voteAverage: number;
   popularity?: number;
+  coLikeScore?: number;
   watchUrl?: string | null;
 }
 

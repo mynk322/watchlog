@@ -4,7 +4,7 @@ const GENRE_IDS: Record<string, number> = {
   Mystery: 9648, Musical: 10402, Romance: 10749, Family: 10751, War: 10752,
 };
 
-export function mockTmdb({ movies, stats, popular }: ReturnType<typeof import("./movielens").loadMovieLens>) {
+export function mockTmdb({ movies, stats, popular, catalog }: ReturnType<typeof import("./movielens").loadMovieLens>) {
   let requests = 0;
   const candidates = Array.from(movies.values());
   const neighbors = new Map<number, number[]>();
@@ -52,7 +52,7 @@ export function mockTmdb({ movies, stats, popular }: ReturnType<typeof import(".
       let ids = neighbors.get(id);
       if (!ids) {
         // A deterministic stand-in for TMDB candidates, not a model of TMDB's ranking.
-        ids = candidates.flatMap((movie) => {
+        ids = catalog.flatMap((movie) => {
           if (movie.tmdbId === id) return [];
           const common = movie.genres.filter((genre) => seed.genres.includes(genre)).length;
           if (!common) return [];

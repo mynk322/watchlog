@@ -27,6 +27,8 @@ vi.mock("@/components/discovery-workspace", () => ({ DiscoveryWorkspace: () => n
 const DAY = "2026-07-16";
 const ACCOUNT_COUNT = 200;
 const SEED = 1797371400;
+const MODE = process.env.REC_EVAL_MODE ?? "warm";
+const TEMPORAL_CUTOFF = Date.parse("2017-01-01T00:00:00Z") / 1000;
 
 async function localRoutes() {
   const server = createServer(async (req, res) => {
@@ -86,12 +88,16 @@ function guestReplays(catalog: DiscoveryMovie[]) {
 }
 
 test("evaluates 200 taste accounts against held-out MovieLens likes", async () => {
+  expect(["cold", "warm", "temporal", "temporal-cold"]).toContain(MODE);
   const dbUrl = new URL(process.env.DATABASE_URL ?? "http://invalid");
   expect(dbUrl.protocol === "postgresql:" && dbUrl.hostname === "127.0.0.1" &&
     dbUrl.username === "watchlog_eval" && dbUrl.pathname === "/watchlog_rec_eval").toBe(true);
   const { prisma } = await import("@/lib/prisma");
-  const dataset = loadMovieLens(ACCOUNT_COUNT, SEED);
-  const { users, movies, popular } = dataset;
+  const { getCoLikeIndex } = await import("@/lib/co-likes");
+  const temporal = MODE.startsWith("temporal");
+  const usePeers = MODE === "warm" || MODE === "temporal";
+  const dataset = loadMovieLens(ACCOUNT_COUNT, SEED, temporal ? TEMPORAL_CUTOFF : undefined);
+  const { users, movies, popular, peerLikes } = dataset;
   const upstream = mockTmdb(dataset);
   const nativeFetch = globalThis.fetch;
   const server = await localRoutes();
@@ -141,6 +147,7 @@ test("evaluates 200 taste accounts against held-out MovieLens likes", async () =
     const nextDay = new Set(ids(rankDiscovery(catalog, entries, "For you", "2026-07-17")).slice(0, 10));
     return {
       user, api: ids(result.items), full, dayChange: full.slice(0, 10).filter((id) => !nextDay.has(id)).length / 10,
+      usedCoLikes: result.items.some((item) => item.coLikeScore !== undefined),
       starter: ids(rankDiscovery(STARTER_CATALOG, entries, "For you", DAY)),
       popular: unseen(popular, user), starterPopular: unseen(starterPopular, user),
       metadata: catalog.filter((m) => !starters.has(m.tmdbId) && m.genres.length > 0).length,
@@ -151,6 +158,24 @@ test("evaluates 200 taste accounts against held-out MovieLens likes", async () =
   try {
     expect(await prisma.profile.count()).toBe(0);
     expect((await fetch(server.base + "/api/recommendations")).status).toBe(401);
+    if (usePeers) {
+      const evalIds = new Set(users.map(({ id }) => id));
+      expect(peerLikes.every(({ userId, timestamp }) => !evalIds.has(userId) && (!temporal || timestamp < TEMPORAL_CUTOFF))).toBe(true);
+      for (let i = 0; i < peerLikes.length; i += 500) {
+        await prisma.title.createMany({
+          data: peerLikes.slice(i, i + 500).map(({ id, userId, timestamp, rating }) => {
+            const stat = dataset.stats.get(id)!;
+            return {
+              ...movies.get(id)!, userId: `peer-${userId}`, mediaType: "MOVIE", rating, status: "WATCHED",
+              addedAt: new Date(timestamp * 1000), watchedAt: new Date(timestamp * 1000),
+              voteAverage: 2 * (stat.sum + 15) / (stat.ratings + 5),
+            };
+          }),
+        });
+      }
+    }
+    const trained = await getCoLikeIndex();
+    expect(trained.peerCount).toBe(usePeers ? new Set(peerLikes.map(({ userId }) => userId)).size : 0);
     const results: Awaited<ReturnType<typeof runUser>>[] = [];
     let next = 0;
     // Per-account mutations are ordered; eight independent agents share the local server.
@@ -167,12 +192,16 @@ test("evaluates 200 taste accounts against held-out MovieLens likes", async () =
     }));
     const failure = agents.find((agent) => agent.status === "rejected");
     if (failure) throw failure.reason;
-    expect(await prisma.profile.count()).toBe(ACCOUNT_COUNT);
+    expect(await prisma.profile.count()).toBe(users.length);
     const watched = users.reduce((sum, user) => sum + user.train.length, 0);
-    expect(await prisma.title.count()).toBe(watched);
+    expect(await prisma.title.count()).toBe(watched + (usePeers ? peerLikes.length : 0));
+    expect(await getCoLikeIndex()).toBe(trained);
+    const usingCoLikes = results.filter((row) => row.usedCoLikes).length;
+    expect(usePeers ? usingCoLikes > 0 : usingCoLikes === 0).toBe(true);
     const columns = ["api", "full", "popular", "starter", "starterPopular"] as const;
     console.log("Baseline dataset:", JSON.stringify({
-      accounts: users.length, watched, heldOut: users.reduce((sum, user) => sum + user.heldOut.size, 0),
+      mode: MODE, accounts: users.length, peers: trained.peerCount, coLikeAccounts: usingCoLikes,
+      watched, heldOut: users.reduce((sum, user) => sum + user.heldOut.size, 0),
       movies: movies.size, starter: starters.size, starterMapped: starterPopular.length,
       cohorts: Object.fromEntries([...new Set(users.map((user) => user.genres[0]))].map((genre) =>
         [genre, users.filter((user) => user.genres[0] === genre).length])),
@@ -181,9 +210,23 @@ test("evaluates 200 taste accounts against held-out MovieLens likes", async () =
       column, summarize(results.map((row) => ({ user: row.user, recommendations: row[column], popular: row.popular })),
         movies, new Map(popular.map((id, index) => [id, index + 1]))),
     ])));
+    const popularity = new Map(popular.map((id, index) => [id, index + 1]));
+    console.log("By dominant training genre:", JSON.stringify(Object.fromEntries(
+      [...new Set(users.map((user) => user.genres[0]))].map((genre) => {
+        const group = results.filter((row) => row.user.genres[0] === genre);
+        const score = (column: "full" | "popular") => {
+          const { hitRate10, ndcg10, popularOverlap10 } = summarize(
+            group.map((row) => ({ user: row.user, recommendations: row[column], popular: row.popular })), movies, popularity);
+          const genreShare = group.reduce((n, row) => n + row[column].slice(0, 10)
+            .filter((id) => movies.get(id)?.genres.includes(genre)).length, 0) / (group.length * 10);
+          return { hitRate10, ndcg10, popularOverlap10, dominantGenreShare10: (genreShare * 100).toFixed(2) + "%" };
+        };
+        return [genre, { accounts: group.length, discover: score("full"), popularity: score("popular") }];
+      }),
+    )));
     const { user, api } = results[0];
     const inspectUser = `rec-eval-${user.id}`;
-    const originalTop = api[0];
+    const originalTop = api.find((id) => movies.has(id))!;
     await add(inspectUser, originalTop, "WATCHLIST");
     const requestCount = upstream.requests;
     const afterSave = await recommend(inspectUser);

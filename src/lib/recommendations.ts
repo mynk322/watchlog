@@ -3,13 +3,17 @@ import { prisma } from "./prisma";
 import { getRecommendations as tmdbRecommendations, type TmdbListItem } from "./tmdb";
 import { getTrendingItems } from "./trending";
 import { toTmdbMediaType } from "./dto";
+import { getCoLikeIndex } from "./co-likes";
 import type { MediaType, ProfileRecommendationDTO, TrendingDTO } from "./types";
 
 // Widen the candidate pool for a long, browsable list: more seed titles, several TMDB pages per
 // seed. Results are cached (per seed signature) so the extra calls only happen on a cold cache.
 const MAX_SEEDS = 12;
+const MAX_COLLABORATIVE_SEEDS = 40;
+const MIN_COLLABORATIVE_RESULTS = 20;
 const PAGES_PER_SEED = 3;
 const MAX_RESULTS = 200;
+const MAX_CACHE_USERS = 2000;
 const CACHE_TTL_MS = 30 * 60 * 1000;
 
 export interface RecommendationResult {
@@ -18,9 +22,13 @@ export interface RecommendationResult {
   personalized: boolean;
 }
 
-// Per-user in-memory cache keyed by a signature of the seed set, so recomputation only happens
-// when the user's watched/rated titles actually change (or the TTL lapses).
-const cache = new Map<string, { candidates: TrendingDTO[]; expiresAt: number }>();
+const cache = new Map<string, { signature: string; candidates: TrendingDTO[]; expiresAt: number }>();
+
+function remember(userId: string, signature: string, candidates: TrendingDTO[]) {
+  cache.delete(userId);
+  cache.set(userId, { signature, candidates, expiresAt: Date.now() + CACHE_TTL_MS });
+  if (cache.size > MAX_CACHE_USERS) cache.delete(cache.keys().next().value!);
+}
 
 function ownedKey(tmdbId: number, mediaType: MediaType): string {
   return `${tmdbId}:${mediaType}`;
@@ -168,21 +176,28 @@ export async function getRecommendationsForUser(userId: string): Promise<Recomme
   });
   const ownedKeys = new Set(owned.map((t) => ownedKey(t.tmdbId, t.mediaType)));
 
-  const seeds = owned
+  const watched = owned
     .filter((t) => t.status === "WATCHED")
     .sort(
       (a, b) => (b.rating ?? 0) - (a.rating ?? 0) || (b.watchedAt?.getTime() ?? 0) - (a.watchedAt?.getTime() ?? 0)
-    )
-    .slice(0, MAX_SEEDS);
+    );
+  const seeds = watched.slice(0, MAX_SEEDS);
 
   if (seeds.length === 0) {
     return { items: await trendingFallback(ownedKeys), personalized: false };
   }
 
-  // Signature includes the user, their seeds and ratings — so a fresh rating invalidates the cache.
-  const signature = `${userId}|${seeds.map((s) => `${s.tmdbId}:${s.mediaType}:${s.rating ?? ""}`).join(",")}`;
-  const hit = cache.get(signature);
-  if (hit && hit.expiresAt > Date.now()) return forCurrentLibrary(hit.candidates, ownedKeys);
+  const collaborativeSeeds = watched.filter((item) => (item.rating ?? 0) >= 4).slice(0, MAX_COLLABORATIVE_SEEDS);
+  const coLikes = collaborativeSeeds.length ? await getCoLikeIndex() : null;
+  const signature = `${coLikes?.version ?? ""}|${watched.slice(0, MAX_COLLABORATIVE_SEEDS).map((s) => `${s.tmdbId}:${s.mediaType}:${s.rating ?? ""}`).join(",")}`;
+  const hit = cache.get(userId);
+  if (hit?.signature === signature && hit.expiresAt > Date.now()) return forCurrentLibrary(hit.candidates, ownedKeys);
+
+  const collaborative = coLikes?.candidates(userId, collaborativeSeeds) ?? [];
+  if (collaborative.filter((item) => !ownedKeys.has(ownedKey(item.tmdbId, item.mediaType))).length >= MIN_COLLABORATIVE_RESULTS) {
+    remember(userId, signature, collaborative);
+    return forCurrentLibrary(collaborative, ownedKeys);
+  }
 
   const perSeed = await Promise.all(
     seeds.map(async (seed, idx) => {
@@ -215,6 +230,6 @@ export async function getRecommendationsForUser(userId: string): Promise<Recomme
     .sort((a, b) => b.score - a.score || b.item.voteAverage - a.item.voteAverage)
     .map(({ item }) => toDTO(item));
 
-  if (ranked.length > 0) cache.set(signature, { candidates: ranked, expiresAt: Date.now() + CACHE_TTL_MS });
+  if (ranked.length > 0) remember(userId, signature, ranked);
   return forCurrentLibrary(ranked, ownedKeys);
 }
