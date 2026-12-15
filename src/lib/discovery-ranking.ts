@@ -57,17 +57,18 @@ export function rankDiscovery(catalog: DiscoveryMovie[], entries: TasteEntry[], 
   const evidence = entries.reduce((sum, { action, movie }) =>
     sum + (movie.genres.length ? action === "love" ? 1 : action === "save" ? 0.2 : 0 : 0), 0);
   const confidence = evidence / (evidence + 5);
-  const hasCoLikes = catalog.some((movie) => (movie.coLikeScore ?? 0) > 0);
   const livePopularity = catalog.filter((movie) => movie.livePopularity).map((movie) => movie.popularity ?? 0);
   const editorialPriorCap = livePopularity.length > 0 ? Math.max(...livePopularity) * 0.15 : Infinity;
   const fingerprint = [...entriesByTitle.keys()].sort().join(",");
   const seen = new Set(entriesByTitle.keys());
-  const ranked = catalog.filter((movie) => {
+  const eligible = catalog.filter((movie) => {
     const key = movieKey(movie);
     if (seen.has(key) || !fitsMood(movie, mood)) return false;
     seen.add(key);
     return true;
-  }).map(movie => {
+  });
+  const hasCoLikes = eligible.some((movie) => (movie.coLikeScore ?? 0) > 0);
+  const ranked = eligible.map(movie => {
     const popularity = Math.min(1, Math.log1p(Math.max(0, movie.popularity ?? 0)) / Math.log(201));
     const quality = Math.max(0, Math.min(1, movie.voteAverage / 10));
     const freshness = dailyVariation(`${day}:${fingerprint}:${movieKey(movie)}`) * 0.045;

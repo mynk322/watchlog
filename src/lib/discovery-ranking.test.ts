@@ -61,6 +61,13 @@ describe("rankDiscovery", () => {
     expect(rankDiscovery([editorial, movie(2, ["Drama"], 60)], [], "For you", day)[0]).toBe(editorial);
   });
 
+  it("uses the cold blend when a mood hides all co-like candidates", () => {
+    const editorial = movie(1, ["Comedy"], 190);
+    const fresh = { ...movie(2, ["Comedy"], 60), livePopularity: true as const };
+    const coLike = { ...movie(3, ["Horror"], 100), coLikeScore: 1 };
+    expect(rankDiscovery([editorial, fresh, coLike], [], "Feel-good", day)[0]).toBe(fresh);
+  });
+
   it("accepts a short-runtime filter result without inventing an exact runtime", () => {
     const title = { ...movie(1, []), shortRuntime: true };
     expect(fitsMood(title, "Under 2 hours")).toBe(true);
