@@ -24,16 +24,49 @@ export async function DiscoveryPage({ view = "discover" }: { view?: DiscoveryVie
   }
   if (process.env.DATABASE_URL && process.env.TMDB_API_KEY) {
     try {
-      const { getRecommendationsForUser } = await import("@/lib/recommendations");
-      const { getTrendingItems } = await import("@/lib/trending");
-      const result = userId ? (await getRecommendationsForUser(userId)).items : await getTrendingItems();
+      const { getDiscoveryCandidates } = await import("@/lib/tmdb");
+      const [primary, wider] = await Promise.all([
+        (async () => {
+          try {
+            if (userId) return (await (await import("@/lib/recommendations")).getRecommendationsForUser(userId)).items;
+            return (await import("@/lib/trending")).getTrendingItems();
+          } catch { return []; }
+        })(),
+        getDiscoveryCandidates(),
+      ]);
+      const broad = wider.map((movie) => ({ ...movie, mediaType: "MOVIE" as const }));
       const starters = new Map(STARTER_CATALOG.map(m => [movieKey(m), m]));
-      const fresh: DiscoveryMovie[] = result.map(m => ({ ...m,
-        genres: m.genres.length ? m.genres : starters.get(movieKey(m))?.genres ?? [], runtime: m.runtime ?? starters.get(movieKey(m))?.runtime ?? null,
-        overview: m.overview ?? "", voteAverage: m.voteAverage ?? 0,
-      }));
-      catalog = [...fresh, ...STARTER_CATALOG.filter(m => !fresh.some(f => movieKey(f) === movieKey(m)))];
-      live = fresh.length > 0;
+      const additions = new Map(broad.map((movie) => [movieKey(movie), movie]));
+      const genresOr = (genres: string[] | undefined, fallback: string[] = []) => genres?.length ? genres : fallback;
+      const fresh: DiscoveryMovie[] = primary.map((m) => {
+        const extra = additions.get(movieKey(m));
+        const starter = starters.get(movieKey(m));
+        return {
+          ...m, shortRuntime: extra?.shortRuntime ?? starter?.shortRuntime,
+          genres: genresOr(m.genres, genresOr(extra?.genres, starter?.genres)),
+          runtime: m.runtime ?? extra?.runtime ?? starter?.runtime ?? null,
+          overview: m.overview ?? "", voteAverage: m.voteAverage ?? 0,
+          popularity: extra?.popularity ?? ("popularity" in m ? m.popularity : undefined),
+          livePopularity: extra?.livePopularity ?? ("livePopularity" in m ? m.livePopularity : undefined),
+        };
+      });
+      const merged = new Map(fresh.map((movie) => [movieKey(movie), movie]));
+      for (const movie of broad) {
+        const key = movieKey(movie);
+        if (merged.has(key)) continue;
+        const starter = starters.get(key);
+        merged.set(key, {
+          ...movie,
+          genres: genresOr(movie.genres, starter?.genres),
+          runtime: movie.runtime ?? starter?.runtime ?? null,
+          shortRuntime: movie.shortRuntime ?? starter?.shortRuntime,
+        });
+      }
+      for (const movie of STARTER_CATALOG) {
+        if (!merged.has(movieKey(movie))) merged.set(movieKey(movie), movie);
+      }
+      catalog = [...merged.values()];
+      live = fresh.length > 0 || broad.length > 0;
     } catch { /* An editorial shelf remains useful during an upstream outage. */ }
   }
   return <DiscoveryWorkspace key={userId ?? "guest"} storageScope={userId ?? undefined} initialTaste={initialTaste} initialView={view} catalog={catalog} library={library} signedIn={!!userId} authEnabled={enabled} live={live} libraryUnavailable={libraryUnavailable} />;

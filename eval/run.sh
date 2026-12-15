@@ -14,7 +14,10 @@ if [[ ! -f "$archive" ]]; then
     https://files.grouplens.org/datasets/movielens/ml-latest-small.zip -o "$archive.part"
   mv "$archive.part" "$archive"
 fi
-python3 eval/prepare.py "$archive" > eval/.data/movielens.json
+prepared="$(mktemp eval/.data/movielens.XXXXXX)"
+trap 'rm -f "$prepared"' EXIT
+python3 eval/prepare.py "$archive" > "$prepared"
+mv "$prepared" eval/.data/movielens.json
 
 password="$(node -p 'require("node:crypto").randomBytes(20).toString("hex")')"
 container="$(docker run --rm -d -e POSTGRES_USER=watchlog_eval -e POSTGRES_DB=watchlog_rec_eval \

@@ -1,15 +1,18 @@
 import { describe, it, expect, beforeEach, vi, type Mock } from "vitest";
 
-vi.mock("@/lib/prisma", () => ({ prisma: { title: { findMany: vi.fn() }, review: { findMany: vi.fn() } } }));
+vi.mock("@/lib/prisma", () => ({ prisma: { title: { findMany: vi.fn() }, review: { findMany: vi.fn() }, tasteSignal: { findMany: vi.fn() } } }));
 vi.mock("@/lib/tmdb", () => ({ getRecommendations: vi.fn() }));
 vi.mock("@/lib/trending", () => ({ getTrendingItems: vi.fn() }));
+vi.mock("@/lib/co-likes", () => ({ getCoLikeIndex: vi.fn().mockResolvedValue({ version: 1, candidates: () => [] }) }));
 
 import { prisma } from "@/lib/prisma";
 import { getRecommendations } from "@/lib/tmdb";
 import { getTrendingItems } from "@/lib/trending";
+import { getCoLikeIndex } from "@/lib/co-likes";
 import { getRecommendationsForUser, getProfileRecommendations } from "./recommendations";
 
 const titleMock = prisma.title as unknown as Record<string, Mock>;
+const feedbackMock = prisma.tasteSignal.findMany as unknown as Mock;
 const recMock = getRecommendations as unknown as Mock;
 const trendingMock = getTrendingItems as unknown as Mock;
 
@@ -40,6 +43,7 @@ const owned = (tmdbId: number, over: Record<string, unknown> = {}) => ({
 
 beforeEach(() => {
   vi.clearAllMocks();
+  feedbackMock.mockResolvedValue([]);
 });
 
 describe("getRecommendationsForUser", () => {
@@ -94,6 +98,36 @@ describe("getRecommendationsForUser", () => {
     const res = await getRecommendationsForUser("user-b");
     expect(res.personalized).toBe(false);
     expect(res.items.map((i) => i.tmdbId)).toEqual([5]);
+  });
+
+  it("restores a cleared pass to the collaborative candidates without changing seeds", async () => {
+    titleMock.findMany.mockResolvedValue([owned(10)]);
+    feedbackMock.mockResolvedValue([{ tmdbId: 100, mediaType: "MOVIE", updatedAt: new Date(), action: "pass" }]);
+    trendingMock.mockResolvedValue([]);
+    const candidates = vi.fn(async (_viewer: string, _seeds: unknown, excluded: Set<string>) =>
+      Array.from({ length: 21 }, (_, i) => ({
+        ...rec(100 + i), mediaType: "MOVIE" as const, alreadyAdded: null, coLikeScore: 1,
+      })).filter(({ tmdbId }) => !excluded.has(`${tmdbId}:MOVIE`)));
+    vi.mocked(getCoLikeIndex).mockResolvedValueOnce({ version: 1, peerCount: 3, candidates });
+    vi.mocked(getCoLikeIndex).mockResolvedValueOnce({ version: 1, peerCount: 3, candidates });
+
+    expect((await getRecommendationsForUser("restore-pass")).items.map(({ tmdbId }) => tmdbId)).not.toContain(100);
+    feedbackMock.mockResolvedValue([]);
+    expect((await getRecommendationsForUser("restore-pass")).items.map(({ tmdbId }) => tmdbId)).toContain(100);
+    expect(recMock).not.toHaveBeenCalled();
+  });
+
+  it("uses swipe-only loves as seeds and hides passes without seeding them", async () => {
+    titleMock.findMany.mockResolvedValue([]);
+    feedbackMock.mockResolvedValue([
+      { tmdbId: 1, mediaType: "MOVIE", updatedAt: new Date(), action: "love" },
+      { tmdbId: 2, mediaType: "MOVIE", updatedAt: new Date(), action: "pass" },
+    ]);
+    recMock.mockResolvedValue([rec(1), rec(2), rec(3)]);
+    trendingMock.mockResolvedValue([]);
+    const result = await getRecommendationsForUser("swipe-only");
+    expect(result.items.map(({ tmdbId }) => tmdbId)).toEqual([3]);
+    expect(recMock.mock.calls.map(([seed]) => seed)).toEqual([1, 1, 1]);
   });
 });
 

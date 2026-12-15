@@ -11,6 +11,7 @@ export interface TasteUser {
   heldOut: Set<number>;
   dislikes: Set<number>;
   genres: string[];
+  holdoutStart?: number;
 }
 
 function shuffle<T>(items: T[], seed: number) {
@@ -24,20 +25,30 @@ function shuffle<T>(items: T[], seed: number) {
   return items;
 }
 
-export function loadMovieLens(count: number, seed: number) {
+export function loadMovieLens(count: number, seed: number, temporal?: { peerCutoff: number; chronologicalUsers: boolean }) {
   const data = JSON.parse(readFileSync("eval/.data/movielens.json", "utf8")) as {
     movies: Movie[];
     users: Record<string, Record<string, Rating>>;
   };
   const movies = new Map(data.movies.map((movie) => [movie.tmdbId, movie]));
+  const cutoff = temporal?.peerCutoff;
+  const cutoffYear = cutoff === undefined ? Infinity : new Date(cutoff * 1000).getUTCFullYear();
+  const releasedBeforeSnapshot = (id: number) => (movies.get(id)?.releaseYear ?? Infinity) < cutoffYear;
+  const chronological = (a: RatedMovie, b: RatedMovie) => a.timestamp - b.timestamp || a.id - b.id;
   const cohorts = new Map<string, TasteUser[]>();
   for (const [id, ratings] of Object.entries(data.users)) {
     const rated = Object.entries(ratings).map(([movie, [rating, timestamp]]) => ({ id: Number(movie), rating, timestamp }));
     const liked = rated.filter((r) => r.rating >= 4);
     if (liked.length < 12) continue;
-    shuffle(liked, seed + Number(id));
+    if (cutoff === undefined) shuffle(liked, seed + Number(id));
     const holdoutCount = Math.round(liked.length * 0.25);
-    const train = liked.slice(holdoutCount).sort((a, b) => a.timestamp - b.timestamp || a.id - b.id);
+    const holdoutStart = temporal?.chronologicalUsers ? liked.sort(chronological).at(-holdoutCount)!.timestamp : cutoff;
+    if (cutoff !== undefined && holdoutStart !== undefined && holdoutStart < cutoff) continue;
+    const heldOut = holdoutStart === undefined ? liked.slice(0, holdoutCount) : liked.filter((row) => row.timestamp >= holdoutStart);
+    const train = (holdoutStart === undefined ? liked.slice(holdoutCount) : liked.filter((row) => row.timestamp < holdoutStart))
+      .sort(chronological);
+    if (train.length < 9 || heldOut.length < 3) continue;
+    if (temporal?.chronologicalUsers && heldOut.filter(({ id }) => releasedBeforeSnapshot(id)).length < 3) continue;
     const genreCounts = new Map<string, number>();
     for (const { id: tmdbId } of train) {
       for (const genre of movies.get(tmdbId)!.genres) {
@@ -50,13 +61,15 @@ export function loadMovieLens(count: number, seed: number) {
     bucket.push({
       id,
       train,
-      heldOut: new Set(liked.slice(0, holdoutCount).map((r) => r.id)),
-      dislikes: new Set(rated.filter((r) => r.rating <= 2).map((r) => r.id)),
+      heldOut: new Set(heldOut.map((r) => r.id)),
+      dislikes: new Set(rated.filter((r) => r.rating <= 2 && (holdoutStart === undefined || r.timestamp < holdoutStart)).map((r) => r.id)),
       genres,
+      holdoutStart,
     });
     cohorts.set(label, bucket);
   }
   const queues = [...cohorts].sort(([a], [b]) => a.localeCompare(b)).map(([, users], i) => shuffle(users, seed + i));
+  if (temporal && !temporal.chronologicalUsers) count = Math.min(count, queues.reduce((n, group) => n + group.length, 0));
   const users: TasteUser[] = [];
   for (let i = 0; users.length < count; i++) {
     if (queues.every((queue) => i >= queue.length)) throw new Error("Not enough eligible MovieLens users");
@@ -68,19 +81,23 @@ export function loadMovieLens(count: number, seed: number) {
 
   const evalUsers = new Set(users.map(({ id }) => id));
   const stats = new Map<number, { likes: number; ratings: number; sum: number }>();
+  const peerLikes: (RatedMovie & { userId: string })[] = [];
   for (const [userId, ratings] of Object.entries(data.users)) {
     if (evalUsers.has(userId)) continue;
-    for (const [movie, [rating]] of Object.entries(ratings)) {
+    for (const [movie, [rating, timestamp]] of Object.entries(ratings)) {
+      if (cutoff !== undefined && timestamp >= cutoff) continue;
       const id = Number(movie);
       const stat = stats.get(id) ?? { likes: 0, ratings: 0, sum: 0 };
       stat.likes += Number(rating >= 4);
       stat.ratings++;
       stat.sum += rating;
       stats.set(id, stat);
+      if (rating >= 4) peerLikes.push({ id, rating, timestamp, userId });
     }
   }
-  const popular = [...movies.keys()].sort((a, b) => (stats.get(b)?.likes ?? 0) - (stats.get(a)?.likes ?? 0) || a - b);
-  return { movies, users, stats, popular };
+  const catalog = [...movies.values()].filter(({ tmdbId }) => cutoff === undefined || stats.has(tmdbId) || releasedBeforeSnapshot(tmdbId));
+  const popular = catalog.map((movie) => movie.tmdbId).sort((a, b) => (stats.get(b)?.likes ?? 0) - (stats.get(a)?.likes ?? 0) || a - b);
+  return { movies, users, stats, popular, peerLikes, catalog };
 }
 
 function jaccard<T>(a: Set<T>, b: Set<T>) {
@@ -118,10 +135,11 @@ export function summarize(rows: { user: TasteUser; recommendations: number[]; po
       popularOverlap10: first10.filter((id) => popular.slice(0, 10).includes(id)).length / 10,
     };
   });
-  const averages = Object.fromEntries(Object.keys(metrics[0]).map((name) => {
-    const sum = metrics.reduce((total, row) => total + row[name as keyof typeof row], 0);
+  type MetricName = keyof typeof metrics[number];
+  const averages = Object.fromEntries((Object.keys(metrics[0]) as MetricName[]).map((name) => {
+    const sum = metrics.reduce((total, row) => total + row[name], 0);
     return [name, (100 * sum / rows.length).toFixed(2) + "%"];
-  }));
+  })) as Record<MetricName, string>;
   const rankValues = topLists.flatMap((list) => [...list].flatMap((id) => popularity.get(id) ?? []));
   return {
     ...averages,
