@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
+import { createHash } from "node:crypto";
 import { once } from "node:events";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -27,6 +28,9 @@ vi.mock("@/components/discovery-workspace", () => ({ DiscoveryWorkspace: () => n
 const DAY = "2026-07-16";
 const ACCOUNT_COUNT = 200;
 const SEED = 1797371400;
+const MODE = process.env.REC_EVAL_MODE ?? "warm";
+const SHARED_CUTOFF = process.env.REC_EVAL_TEMPORAL_SHARED === "1";
+const TEMPORAL_CUTOFF = Date.parse(SHARED_CUTOFF ? "2017-01-01T00:00:00Z" : "2011-01-01T00:00:00Z") / 1000;
 
 async function localRoutes() {
   const server = createServer(async (req, res) => {
@@ -63,29 +67,61 @@ async function localRoutes() {
   };
 }
 
-function guestReplays() {
+function guestReplays(catalog: DiscoveryMovie[]) {
   const replays = [
     { taste: "Horror", love: [503919], save: [210577], skip: [424694, 278] },
     { taste: "Rom-com", love: [313369], save: [120467], skip: [78, 640146] },
     { taste: "Animation", love: [129, 10681, 508442, 324857], save: [545611], skip: [1124, 424694] },
     { taste: "Mixed", love: [157336, 120467, 313369, 10681, 680, 508442, 503919], save: [129, 324857], skip: [] },
+    { taste: "Horror (concentrated)", love: [346364, 348, 19908], save: [], skip: [], focus: "Horror" },
+    { taste: "Rom-com (concentrated)", love: [13, 313369, 82693], save: [], skip: [], focus: "Romance" },
   ];
-  return replays.map(({ taste, love, save, skip }) => {
-    const entries: TasteEntry[] = STARTER_CATALOG.filter((m) => !skip.includes(m.tmdbId)).map((movie) => ({
-      movie, updatedAt: DAY, action: love.includes(movie.tmdbId) ? "love" : save.includes(movie.tmdbId) ? "save" : "dislike",
+  return replays.map(({ taste, love, save, skip, focus }) => {
+    const entries: TasteEntry[] = STARTER_CATALOG.map((movie) => ({
+      movie, updatedAt: DAY, action: love.includes(movie.tmdbId) ? "love" :
+        save.includes(movie.tmdbId) ? "save" : skip.includes(movie.tmdbId) ? "pass" : "dislike",
     }));
-    const picks = rankDiscovery(STARTER_CATALOG, entries, "For you", DAY);
-    return { taste, picks: picks.map((m) => m.title), moods: MOODS.map((mood) => rankDiscovery(STARTER_CATALOG, entries, mood, DAY).length) };
+    const consumed = new Set(entries.map(({ movie }) => movie.tmdbId));
+    const picks = rankDiscovery(catalog, entries, "For you", DAY);
+    expect(picks.every((pick) => !consumed.has(pick.tmdbId))).toBe(true);
+    expect(rankDiscovery(STARTER_CATALOG, entries, "For you", DAY)).toHaveLength(0);
+    const moods = MOODS.map((mood) => rankDiscovery(catalog, entries, mood, DAY).length);
+    expect(moods.every((count) => count > 0)).toBe(true);
+    if (focus) {
+      expect(entries.filter(({ action, movie }) => action === "love" && movie.genres.includes(focus))).toHaveLength(love.length);
+      if (picks.some((movie) => movie.genres.includes(focus))) {
+        expect(picks.slice(0, 3).some((movie) => movie.genres.includes(focus))).toBe(true);
+      }
+    }
+    return { taste, top: picks.slice(0, 3).map((m) => ({ title: m.title, genres: m.genres })), moods };
   });
 }
 
 test("evaluates 200 taste accounts against held-out MovieLens likes", async () => {
+  expect(["cold", "warm", "temporal", "temporal-cold"]).toContain(MODE);
   const dbUrl = new URL(process.env.DATABASE_URL ?? "http://invalid");
   expect(dbUrl.protocol === "postgresql:" && dbUrl.hostname === "127.0.0.1" &&
     dbUrl.username === "watchlog_eval" && dbUrl.pathname === "/watchlog_rec_eval").toBe(true);
   const { prisma } = await import("@/lib/prisma");
-  const dataset = loadMovieLens(ACCOUNT_COUNT, SEED);
-  const { users, movies, popular } = dataset;
+  const { getCoLikeIndex } = await import("@/lib/co-likes");
+  const temporal = MODE.startsWith("temporal");
+  const usePeers = MODE === "warm" || MODE === "temporal";
+  const dataset = loadMovieLens(ACCOUNT_COUNT, SEED, temporal ? {
+    peerCutoff: TEMPORAL_CUTOFF,
+    chronologicalUsers: !SHARED_CUTOFF,
+  } : undefined);
+  const { users, movies, popular, peerLikes } = dataset;
+  const historicalIds = new Set(popular);
+  const freeze = (catalog: DiscoveryMovie[]) => !temporal ? catalog : catalog
+    .filter((movie) => movie.mediaType === "MOVIE" && historicalIds.has(movie.tmdbId))
+    .map((movie) => {
+      const stat = dataset.stats.get(movie.tmdbId);
+      return {
+        ...movie,
+        voteAverage: stat ? 2 * (stat.sum + 15) / (stat.ratings + 5) : 6,
+        popularity: movie.livePopularity ? stat?.likes ?? 0 : 0,
+      };
+    });
   const upstream = mockTmdb(dataset);
   const nativeFetch = globalThis.fetch;
   const server = await localRoutes();
@@ -111,6 +147,7 @@ test("evaluates 200 taste accounts against held-out MovieLens likes", async () =
     request<{ items: TrendingDTO[]; personalized: boolean }>("GET", "/api/recommendations", userId);
   const ids = (items: { tmdbId: number }[]) => items.map((item) => item.tmdbId);
   const starters = new Set(ids(STARTER_CATALOG));
+  const scoredStarterCatalog = freeze(STARTER_CATALOG);
   const starterPopular = popular.filter((id) => starters.has(id));
   const unseen = (pool: number[], user: TasteUser) => {
     const owned = new Set(user.train.map((r) => r.id));
@@ -131,9 +168,14 @@ test("evaluates 200 taste accounts against held-out MovieLens likes", async () =
     const { catalog, library } = page.props as { catalog: DiscoveryMovie[]; library: DiscoveryLibraryItem[] };
     expect(library.length).toBe(user.train.length);
     const entries: TasteEntry[] = library.map((movie) => ({ movie, action: "love", updatedAt: DAY }));
+    const scoredCatalog = freeze(catalog);
+    const full = ids(rankDiscovery(scoredCatalog, entries, "For you", DAY));
+    const unfiltered = temporal ? ids(rankDiscovery(catalog, entries, "For you", DAY)) : full;
+    const nextDay = new Set(ids(rankDiscovery(scoredCatalog, entries, "For you", "2026-07-17")).slice(0, 10));
     return {
-      user, api: ids(result.items), full: ids(rankDiscovery(catalog, entries, "For you", DAY)),
-      starter: ids(rankDiscovery(STARTER_CATALOG, entries, "For you", DAY)),
+      user, api: ids(result.items), full, unfiltered, dayChange: full.slice(0, 10).filter((id) => !nextDay.has(id)).length / 10,
+      usedCoLikes: result.items.some((item) => item.coLikeScore !== undefined),
+      starter: ids(rankDiscovery(scoredStarterCatalog, entries, "For you", DAY)),
       popular: unseen(popular, user), starterPopular: unseen(starterPopular, user),
       metadata: catalog.filter((m) => !starters.has(m.tmdbId) && m.genres.length > 0).length,
       liveItems: catalog.filter((m) => !starters.has(m.tmdbId)).length,
@@ -143,6 +185,39 @@ test("evaluates 200 taste accounts against held-out MovieLens likes", async () =
   try {
     expect(await prisma.profile.count()).toBe(0);
     expect((await fetch(server.base + "/api/recommendations")).status).toBe(401);
+    if (temporal) {
+      if (!SHARED_CUTOFF) expect(users).toHaveLength(ACCOUNT_COUNT);
+      expect(users.every(({ train, holdoutStart }) => holdoutStart !== undefined &&
+        holdoutStart >= TEMPORAL_CUTOFF && train.every(({ timestamp }) => timestamp < holdoutStart))).toBe(true);
+    }
+    const ratings = usePeers ? peerLikes.filter(({ userId }) => Number(userId) % 2 === 0) : [];
+    const swipes = usePeers ? peerLikes.filter(({ userId }) => Number(userId) % 2 !== 0) : [];
+    if (usePeers) {
+      const evalIds = new Set(users.map(({ id }) => id));
+      expect(peerLikes.every(({ userId, timestamp }) => !evalIds.has(userId) && (!temporal || timestamp < TEMPORAL_CUTOFF))).toBe(true);
+      for (let i = 0; i < ratings.length; i += 500) {
+        await prisma.title.createMany({
+          data: ratings.slice(i, i + 500).map(({ id, userId, timestamp, rating }) => {
+            const stat = dataset.stats.get(id)!;
+            return {
+              ...movies.get(id)!, userId: `peer-${userId}`, mediaType: "MOVIE", rating, status: "WATCHED",
+              addedAt: new Date(timestamp * 1000), watchedAt: new Date(timestamp * 1000),
+              voteAverage: 2 * (stat.sum + 15) / (stat.ratings + 5),
+            };
+          }),
+        });
+      }
+      for (let i = 0; i < swipes.length; i += 500) {
+        await prisma.tasteSignal.createMany({
+          data: swipes.slice(i, i + 500).map(({ id, userId, timestamp }) => ({
+            userId: `peer-${userId}`, tmdbId: id, mediaType: "MOVIE", action: "love",
+            movie: movies.get(id)!, updatedAt: new Date(timestamp * 1000),
+          })),
+        });
+      }
+    }
+    const trained = await getCoLikeIndex();
+    expect(trained.peerCount).toBe(usePeers ? new Set(peerLikes.map(({ userId }) => userId)).size : 0);
     const results: Awaited<ReturnType<typeof runUser>>[] = [];
     let next = 0;
     // Per-account mutations are ordered; eight independent agents share the local server.
@@ -159,12 +234,19 @@ test("evaluates 200 taste accounts against held-out MovieLens likes", async () =
     }));
     const failure = agents.find((agent) => agent.status === "rejected");
     if (failure) throw failure.reason;
-    expect(await prisma.profile.count()).toBe(ACCOUNT_COUNT);
+    expect(await prisma.profile.count()).toBe(users.length);
     const watched = users.reduce((sum, user) => sum + user.train.length, 0);
-    expect(await prisma.title.count()).toBe(watched);
+    expect(await prisma.title.count()).toBe(watched + ratings.length);
+    expect(await prisma.tasteSignal.count()).toBe(swipes.length);
+    expect(await getCoLikeIndex()).toBe(trained);
+    const usingCoLikes = results.filter((row) => row.usedCoLikes).length;
+    expect(usePeers ? usingCoLikes > 0 : usingCoLikes === 0).toBe(true);
     const columns = ["api", "full", "popular", "starter", "starterPopular"] as const;
     console.log("Baseline dataset:", JSON.stringify({
-      accounts: users.length, watched, heldOut: users.reduce((sum, user) => sum + user.heldOut.size, 0),
+      mode: MODE, accounts: users.length, peers: trained.peerCount, coLikeAccounts: usingCoLikes,
+      ratingPeers: new Set(ratings.map(({ userId }) => userId)).size,
+      swipePeers: new Set(swipes.map(({ userId }) => userId)).size,
+      watched, heldOut: users.reduce((sum, user) => sum + user.heldOut.size, 0),
       movies: movies.size, starter: starters.size, starterMapped: starterPopular.length,
       cohorts: Object.fromEntries([...new Set(users.map((user) => user.genres[0]))].map((genre) =>
         [genre, users.filter((user) => user.genres[0] === genre).length])),
@@ -173,21 +255,50 @@ test("evaluates 200 taste accounts against held-out MovieLens likes", async () =
       column, summarize(results.map((row) => ({ user: row.user, recommendations: row[column], popular: row.popular })),
         movies, new Map(popular.map((id, index) => [id, index + 1]))),
     ])));
+    const popularity = new Map(popular.map((id, index) => [id, index + 1]));
+    if (temporal) {
+      const hash = createHash("sha256").update(JSON.stringify(users.map(({ id, train, heldOut }) => [id, train, [...heldOut]]))).digest("hex");
+      expect(results.every(({ full }) => full.every((id) => historicalIds.has(id)))).toBe(true);
+      console.log("Temporal candidate audit:", JSON.stringify({
+        cohortHash: hash, snapshot: new Date(TEMPORAL_CUTOFF * 1000).toISOString().slice(0, 10),
+        split: SHARED_CUTOFF ? "shared" : "per-user",
+        lateHoldoutLikes: users.reduce((sum, { heldOut }) => sum + [...heldOut].filter((id) => !historicalIds.has(id)).length, 0),
+        preFilterUnavailableTop10: results.reduce((sum, { unfiltered }) => sum + unfiltered.slice(0, 10).filter((id) => !historicalIds.has(id)).length, 0),
+        unfiltered: summarize(results.map((row) => ({ user: row.user, recommendations: row.unfiltered, popular: row.popular })), movies, popularity),
+        hitMask: results.map(({ user, full }) => Number(full.slice(0, 10).some((id) => user.heldOut.has(id)))).join(""),
+      }));
+    }
+    console.log("By dominant training genre:", JSON.stringify(Object.fromEntries(
+      [...new Set(users.map((user) => user.genres[0]))].map((genre) => {
+        const group = results.filter((row) => row.user.genres[0] === genre);
+        const score = (column: "full" | "popular") => {
+          const { hitRate10, ndcg10, popularOverlap10 } = summarize(
+            group.map((row) => ({ user: row.user, recommendations: row[column], popular: row.popular })), movies, popularity);
+          const genreShare = group.reduce((n, row) => n + row[column].slice(0, 10)
+            .filter((id) => movies.get(id)?.genres.includes(genre)).length, 0) / (group.length * 10);
+          return { hitRate10, ndcg10, popularOverlap10, dominantGenreShare10: (genreShare * 100).toFixed(2) + "%" };
+        };
+        return [genre, { accounts: group.length, discover: score("full"), popularity: score("popular") }];
+      }),
+    )));
     const { user, api } = results[0];
     const inspectUser = `rec-eval-${user.id}`;
-    const originalTop = api[0];
+    const originalTop = api.find((id) => movies.has(id))!;
     await add(inspectUser, originalTop, "WATCHLIST");
     const requestCount = upstream.requests;
     const afterSave = await recommend(inspectUser);
+    const upstreamRequestsAfterSave = upstream.requests - requestCount;
     expect(ids(afterSave.items)).not.toContain(originalTop);
-    expect(upstream.requests).toBe(requestCount);
+    expect(upstreamRequestsAfterSave).toBe(0);
     expect(results.reduce((n, row) => n + row.metadata, 0)).toBeGreaterThan(0);
+    const guest = await DiscoveryPage({});
     console.log("Ranking probes:", JSON.stringify({
       savedStillRecommended: ids(afterSave.items).includes(originalTop),
-      upstreamRequestsAfterSave: upstream.requests - requestCount,
+      upstreamRequestsAfterSave,
       nonStarterWithGenres: results.reduce((n, row) => n + row.metadata, 0),
       nonStarterExposures: results.reduce((n, row) => n + row.liveItems, 0),
-      guests: guestReplays(),
+      dayOverDayTop10Change: (100 * results.reduce((n, row) => n + row.dayChange, 0) / results.length).toFixed(2) + "%",
+      guests: guestReplays(guest.props.catalog as DiscoveryMovie[]),
     }));
   } finally {
     vi.unstubAllGlobals();
