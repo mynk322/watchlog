@@ -16,12 +16,22 @@ export async function PUT(request: Request) {
   const movie = parseDiscoveryMovie(body?.movie);
   if (!movie || !isTasteAction(body?.action)) return Response.json({ error: "A valid movie and taste action are required." }, { status: 400 });
   const { tmdbId, mediaType } = movie;
-  await prisma.tasteSignal.upsert({
+  let signal;
+  if (body.onlyIfNewer === true) {
+    const time = typeof body.updatedAt === "string" ? Date.parse(body.updatedAt) : NaN;
+    if (!Number.isFinite(time) || time > Date.now() + 60_000) return Response.json({ error:"A valid choice timestamp is required for device sync." },{status:400});
+    const updatedAt = new Date(time);
+    const data = {userId,tmdbId,mediaType,action:body.action,movie:jsonMovie(movie),updatedAt};
+    // Both operations are conditional in the database: concurrent device edits cannot be overwritten by a stale retry.
+    await prisma.tasteSignal.createMany({data:[data],skipDuplicates:true});
+    await prisma.tasteSignal.updateMany({where:{userId,tmdbId,mediaType,updatedAt:{lt:updatedAt}},data});
+    signal = await prisma.tasteSignal.findUnique({where:{userId_tmdbId_mediaType:{userId,tmdbId,mediaType}}});
+  } else signal = await prisma.tasteSignal.upsert({
     where: { userId_tmdbId_mediaType: { userId, tmdbId, mediaType } },
     create: { userId, tmdbId, mediaType, action: body.action, movie: jsonMovie(movie) },
     update: { action: body.action, movie: jsonMovie(movie) },
   });
-  return Response.json({ ok: true });
+  return Response.json({ ok: true, entry:signal ? {movie:signal.movie,action:signal.action,updatedAt:signal.updatedAt.toISOString()} : undefined });
 }
 
 export async function DELETE(request: Request) {

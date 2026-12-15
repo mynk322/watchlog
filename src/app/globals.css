@@ -564,12 +564,12 @@ button, a { touch-action: manipulation; }
   .swipe-controls>button { min-width: 60px; font-size: 8px; gap: 2px; }
   .swipe-controls>button>span { width: 32px; height: 32px; }
   .swipe-controls svg { width: 18px; }
-  .deck-secondary>button { min-height: 28px; }
+  .deck-secondary>button { min-height: 44px; }
   .taste-milestone { display: none; }
   .bottom-nav { display: none; }
   .desktop-nav { display: flex; gap: 6px; }
   .desktop-nav a { font-size: 0; min-width: 30px; padding: 6px; }
-  .desktop-nav a svg { width: 19px; height: 19px; }
+  .desktop-nav a svg { display: block; width: 19px; height: 19px; }
   .swipe-toast { top: 55px; }
 }
 @media (prefers-reduced-motion: reduce) {

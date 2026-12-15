@@ -1,4 +1,8 @@
 import { spawnSync } from "node:child_process";
+import nextEnv from "@next/env";
+
+// Match Next's production .env* resolution before deciding whether migrations are required.
+nextEnv.loadEnvConfig(process.cwd(), false);
 
 // A secret-free preview is discovery-only. Production keeps the migration gate.
 if (!process.env.DATABASE_URL && process.env.VERCEL_ENV === "production") {

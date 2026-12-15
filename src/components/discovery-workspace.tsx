@@ -33,6 +33,7 @@ export function DiscoveryWorkspace({ initialView, catalog, library, signedIn, au
   const searchRef = useRef<HTMLInputElement>(null);
   const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const serverEntries = useMemo<TasteEntry[]>(() => library.map(m => ({ movie:m, action:m.status === "WATCHLIST" ? "save" : (m.rating ?? 0) >= 4 ? "love" : m.rating !== null && m.rating <= 2 ? "dislike" : "seen", updatedAt:"" })), [library]);
+  const explicitChoices = useMemo(() => mergeTasteEntries([],accountTaste,local),[accountTaste,local]);
   const entries = useMemo(() => mergeTasteEntries(serverEntries,accountTaste,local).map(e => ({...e,movie:catalog.find(m => movieKey(m) === movieKey(e.movie)) ?? e.movie})), [serverEntries, accountTaste, local, catalog]);
   const skipped = entries.filter(e => e.action === "pass").map(e => movieKey(e.movie));
   const loves = entries.filter(e => e.action === "love");
@@ -70,7 +71,8 @@ export function DiscoveryWorkspace({ initialView, catalog, library, signedIn, au
     if (!guest.length) return;
     // Existing account titles and feedback win over a pre-signup guest choice.
     const existing = new Set([...library.map(movieKey), ...initialTaste.map(e => movieKey(e.movie))]);
-    const incoming = guest.filter(e => !existing.has(movieKey(e.movie))).slice(0,500);
+    const batch = guest.slice(0,500);
+    const incoming = batch.filter(e => !existing.has(movieKey(e.movie)));
     void (async () => {
       const res = await fetch("/api/discovery/feedback", { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({ entries:incoming, expectedUserId:storageScope }), signal:AbortSignal.timeout(10000) }).catch(() => null);
       if (!res?.ok) return; // Keep guest choices intact if the account cannot be reached.
@@ -78,7 +80,14 @@ export function DiscoveryWorkspace({ initialView, catalog, library, signedIn, au
       if (!data || !Array.isArray(data.entries)) return;
       const merged = data.entries.map(parseTasteEntry).filter((e: TasteEntry | null): e is TasteEntry => e !== null);
       setAccountTaste(current => [...new Map([...merged,...current].map(e => [movieKey(e.movie),e])).values()]);
-      try { writeTaste(guest.slice(500)); } catch { /* Replaying is idempotent; keep the original as a retry. */ }
+      try {
+        // Remove only the exact imported versions; another tab may have added or edited a title while POST was in flight.
+        const consumed = new Map(batch.map(e => [movieKey(e.movie),e]));
+        writeTaste(getTasteSnapshot().filter(e => {
+          const old = consumed.get(movieKey(e.movie));
+          return !old || old.updatedAt !== e.updatedAt || old.action !== e.action;
+        }));
+      } catch { /* Replaying is idempotent; keep the original as a retry. */ }
     })();
   }, [signedIn, libraryUnavailable, storageScope, library, initialTaste]);
 
@@ -101,14 +110,16 @@ export function DiscoveryWorkspace({ initialView, catalog, library, signedIn, au
     return () => { clearTimeout(timer); controller.abort(); };
   }, [query, authEnabled, catalog]);
 
-  async function syncChoice(movie: DiscoveryMovie, entry?: TasteEntry) {
+  async function syncChoice(movie: DiscoveryMovie, entry?: TasteEntry, onlyIfNewer = false) {
     const res = await fetch("/api/discovery/feedback", {
       method: entry ? "PUT" : "DELETE", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(entry ? { movie: entry.movie, action: entry.action, expectedUserId:storageScope } : { tmdbId: movie.tmdbId, mediaType: movie.mediaType, expectedUserId:storageScope }),
+      body: JSON.stringify(entry ? { movie: entry.movie, action: entry.action, updatedAt:entry.updatedAt, onlyIfNewer, expectedUserId:storageScope } : { tmdbId: movie.tmdbId, mediaType: movie.mediaType, expectedUserId:storageScope }),
       signal: AbortSignal.timeout(10000),
     }).catch(() => null);
     if (!res?.ok) return false;
-    setAccountTaste(all => [...all.filter(e => movieKey(e.movie) !== movieKey(movie)), ...(entry ? [entry] : [])]);
+    const data = await res.json().catch(() => null);
+    const accepted = parseTasteEntry(data?.entry) ?? entry;
+    setAccountTaste(all => [...all.filter(e => movieKey(e.movie) !== movieKey(movie)), ...(accepted ? [accepted] : [])]);
     return true;
   }
 
@@ -119,7 +130,9 @@ export function DiscoveryWorkspace({ initialView, catalog, library, signedIn, au
     if (type === "save" && existing?.action === "save") { notify("Already in your watchlist. A good night is waiting."); return false; }
     try {
       const { entry } = recordTaste(movie,type,storageScope);
-      setUndo(h => [...h,{ movie,previous:existing }]);
+      // Undo removes an override when the old choice came from Title history; it must not create a new override of that history.
+      const previous = explicitChoices.find(e => movieKey(e.movie) === movieKey(movie));
+      setUndo(h => [...h,{ movie,previous }]);
       notify(type === "love" ? `Noted. More of what you loved about ${movie.title}.` : type === "dislike" ? "Got it. We’ll lean away from similar films." : type === "save" ? `Saved ${movie.title} for a good movie night.` : type === "pass" ? "Hidden from your picks. You can undo this." : "Added to watched.");
       if (signedIn) {
         setPending(true);
@@ -181,7 +194,7 @@ export function DiscoveryWorkspace({ initialView, catalog, library, signedIn, au
     setPending(true);
     try {
       for (const entry of getTasteSnapshot(storageScope)) {
-        if (!(await syncChoice(entry.movie,entry))) { notify("Account sync is unavailable. Your choices are still safe on this device."); return; }
+        if (!(await syncChoice(entry.movie,entry,true))) { notify("Account sync is unavailable. Your choices are still safe on this device."); return; }
       }
       notify("Your device choices are synced to your account.");
     } finally { setPending(false); }
