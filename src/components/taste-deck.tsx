@@ -8,21 +8,21 @@ import { movieKey, type DiscoveryMovie, type TasteAction, type TasteEntry } from
 import { MovieArt } from "./movie-art";
 import { MovieMeta } from "./movie-detail-dialog";
 
-export function TasteDeck({ catalog, entries, onAction, onUndo, canUndo }: {
+export function TasteDeck({ catalog, entries, onAction, onUndo, onRevisitSkipped, canUndo }: {
   catalog: DiscoveryMovie[]; entries: TasteEntry[]; onAction: (movie: DiscoveryMovie, action: TasteAction) => void;
-  onUndo: () => void; canUndo: boolean;
+  onUndo: () => void; onRevisitSkipped: () => void; canUndo: boolean;
 }) {
-  const [skipped, setSkipped] = useState<string[]>([]);
   const [direction, setDirection] = useState(0);
   const reduceMotion = useReducedMotion();
-  const rated = new Set(entries.filter(e => e.action !== "pass").map(e => movieKey(e.movie)));
-  const movie = catalog.find(m => !rated.has(movieKey(m)) && !skipped.includes(movieKey(m)));
+  const rated = new Set(entries.map(e => movieKey(e.movie)));
+  const movie = catalog.find(m => !rated.has(movieKey(m)));
+  const hasSkipped = entries.some(e => e.action === "pass");
   const loves = entries.filter(e => e.action === "love").length;
   const [completed, setCompleted] = useState(false);
   function act(action: TasteAction | "skip") {
     if (!movie) return;
     setDirection(action === "love" ? 1 : action === "dislike" ? -1 : 0);
-    if (action === "skip") setSkipped(s => [...s, movieKey(movie)]);
+    if (action === "skip") onAction(movie, "pass");
     else { onAction(movie, action); if (action === "love" && loves === 2) setCompleted(true); }
   }
   useEffect(() => {
@@ -49,8 +49,8 @@ export function TasteDeck({ catalog, entries, onAction, onUndo, canUndo }: {
           <MovieArt movie={movie} eager/><div className="swipe-card-shade"/><div className="swipe-card-top"><span>Have you seen this one?</span><span>{movie.genres[0] ?? "Discover"}</span></div><div className="swipe-card-copy"><h2>{movie.title}</h2><MovieMeta movie={movie}/><p>{movie.overview}</p></div>
         </motion.article></AnimatePresence></div>
         <div className="swipe-controls"><button className="swipe-dislike" onClick={() => act("dislike")}><span><ThumbsDown size={23}/></span>Not for me</button><button className="swipe-save" onClick={() => act("save")}><span><Bookmark size={22}/></span>Want to watch</button><button className="swipe-love" onClick={() => act("love")}><span><Heart size={25}/></span>Loved it</button></div>
-        <div className="deck-secondary"><button disabled={!canUndo && !skipped.length} onClick={() => skipped.length ? setSkipped(s => s.slice(0,-1)) : onUndo()}><RotateCcw size={15}/>Undo</button><button onClick={() => act("skip")}>Haven’t seen it <SkipForward size={16}/></button></div>
-      </> : <div className="empty-state"><Check size={34}/><h2>You’re all caught up.</h2><p>Your taste is saved. Take a look at your picks, or revisit the films you skipped.</p><Link href="/" className="primary-button">Find my next watch <ArrowRight size={17}/></Link>{skipped.length > 0 && <button className="text-link" onClick={() => setSkipped([])}>Revisit skipped films</button>}</div>}
+        <div className="deck-secondary"><button disabled={!canUndo} onClick={onUndo}><RotateCcw size={15}/>Undo</button><button onClick={() => act("skip")}>Haven’t seen it <SkipForward size={16}/></button></div>
+      </> : <div className="empty-state"><Check size={34}/><h2>You’re all caught up.</h2><p>Your taste is saved. Take a look at your picks, or revisit the films you skipped.</p><Link href="/" className="primary-button">Find my next watch <ArrowRight size={17}/></Link>{hasSkipped && <button className="text-link" onClick={onRevisitSkipped}>Revisit skipped films</button>}</div>}
     </section>
   </div>;
 }

@@ -7,7 +7,7 @@ export function fitsMood(movie: DiscoveryMovie, mood: Mood): boolean {
   if (mood === "Mind-bending") return movie.genres.some(g => ["Science Fiction", "Mystery", "Fantasy"].includes(g));
   if (mood === "Feel-good") return movie.genres.some(g => ["Comedy", "Family", "Animation", "Romance"].includes(g));
   if (mood === "On the edge") return movie.genres.some(g => ["Thriller", "Crime", "Action"].includes(g));
-  if (mood === "Under 2 hours") return movie.runtime !== null && movie.runtime < 120;
+  if (mood === "Under 2 hours") return movie.runtime === null ? movie.shortRuntime === true : movie.runtime < 120;
   return true;
 }
 
@@ -24,26 +24,57 @@ export function recommendationReason(movie: DiscoveryMovie, entries: TasteEntry[
   return seed?.overlap ? `Shares ${seed.movie.genres.find(g => movie.genres.includes(g))?.toLowerCase()} with ${seed.movie.title}` : "A little outside your usual orbit";
 }
 
+function genreSimilarity(a: string[], b: string[]) {
+  const common = a.filter((genre) => b.includes(genre)).length;
+  return common / (a.length + b.length - common || 1);
+}
+
+function dailyVariation(text: string) {
+  let hash = 2166136261;
+  for (const char of text) hash = Math.imul(hash ^ char.charCodeAt(0), 16777619);
+  hash = Math.imul(hash ^ (hash >>> 16), 0x45d9f3b);
+  return ((hash ^ (hash >>> 16)) >>> 0) / 2 ** 32;
+}
+
+function genreProfile(entries: TasteEntry[], weights: Partial<Record<TasteEntry["action"], number>>) {
+  const totals = new Map<string, number>();
+  let weightSum = 0;
+  for (const { movie, action } of entries) {
+    const weight = weights[action] ?? 0;
+    if (!weight || !movie.genres.length) continue;
+    weightSum += weight;
+    const contribution = weight / Math.sqrt(movie.genres.length);
+    for (const genre of movie.genres) totals.set(genre, (totals.get(genre) ?? 0) + contribution);
+  }
+  return (movie: DiscoveryMovie) => movie.genres.reduce((sum, genre) => sum + (totals.get(genre) ?? 0), 0) /
+    ((0.5 + weightSum) * Math.sqrt(Math.max(1, movie.genres.length)));
+}
+
 export function rankDiscovery(catalog: DiscoveryMovie[], entries: TasteEntry[], mood: Mood = "For you", day = new Date().toISOString().slice(0,10)): DiscoveryMovie[] {
-  const excluded = new Set(entries.map(e => movieKey(e.movie)));
-  const affinity = new Map<string, number>();
-  entries.forEach(e => {
-    const weight = e.action === "love" ? 2 : e.action === "dislike" ? -2 : e.action === "save" ? 0.35 : 0;
-    e.movie.genres.forEach(g => affinity.set(g, (affinity.get(g) ?? 0) + weight));
-  });
-  const seed = [...day].reduce((n,c) => n + c.charCodeAt(0), 0);
-  const ranked = catalog.filter(m => !excluded.has(movieKey(m)) && fitsMood(m, mood)).map(movie => {
-    const preference = movie.genres.reduce((s,g) => s + (affinity.get(g) ?? 0),0) / Math.max(movie.genres.length,1);
-    return { movie, score: preference + movie.voteAverage / 10 + ((movie.tmdbId * 17 + seed * 13) % 97) / 200 };
+  const entriesByTitle = new Map(entries.map((entry) => [movieKey(entry.movie), entry]));
+  const positive = genreProfile(entries, { love: 1, save: 0.2 });
+  const negative = genreProfile(entries, { dislike: 1 });
+  const fingerprint = [...entriesByTitle.keys()].sort().join(",");
+  const seen = new Set(entriesByTitle.keys());
+  const ranked = catalog.filter((movie) => {
+    const key = movieKey(movie);
+    if (seen.has(key) || !fitsMood(movie, mood)) return false;
+    seen.add(key);
+    return true;
+  }).map(movie => {
+    const popularity = Math.min(1, Math.log1p(Math.max(0, movie.popularity ?? 0)) / Math.log(201));
+    const quality = Math.max(0, Math.min(1, movie.voteAverage / 10));
+    const freshness = dailyVariation(`${day}:${fingerprint}:${movieKey(movie)}`) * 0.045;
+    return { movie, score: 0.70 * popularity + 0.12 * quality + 0.38 * positive(movie) - 0.23 * negative(movie) + freshness };
   }).sort((a,b) => b.score - a.score || a.movie.tmdbId - b.movie.tmdbId);
-  // Greedily balance the leading genres, without throwing away a user's strongest matches.
+
   const result: DiscoveryMovie[] = [];
-  const genres = new Map<string,number>();
   while (ranked.length) {
-    const candidates = ranked.slice(0,8);
-    const next = candidates.reduce((best,candidate) => candidate.score - (genres.get(candidate.movie.genres[0]) ?? 0) * 0.7 > best.score - (genres.get(best.movie.genres[0]) ?? 0) * 0.7 ? candidate : best);
+    const recent = result.slice(-4);
+    const adjusted = (candidate: typeof ranked[number]) => candidate.score - 0.10 *
+      recent.reduce((sum, previous) => sum + genreSimilarity(candidate.movie.genres, previous.genres), 0) / (recent.length || 1);
+    const next = ranked.slice(0, 8).reduce((best, candidate) => adjusted(candidate) > adjusted(best) ? candidate : best);
     result.push(next.movie);
-    genres.set(next.movie.genres[0], (genres.get(next.movie.genres[0]) ?? 0) + 1);
     ranked.splice(ranked.indexOf(next),1);
   }
   return result;

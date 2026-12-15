@@ -63,7 +63,7 @@ async function localRoutes() {
   };
 }
 
-function guestReplays() {
+function guestReplays(catalog: DiscoveryMovie[]) {
   const replays = [
     { taste: "Horror", love: [503919], save: [210577], skip: [424694, 278] },
     { taste: "Rom-com", love: [313369], save: [120467], skip: [78, 640146] },
@@ -71,11 +71,17 @@ function guestReplays() {
     { taste: "Mixed", love: [157336, 120467, 313369, 10681, 680, 508442, 503919], save: [129, 324857], skip: [] },
   ];
   return replays.map(({ taste, love, save, skip }) => {
-    const entries: TasteEntry[] = STARTER_CATALOG.filter((m) => !skip.includes(m.tmdbId)).map((movie) => ({
-      movie, updatedAt: DAY, action: love.includes(movie.tmdbId) ? "love" : save.includes(movie.tmdbId) ? "save" : "dislike",
+    const entries: TasteEntry[] = STARTER_CATALOG.map((movie) => ({
+      movie, updatedAt: DAY, action: love.includes(movie.tmdbId) ? "love" :
+        save.includes(movie.tmdbId) ? "save" : skip.includes(movie.tmdbId) ? "pass" : "dislike",
     }));
-    const picks = rankDiscovery(STARTER_CATALOG, entries, "For you", DAY);
-    return { taste, picks: picks.map((m) => m.title), moods: MOODS.map((mood) => rankDiscovery(STARTER_CATALOG, entries, mood, DAY).length) };
+    const consumed = new Set(entries.map(({ movie }) => movie.tmdbId));
+    const picks = rankDiscovery(catalog, entries, "For you", DAY);
+    expect(picks.every((pick) => !consumed.has(pick.tmdbId))).toBe(true);
+    expect(rankDiscovery(STARTER_CATALOG, entries, "For you", DAY)).toHaveLength(0);
+    const moods = MOODS.map((mood) => rankDiscovery(catalog, entries, mood, DAY).length);
+    expect(moods.every((count) => count > 0)).toBe(true);
+    return { taste, top: picks.slice(0, 3).map((m) => ({ title: m.title, genres: m.genres })), moods };
   });
 }
 
@@ -131,8 +137,10 @@ test("evaluates 200 taste accounts against held-out MovieLens likes", async () =
     const { catalog, library } = page.props as { catalog: DiscoveryMovie[]; library: DiscoveryLibraryItem[] };
     expect(library.length).toBe(user.train.length);
     const entries: TasteEntry[] = library.map((movie) => ({ movie, action: "love", updatedAt: DAY }));
+    const full = ids(rankDiscovery(catalog, entries, "For you", DAY));
+    const nextDay = new Set(ids(rankDiscovery(catalog, entries, "For you", "2026-07-17")).slice(0, 10));
     return {
-      user, api: ids(result.items), full: ids(rankDiscovery(catalog, entries, "For you", DAY)),
+      user, api: ids(result.items), full, dayChange: full.slice(0, 10).filter((id) => !nextDay.has(id)).length / 10,
       starter: ids(rankDiscovery(STARTER_CATALOG, entries, "For you", DAY)),
       popular: unseen(popular, user), starterPopular: unseen(starterPopular, user),
       metadata: catalog.filter((m) => !starters.has(m.tmdbId) && m.genres.length > 0).length,
@@ -179,15 +187,18 @@ test("evaluates 200 taste accounts against held-out MovieLens likes", async () =
     await add(inspectUser, originalTop, "WATCHLIST");
     const requestCount = upstream.requests;
     const afterSave = await recommend(inspectUser);
+    const upstreamRequestsAfterSave = upstream.requests - requestCount;
     expect(ids(afterSave.items)).not.toContain(originalTop);
-    expect(upstream.requests).toBe(requestCount);
+    expect(upstreamRequestsAfterSave).toBe(0);
     expect(results.reduce((n, row) => n + row.metadata, 0)).toBeGreaterThan(0);
+    const guest = await DiscoveryPage({});
     console.log("Ranking probes:", JSON.stringify({
       savedStillRecommended: ids(afterSave.items).includes(originalTop),
-      upstreamRequestsAfterSave: upstream.requests - requestCount,
+      upstreamRequestsAfterSave,
       nonStarterWithGenres: results.reduce((n, row) => n + row.metadata, 0),
       nonStarterExposures: results.reduce((n, row) => n + row.liveItems, 0),
-      guests: guestReplays(),
+      dayOverDayTop10Change: (100 * results.reduce((n, row) => n + row.dayChange, 0) / results.length).toFixed(2) + "%",
+      guests: guestReplays(guest.props.catalog as DiscoveryMovie[]),
     }));
   } finally {
     vi.unstubAllGlobals();

@@ -16,6 +16,7 @@ export function mockTmdb({ movies, stats, popular }: ReturnType<typeof import(".
       media_type: "movie",
       genres: movie.genres.map((name) => ({ name })),
       genre_ids: movie.genres.flatMap((name) => GENRE_IDS[name] ?? []),
+      runtime: 80 + movie.tmdbId % 80,
       release_date: movie.releaseYear ? `${movie.releaseYear}-01-01` : undefined,
       poster_path: null,
       backdrop_path: null,
@@ -31,6 +32,15 @@ export function mockTmdb({ movies, stats, popular }: ReturnType<typeof import(".
       const page = (Number(url.searchParams.get("page") ?? 1) - 1) * 20;
       const list = (ids: number[]) => Response.json({ results: ids.slice(page, page + 20).map((id) => rows.get(id)) });
       if (url.pathname === "/3/trending/all/week") return list(popular);
+      if (url.pathname === "/3/discover/movie") {
+        const genres = url.searchParams.get("with_genres")?.split("|").map(Number);
+        const maxRuntime = Number(url.searchParams.get("with_runtime.lte"));
+        return list(popular.filter((id) => {
+          const row = rows.get(id)!;
+          return (!genres || row.genre_ids.some((genre) => genres.includes(genre))) &&
+            (!maxRuntime || row.runtime <= maxRuntime);
+        }));
+      }
       const match = /^\/3\/movie\/(\d+)(?:\/(recommendations|credits|watch\/providers))?$/.exec(url.pathname);
       if (!match) return new Response(null, { status: 404 });
       const id = Number(match[1]);

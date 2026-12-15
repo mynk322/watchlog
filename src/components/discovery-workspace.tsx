@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "reac
 import { ArrowDown, ArrowRight, ArrowUpRight, Bookmark, Check, ChevronRight, Compass, Heart, Layers3, Plus, RotateCcw, Search, Share2, Shuffle, SlidersHorizontal, Sparkles, X } from "lucide-react";
 import { movieKey, type DiscoveryLibraryItem, type DiscoveryMovie, type TasteAction, type TasteEntry } from "@/lib/discovery-types";
 import { fitsMood, MOODS, rankDiscovery, recommendationReason, tasteGenres, type Mood } from "@/lib/discovery-ranking";
-import { getTasteServerSnapshot, getTasteSnapshot, recordTaste, restoreTaste, subscribeTaste } from "@/lib/discovery-store";
+import { getTasteServerSnapshot, getTasteSnapshot, recordTaste, restoreTaste, subscribeTaste, writeTaste } from "@/lib/discovery-store";
 import { getGhostItems } from "@/lib/ghost-watchlist";
 import { MovieArt } from "./movie-art";
 import { MovieDetailDialog, MovieMeta } from "./movie-detail-dialog";
@@ -93,6 +93,15 @@ export function DiscoveryWorkspace({ initialView, catalog, library, signedIn, au
     catch { notify("Couldn’t undo. Please check your browser storage."); }
   }
 
+  function revisitSkipped() {
+    try {
+      const entries = getTasteSnapshot();
+      const skipped = new Set(entries.filter(e => e.action === "pass").map(e => movieKey(e.movie)));
+      writeTaste(entries.filter(e => e.action !== "pass"));
+      setUndo(history => history.filter(item => !skipped.has(movieKey(item.movie))));
+    } catch { notify("Couldn’t restore skipped films."); }
+  }
+
   async function share(movie?: DiscoveryMovie) {
     const title = movie ? `${movie.title} — a Watchlog pick` : "My movie taste on Watchlog";
     const text = movie ? `Want to watch ${movie.title}${movie.releaseYear ? ` (${movie.releaseYear})` : ""} with me?` : `My movie taste: ${genres.slice(0,3).map(g => g.name).join(", ") || "still exploring"}. ${loves.slice(0,3).map(e => e.movie.title).join(" · ")}`;
@@ -121,7 +130,7 @@ export function DiscoveryWorkspace({ initialView, catalog, library, signedIn, au
       <section className="watchlist-strip"><span className="strip-icon"><Bookmark size={24}/></span><div><h3>{saved.length ? "Your next movie night is already taking shape." : "Your “we should watch that” list. Finally, in one place."}</h3><p>{saved.length ? `${saved.length} ${saved.length === 1 ? "film" : "films"} saved for whenever the mood strikes.` : "Tap + on any film. Less remembering, more watching."}</p></div><Link href="/library" className="text-link">My watchlist <ArrowRight size={16}/></Link></section>
       <section className="search-section" aria-labelledby="search-title"><div className="section-title"><div><p className="eyebrow">Something in mind?</p><h2 id="search-title">Find an old love. Or a new one.</h2></div></div><div className="catalog-search"><Search size={20}/><input ref={searchRef} type="search" value={query} onChange={e => {setQuery(e.target.value);setSearchResults([]);}} placeholder={authEnabled ? "Search movies and series…" : "Search the starter collection…"} aria-label="Search movies and series"/>{query && <button aria-label="Clear search" onClick={() => {setQuery("");setSearchResults([]);}}><X size={18}/></button>}</div>{query && <><p className="search-feedback" role="status">{searchState || `${found.length} ${found.length === 1 ? "film" : "films"} found`}{!authEnabled && " · Preview searches the starter collection."}</p><div className="movie-grid">{found.map(m => movieCard(m,false))}</div></>}</section>
     </>}
-    {initialView === "swipe" && <TasteDeck catalog={catalog} entries={entries} onAction={action} onUndo={undoLast} canUndo={!!undo.length}/>}
+    {initialView === "swipe" && <TasteDeck catalog={catalog} entries={entries} onAction={action} onUndo={undoLast} onRevisitSkipped={revisitSkipped} canUndo={!!undo.length}/>}
     {initialView === "library" && <>
       <div className="page-heading"><div><p className="eyebrow">Your own little cinema</p><h1>Good films. <em>Kept close.</em></h1><p>For a quiet Tuesday. For a big night in. For you.</p></div><Link href="/" className="secondary-button"><Plus size={17}/>Find a film</Link></div>
       {!signedIn && <div className="device-notice"><Bookmark size={17}/><p>Saved on this device.{authEnabled ? <> <Link href="/sign-up">Create a free account</Link> to sync your collection.</> : " Your collection stays in this browser."}</p></div>}

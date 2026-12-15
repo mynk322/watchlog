@@ -21,6 +21,7 @@ export interface TmdbListItem {
   popularity: number;
   genres: string[];
   runtime: number | null;
+  shortRuntime?: boolean;
 }
 
 export interface DirectorCredit {
@@ -341,6 +342,45 @@ export async function getTrending(window: "day" | "week" = "week", pages = 1): P
 
   trendingCacheStore.set(cacheKey, { data: results, expiresAt: Date.now() + TRENDING_CACHE_TTL_MS });
   return results;
+}
+
+const DISCOVERY_LISTS: Record<string, string>[] = [
+  ...Array.from({ length: 5 }, (_, index) => ({ page: String(index + 1) })),
+  { with_genres: "27" },
+  { with_genres: "16" },
+  { with_genres: "10749" },
+  { with_genres: "878|9648|14" },
+  { with_genres: "53|80|28" },
+  { "with_runtime.lte": "119" },
+];
+
+let discoveryCache: { until: number; items: Promise<TmdbListItem[]> } | undefined;
+
+export function getDiscoveryCandidates() {
+  if (discoveryCache && discoveryCache.until > Date.now()) return discoveryCache.items;
+  const items = Promise.all(DISCOVERY_LISTS.map(async (filters) => {
+    try {
+      const { results } = await tmdbFetch<{ results: RawSearchItem[] }>("/discover/movie", {
+        sort_by: "popularity.desc", include_adult: "false", ...filters,
+      });
+      return results.map((row) => ({
+        ...normalizeItem(row, "movie"),
+        shortRuntime: Boolean(filters["with_runtime.lte"]),
+      }));
+    } catch {
+      return [];
+    }
+  })).then((lists) => {
+    const deduped = new Map<number, TmdbListItem>();
+    for (const item of lists.flat()) {
+      const previous = deduped.get(item.tmdbId);
+      if (!previous || item.shortRuntime) deduped.set(item.tmdbId, item);
+    }
+    if (deduped.size === 0) discoveryCache = undefined;
+    return [...deduped.values()];
+  });
+  discoveryCache = { items, until: Date.now() + TRENDING_CACHE_TTL_MS };
+  return items;
 }
 
 /**

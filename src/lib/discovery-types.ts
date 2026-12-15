@@ -10,7 +10,9 @@ export interface DiscoveryMovie {
   overview: string;
   genres: string[];
   runtime: number | null;
+  shortRuntime?: boolean;
   voteAverage: number;
+  popularity?: number;
   watchUrl?: string | null;
 }
 

@@ -64,6 +64,7 @@ export interface TrendingDTO {
   backdropUrl: string | null;
   overview: string;
   voteAverage: number;
+  popularity: number;
   genres: string[];
   runtime: number | null;
   alreadyAdded: TitleStatus | null;
