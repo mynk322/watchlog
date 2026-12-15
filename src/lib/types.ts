@@ -66,6 +66,8 @@ export interface TrendingDTO {
   voteAverage: number;
   popularity: number;
   coLikeScore?: number;
+  tmdbAffinity?: number;
+  livePopularity?: true;
   genres: string[];
   runtime: number | null;
   alreadyAdded: TitleStatus | null;

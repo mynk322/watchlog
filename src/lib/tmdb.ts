@@ -22,6 +22,7 @@ export interface TmdbListItem {
   genres: string[];
   runtime: number | null;
   shortRuntime?: boolean;
+  livePopularity?: true;
 }
 
 export interface DirectorCredit {
@@ -365,6 +366,7 @@ export function getDiscoveryCandidates() {
       });
       return results.map((row) => ({
         ...normalizeItem(row, "movie"),
+        livePopularity: true as const,
         shortRuntime: Boolean(filters["with_runtime.lte"]),
       }));
     } catch {

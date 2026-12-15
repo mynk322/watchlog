@@ -45,6 +45,22 @@ describe("rankDiscovery", () => {
     expect(rankDiscovery(catalog, [], "For you", day)).toEqual(first);
   });
 
+  it("leans on popularity without likes, then lets TMDB affinity break ties as evidence grows", () => {
+    const popular = movie(1, ["Drama"], 100);
+    const related = { ...movie(2, ["Drama"], 65), tmdbAffinity: 1 };
+    const likes = Array.from({ length: 20 }, (_, i) => feedback(movie(i + 10, ["Drama"]), "love"));
+    const catalog = [related, popular];
+    expect(rankDiscovery(catalog, [], "For you", day)[0]).toBe(popular);
+    expect(rankDiscovery(catalog, likes, "For you", day)[0]).toBe(related);
+  });
+
+  it("does not let stale editorial popularity crowd out fresh candidates", () => {
+    const editorial = movie(1, ["Drama"], 190);
+    const fresh = { ...movie(2, ["Drama"], 60), livePopularity: true as const };
+    expect(rankDiscovery([editorial, fresh], [], "For you", day)[0]).toBe(fresh);
+    expect(rankDiscovery([editorial, movie(2, ["Drama"], 60)], [], "For you", day)[0]).toBe(editorial);
+  });
+
   it("accepts a short-runtime filter result without inventing an exact runtime", () => {
     const title = { ...movie(1, []), shortRuntime: true };
     expect(fitsMood(title, "Under 2 hours")).toBe(true);

@@ -14,6 +14,8 @@ export interface DiscoveryMovie {
   voteAverage: number;
   popularity?: number;
   coLikeScore?: number;
+  tmdbAffinity?: number;
+  livePopularity?: true;
   watchUrl?: string | null;
 }
 

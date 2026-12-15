@@ -54,6 +54,12 @@ export function rankDiscovery(catalog: DiscoveryMovie[], entries: TasteEntry[], 
   const entriesByTitle = new Map(entries.map((entry) => [movieKey(entry.movie), entry]));
   const positive = genreProfile(entries, { love: 1, save: 0.2 });
   const negative = genreProfile(entries, { dislike: 1 });
+  const evidence = entries.reduce((sum, { action, movie }) =>
+    sum + (movie.genres.length ? action === "love" ? 1 : action === "save" ? 0.2 : 0 : 0), 0);
+  const confidence = evidence / (evidence + 5);
+  const hasCoLikes = catalog.some((movie) => (movie.coLikeScore ?? 0) > 0);
+  const livePopularity = catalog.filter((movie) => movie.livePopularity).map((movie) => movie.popularity ?? 0);
+  const editorialPriorCap = livePopularity.length > 0 ? Math.max(...livePopularity) * 0.15 : Infinity;
   const fingerprint = [...entriesByTitle.keys()].sort().join(",");
   const seen = new Set(entriesByTitle.keys());
   const ranked = catalog.filter((movie) => {
@@ -66,7 +72,14 @@ export function rankDiscovery(catalog: DiscoveryMovie[], entries: TasteEntry[], 
     const quality = Math.max(0, Math.min(1, movie.voteAverage / 10));
     const freshness = dailyVariation(`${day}:${fingerprint}:${movieKey(movie)}`) * 0.045;
     const coLike = Math.max(0, Math.min(1, movie.coLikeScore ?? 0));
-    return { movie, score: 0.70 * popularity + 0.12 * quality + 0.38 * positive(movie) - 0.23 * negative(movie) + 0.95 * coLike + freshness };
+    const taste = positive(movie);
+    const avoid = negative(movie);
+    if (hasCoLikes) return { movie, score: 0.70 * popularity + 0.12 * quality + 0.38 * taste - 0.23 * avoid + 0.95 * coLike + freshness };
+    const priorValue = Math.min(movie.livePopularity ? Infinity : editorialPriorCap, movie.popularity ?? 0);
+    const prior = Math.log1p(Math.min(350, Math.max(0, priorValue))) / Math.log(201);
+    const itemAffinity = Math.max(0, Math.min(1, movie.tmdbAffinity ?? 0));
+    return { movie, score: (1.10 - 0.30 * confidence) * prior + 0.10 * quality +
+      0.30 * taste + 0.14 * confidence * itemAffinity - 0.23 * avoid + freshness };
   }).sort((a,b) => b.score - a.score || a.movie.tmdbId - b.movie.tmdbId);
 
   const result: DiscoveryMovie[] = [];

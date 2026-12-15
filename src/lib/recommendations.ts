@@ -122,6 +122,7 @@ function toDTO(item: TmdbListItem): TrendingDTO {
     overview: item.overview,
     voteAverage: item.voteAverage,
     popularity: item.popularity,
+    livePopularity: true,
     genres: item.genres,
     runtime: item.runtime,
     alreadyAdded: null,
@@ -226,9 +227,10 @@ export async function getRecommendationsForUser(userId: string): Promise<Recomme
     });
   }
 
+  const maxScore = Math.max(1, ...[...scored.values()].map(({ score }) => score));
   const ranked = [...scored.values()]
     .sort((a, b) => b.score - a.score || b.item.voteAverage - a.item.voteAverage)
-    .map(({ item }) => toDTO(item));
+    .map(({ item, score }) => ({ ...toDTO(item), tmdbAffinity: score / maxScore }));
 
   if (ranked.length > 0) remember(userId, signature, ranked);
   return forCurrentLibrary(ranked, ownedKeys);
