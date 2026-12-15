@@ -14,6 +14,7 @@ import { STARTER_CATALOG } from "@/lib/starter-catalog";
 import type { DiscoveryLibraryItem, DiscoveryMovie, TasteEntry } from "@/lib/discovery-types";
 import type { TrendingDTO } from "@/lib/types";
 import { loadMovieLens, summarize, type TasteUser } from "./movielens";
+import { blendListResponses, budgetedTmdb } from "./live-tmdb";
 import { mockTmdb } from "./tmdb-fixture";
 
 const identity = new AsyncLocalStorage<string | null>();
@@ -29,6 +30,9 @@ const DAY = "2026-07-16";
 const ACCOUNT_COUNT = 200;
 const SEED = 1797371400;
 const MODE = process.env.REC_EVAL_MODE ?? "warm";
+const TMDB_SOURCE = process.env.REC_EVAL_TMDB_SOURCE ?? "fixture";
+const MATCHED_TMDB_SAMPLE = TMDB_SOURCE !== "fixture";
+const MATCHED_ACCOUNT_COUNT = 50;
 const SHARED_CUTOFF = process.env.REC_EVAL_TEMPORAL_SHARED === "1";
 const TEMPORAL_CUTOFF = Date.parse(SHARED_CUTOFF ? "2017-01-01T00:00:00Z" : "2011-01-01T00:00:00Z") / 1000;
 
@@ -103,8 +107,10 @@ function expectDisposableDatabase() {
     dbUrl.username === "watchlog_eval" && dbUrl.pathname === "/watchlog_rec_eval").toBe(true);
 }
 
-test("evaluates 200 taste accounts against held-out MovieLens likes", async () => {
+test("evaluates taste accounts against held-out MovieLens likes", async () => {
   expect(["cold", "warm", "temporal", "temporal-cold"]).toContain(MODE);
+  expect(["fixture", "matched-fixture", "live"]).toContain(TMDB_SOURCE);
+  if (MATCHED_TMDB_SAMPLE) expect(MODE).toBe("cold");
   expectDisposableDatabase();
   const { prisma } = await import("@/lib/prisma");
   const { getCoLikeIndex } = await import("@/lib/co-likes");
@@ -114,7 +120,12 @@ test("evaluates 200 taste accounts against held-out MovieLens likes", async () =
     peerCutoff: TEMPORAL_CUTOFF,
     chronologicalUsers: !SHARED_CUTOFF,
   } : undefined);
-  const { users, movies, popular, peerLikes } = dataset;
+  const { movies, popular, peerLikes } = dataset;
+  const users = MATCHED_TMDB_SAMPLE ? dataset.users.slice(0, MATCHED_ACCOUNT_COUNT) : dataset.users;
+  const selectedSeeds = MATCHED_TMDB_SAMPLE ? new Map(users.map((user) => [
+    `rec-eval-${user.id}`, new Set(user.train.toSorted((a, b) => b.rating - a.rating ||
+      b.timestamp - a.timestamp || b.id - a.id).slice(0, 2).map(({ id }) => id)),
+  ])) : null;
   const historicalIds = new Set(popular);
   const freeze = (catalog: DiscoveryMovie[]) => !temporal ? catalog : catalog
     .filter((movie) => movie.mediaType === "MOVIE" && historicalIds.has(movie.tmdbId))
@@ -128,13 +139,30 @@ test("evaluates 200 taste accounts against held-out MovieLens likes", async () =
     });
   const upstream = mockTmdb(dataset);
   const nativeFetch = globalThis.fetch;
+  const live = TMDB_SOURCE === "live" ? await budgetedTmdb(nativeFetch) : null;
   const server = await localRoutes();
   vi.stubEnv("TMDB_API_KEY", "offline-fixture");
   vi.stubEnv("CLERK_SECRET_KEY", "offline-fixture");
   vi.stubEnv("NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY", "offline-fixture");
   vi.stubGlobal("fetch", (input: URL | string, init?: RequestInit) => {
     const url = new URL(input);
-    if (url.hostname === "api.themoviedb.org") return Promise.resolve(upstream.respond(url));
+    if (url.hostname === "api.themoviedb.org") {
+      const seed = selectedSeeds && /^\/3\/movie\/(\d+)\/recommendations$/.exec(url.pathname);
+      if (seed) {
+        const seeds = selectedSeeds.get(identity.getStore() ?? "");
+        if (!seeds?.has(Number(seed[1])) || url.searchParams.get("page") !== "1") {
+          return Promise.resolve(Response.json({ results: [] }));
+        }
+        if (live) {
+          const similar = new URL(url);
+          similar.pathname = similar.pathname.replace(/recommendations$/, "similar");
+          return Promise.all([live.respond(url), live.respond(similar)])
+            .then(([recommendations, similarTitles]) => blendListResponses(recommendations, similarTitles));
+        }
+      }
+      if (live && (url.pathname === "/3/discover/movie" || url.pathname === "/3/trending/all/week")) return live.respond(url);
+      return Promise.resolve(upstream.respond(url));
+    }
     if (url.origin === server.base) return nativeFetch(input, init);
     throw new Error(`Unexpected network destination: ${url.origin}`);
   });
@@ -149,7 +177,8 @@ test("evaluates 200 taste accounts against held-out MovieLens likes", async () =
     request<{ title: DiscoveryLibraryItem }>("POST", "/api/titles", userId, { tmdbId, mediaType: "MOVIE", status });
   const recommend = (userId: string) =>
     request<{ items: TrendingDTO[]; personalized: boolean }>("GET", "/api/recommendations", userId);
-  const ids = (items: { tmdbId: number }[]) => items.map((item) => item.tmdbId);
+  const ids = (items: Pick<DiscoveryMovie, "tmdbId" | "mediaType">[]) =>
+    items.map(({ tmdbId, mediaType }) => mediaType === "MOVIE" ? tmdbId : -tmdbId);
   const starters = new Set(ids(STARTER_CATALOG));
   const scoredStarterCatalog = freeze(STARTER_CATALOG);
   const starterPopular = popular.filter((id) => starters.has(id));
@@ -159,13 +188,16 @@ test("evaluates 200 taste accounts against held-out MovieLens likes", async () =
   };
   async function runUser(user: TasteUser) {
     const userId = `rec-eval-${user.id}`;
-    for (const { id, rating } of user.train) {
+    for (const [order, { id, rating, timestamp }] of user.train.entries()) {
       const { title } = await add(userId, id, "WATCHED");
       const updated = await request<{ title: DiscoveryLibraryItem }>("PATCH", `/api/titles/${title.id}`, userId, { rating });
       expect(updated.title.rating).toBe(rating);
+      if (MATCHED_TMDB_SAMPLE) {
+        await prisma.title.update({ where: { id: title.id }, data: { watchedAt: new Date(timestamp * 1000 + order) } });
+      }
     }
     const result = await recommend(userId);
-    expect(result.personalized).toBe(true);
+    if (!MATCHED_TMDB_SAMPLE) expect(result.personalized).toBe(true);
     expect(new Set(ids(result.items)).size).toBe(result.items.length);
     expect(ids(result.items).filter((id) => user.train.some((r) => r.id === id))).toEqual([]);
     const page = await identity.run(userId, () => DiscoveryPage({}));
@@ -173,11 +205,14 @@ test("evaluates 200 taste accounts against held-out MovieLens likes", async () =
     expect(library.length).toBe(user.train.length);
     const entries: TasteEntry[] = library.map((movie) => ({ movie, action: "love", updatedAt: DAY }));
     const scoredCatalog = freeze(catalog);
-    const full = ids(rankDiscovery(scoredCatalog, entries, "For you", DAY));
+    const ranked = rankDiscovery(scoredCatalog, entries, "For you", DAY);
+    const full = ids(ranked);
     const unfiltered = temporal ? ids(rankDiscovery(catalog, entries, "For you", DAY)) : full;
     const nextDay = new Set(ids(rankDiscovery(scoredCatalog, entries, "For you", "2026-07-17")).slice(0, 10));
+    const top10 = MATCHED_TMDB_SAMPLE ? ranked.slice(0, 10) : [];
     return {
-      user, api: ids(result.items), full, unfiltered, candidates: ids(scoredCatalog),
+      user, api: ids(result.items), full, unfiltered, candidates: ids(scoredCatalog), top10,
+      personalized: result.personalized,
       dayChange: full.slice(0, 10).filter((id) => !nextDay.has(id)).length / 10,
       usedCoLikes: result.items.some((item) => item.coLikeScore !== undefined),
       starter: ids(rankDiscovery(scoredStarterCatalog, entries, "For you", DAY)),
@@ -307,6 +342,35 @@ test("evaluates 200 taste accounts against held-out MovieLens likes", async () =
         discover: report("full"),
         popularity: report("popular"),
       }));
+    }
+    if (MATCHED_TMDB_SAMPLE) {
+      const exposures = results.flatMap(({ top10 }) => top10);
+      const mapped = exposures.filter((movie) => movie.mediaType === "MOVIE" && movies.has(movie.tmdbId));
+      const jaccards = mapped.map((movie) => {
+        const reference = movies.get(movie.tmdbId)!.genres;
+        const genres = new Set(movie.genres);
+        return reference.filter((genre) => genres.has(genre)).length / (new Set([...genres, ...reference]).size || 1);
+      });
+      const diagnostics = live?.summary();
+      console.log("TMDB source audit:", JSON.stringify({
+        source: TMDB_SOURCE,
+        cohortHash: createHash("sha256").update(JSON.stringify(users.map(({ id, train, heldOut }) =>
+          [id, train, [...heldOut]]))).digest("hex"),
+        personalized: results.filter((row) => row.personalized).length,
+        exposures: exposures.length,
+        exposuresWithGenres: exposures.filter((movie) => movie.genres.length > 0).length,
+        mappedExposures: mapped.length,
+        meanMappedGenreJaccard: jaccards.reduce((sum, value) => sum + value, 0) / (jaccards.length || 1),
+        top10: results.map(({ top10 }) => top10.map(({ tmdbId, mediaType }) => `${mediaType}:${tmdbId}`)),
+        transport: diagnostics,
+      }));
+      if (diagnostics) {
+        expect(diagnostics.transportErrors, "Live TMDB needs a readable cache or an injected test token within the request budget").toBe(0);
+        expect(Object.keys(diagnostics.failures).filter((status) => status !== "404")).toEqual([]);
+        expect(diagnostics.unique).toBeGreaterThan(0);
+      }
+      expect(exposures.length).toBeGreaterThan(0);
+      return;
     }
     const { user, api } = results[0];
     const inspectUser = `rec-eval-${user.id}`;
