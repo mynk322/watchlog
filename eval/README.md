@@ -37,6 +37,24 @@ Initial matched audit (50 accounts; 214 live GETs):
 | MovieLens popularity | 54.00% | 14.03% | 13.80% | 100.00% |
 
 All 500 top-ten slots in each run had genres, but only 87 live slots mapped to MovieLens, versus 500 fixture slots. Mean genre Jaccard against MovieLens among mapped slots was 69.14% live versus 99.41% on the fixture. The two sources shared an average of 0.04 titles per user's top ten. In the six-account Romance-affinity subgroup, the live pool contained 4 of 63 held-out Romance likes versus 15 for the fixture; neither put any in the top ten. The live source missed nearly all known likes in this replay, but the offline labels cannot judge unmapped titles, and the fixture's synthetic source comes from the same dataset as the labels. Do not extrapolate these scores to live user satisfaction.
+
+Add `REC_EVAL_LIVE_QUALITY=1` to the live command to compare Watchlog's top ten with the first ten unseen titles from the same cached TMDB weekly trending snapshot. The extra report reuses those responses and issues no additional requests. It reports per-account means, plus observation counts (unavailable values are excluded, not scored as zero). It measures fit against the three most-liked genres, liked release decades and the most common inferred genre-based mood; recent release share (current year or two preceding years); TMDB vote average and count where both exist; pairwise genre diversity; trending overlap; and whether each generated “Shares …” claim matches the displayed metadata and a liked seed.
+
+The label-free consensus proxy counts picks that appear on the first recommendations page for both sampled liked seeds. Similar-title lists are not counted as consensus. This is agreement with a source already in the candidate pool, not an independent human judgment. Separately, the report counts held-out hits among MovieLens-mapped picks as a lower bound: a mapped title without a held-out like is not necessarily a bad recommendation.
+
+Cached live comparison (50 accounts; 500 slots per list; zero new reads):
+
+| Top-ten metric | Watchlog | TMDB weekly trending |
+| --- | ---: | ---: |
+| Genre / era / inferred mood fit | 68.2% / 7.0% / 57.2% | 52.0% / 0.0% / 43.6% |
+| TMDB mean vote average / vote count | 7.10 / 3,324 | 7.48 / 956 |
+| Recent share / genre diversity | 82.2% / 77.1% | 100.0% / 85.6% |
+| Weekly trending overlap | 67.2% | 100.0% |
+| Verified “Shares …” claims | 498 / 498 | 491 / 491 |
+| On both seeds' recommendation pages | 0 / 500 | 0 / 500 |
+| Known holdout matches / MovieLens-mapped picks | 1 / 87 | Not judgeable (0 mapped) |
+
+The vote metrics have metadata for 444 Watchlog slots and 500 trending slots. The fit scores favor Watchlog on this snapshot, while trending is newer and more genre-diverse. Neither source passed the two-seed agreement test; this small, first-page-only proxy should not be read as evidence of no broader consensus.
 - `api` runs the real server aggregation. Where co-likes have insufficient support, the fallback uses **offline TMDB fixture candidates**, sorted by genre overlap and year proximity, with popularity ties. The result is repeatable, but it does not measure actual TMDB candidate quality.
 - `full` passes the app's real server-loaded candidate list to the app's client ranker under the same fixture; `starter` runs that ranker over just its real editorial starter catalog. Both use the test users' known likes and a fixed day. `popular` is most-liked unseen across the mapped MovieLens catalog; `starterPopular` limits that same baseline to the editorial catalog. In particular, `api` and `popular` use different candidate retrieval, so their differences are not just attributable to ranking.
 - Metrics are per-user macro averages: hit rate, precision, binary NDCG, genre match, and known-dislike rate at 10, plus recall at 20. Missing slots count as no hits. Genre match is overlap with any of the three most-liked training genres, independently of the loader's metadata omissions. Coverage is the fraction of the **full mapped catalog** exposed in the top 20 across all 200 accounts, including for the restricted starter runs. Missing ratings are unknown, not dislikes; the known-dislike column only counts explicit ratings of 2 or lower.

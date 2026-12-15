@@ -85,6 +85,27 @@ export async function budgetedTmdb(nativeFetch: typeof fetch) {
     summary: () => ({
       reads, cached, unique: pending.size, requestLimit: REQUEST_LIMIT, transportErrors, failures: Object.fromEntries(failures),
     }),
+    async snapshot() {
+      const metadata = new Map<string, { vote_average?: number; vote_count?: number }>();
+      const recommendations = new Map<string, Set<string>>();
+      await Promise.all([...pending].map(async ([key, response]) => {
+        const url = new URL(key);
+        const { body } = await response;
+        const rows = (body as { results: {
+          id: number; media_type?: string; vote_average?: number; vote_count?: number;
+        }[] } | undefined)?.results ?? [];
+        const ids = new Set<string>();
+        for (const row of rows) {
+          if (row.media_type === "person") continue;
+          const id = `${row.id}:${row.media_type === "tv" ? "TV" : "MOVIE"}`;
+          ids.add(id);
+          metadata.set(id, row);
+        }
+        const seed = /^\/3\/movie\/(\d+)\/recommendations$/.exec(url.pathname);
+        if (seed) recommendations.set(`${seed[1]}:MOVIE`, ids);
+      }));
+      return { metadata, recommendations };
+    },
   };
 }
 
