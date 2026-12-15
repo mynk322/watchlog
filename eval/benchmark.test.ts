@@ -19,6 +19,7 @@ import { observeLiveQuality, summarizeLiveQuality } from "./live-quality";
 import { mockTmdb } from "./tmdb-fixture";
 import { blendSplit, writeBlendSnapshots } from "./blend-snapshot";
 import { paired, tuneBlend, validateBlend } from "./blend-tuning";
+import { auditBlendCohort, independentAccounts } from "./blend-cohort";
 
 const identity = new AsyncLocalStorage<string | null>();
 vi.mock("@clerk/nextjs/server", () => ({
@@ -465,6 +466,15 @@ test.skipIf(process.env.REC_EVAL_BLEND_PHASE !== "tune")("searches the tune-only
 test.skipIf(process.env.REC_EVAL_BLEND_PHASE !== "validate")("scores the locked blend on validation", async () => {
   console.log("Blend validation:", JSON.stringify(await validateBlend()));
 }, 60_000);
+
+test("excludes anyone in the original benchmark or either peer pool from the extended cohort", () => {
+  expect(independentAccounts(["bench", "standard", "temporal", "both", "new"],
+    new Set(["bench"]), new Set(["standard", "both"]), new Set(["temporal", "both"]))).toEqual(["new"]);
+});
+
+test.skipIf(process.env.REC_EVAL_BLEND_PHASE !== "cohort-preflight")("audits independent genre cohort feasibility before scoring", () => {
+  console.log("Blend cohort preflight:", JSON.stringify(auditBlendCohort(ACCOUNT_COUNT, SEED)));
+});
 
 test("scores an unmapped live movie using fit and consensus without counting it as a labeled miss", () => {
   const film = (tmdbId: number, releaseYear: number): DiscoveryMovie => ({

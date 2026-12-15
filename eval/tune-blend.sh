@@ -15,8 +15,11 @@ case "${1:-}" in
   validate)
     REC_EVAL_BLEND_PHASE=validate node_modules/.bin/vitest run --config eval/vitest.config.ts --reporter=verbose -t "scores the locked blend on validation"
     ;;
+  cohort-preflight)
+    REC_EVAL_BLEND_PHASE=cohort-preflight node_modules/.bin/vitest run --config eval/vitest.config.ts --reporter=verbose -t "audits independent genre cohort feasibility before scoring"
+    ;;
   *)
-    printf 'Usage: bash eval/tune-blend.sh {capture|tune|validate}\n' >&2
+    printf 'Usage: bash eval/tune-blend.sh {capture|tune|validate|cohort-preflight}\n' >&2
     exit 2
     ;;
 esac

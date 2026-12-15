@@ -111,7 +111,11 @@ export function loadMovieLens(count: number, seed: number, temporal?: { peerCuto
       (cutoff === undefined || timestamp < cutoff)).map(([name]) => name))].slice(0, 24);
     return names.length ? [[id, names] as const] : [];
   }));
-  return { movies, users, stats, popular, peerLikes, catalog, keywords };
+  return {
+    movies, users, stats, popular, peerLikes, catalog, keywords,
+    accountIds: Object.keys(data.users),
+    eligibleUsers: () => [...cohorts.values()].flat(),
+  };
 }
 
 function jaccard<T>(a: Set<T>, b: Set<T>) {
