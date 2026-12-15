@@ -70,7 +70,8 @@ export function DiscoveryWorkspace({ initialView, catalog, library, signedIn, au
     if (!guest.length) return;
     // Existing account titles and feedback win over a pre-signup guest choice.
     const existing = new Set([...library.map(movieKey), ...initialTaste.map(e => movieKey(e.movie))]);
-    const incoming = guest.filter(e => !existing.has(movieKey(e.movie))).slice(0,500);
+    const batch = guest.slice(0,500);
+    const incoming = batch.filter(e => !existing.has(movieKey(e.movie)));
     void (async () => {
       const res = await fetch("/api/discovery/feedback", { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({ entries:incoming, expectedUserId:storageScope }), signal:AbortSignal.timeout(10000) }).catch(() => null);
       if (!res?.ok) return; // Keep guest choices intact if the account cannot be reached.
@@ -78,7 +79,14 @@ export function DiscoveryWorkspace({ initialView, catalog, library, signedIn, au
       if (!data || !Array.isArray(data.entries)) return;
       const merged = data.entries.map(parseTasteEntry).filter((e: TasteEntry | null): e is TasteEntry => e !== null);
       setAccountTaste(current => [...new Map([...merged,...current].map(e => [movieKey(e.movie),e])).values()]);
-      try { writeTaste(guest.slice(500)); } catch { /* Replaying is idempotent; keep the original as a retry. */ }
+      try {
+        // Remove only the exact imported versions; another tab may have added or edited a title while POST was in flight.
+        const consumed = new Map(batch.map(e => [movieKey(e.movie),e]));
+        writeTaste(getTasteSnapshot().filter(e => {
+          const old = consumed.get(movieKey(e.movie));
+          return !old || old.updatedAt !== e.updatedAt || old.action !== e.action;
+        }));
+      } catch { /* Replaying is idempotent; keep the original as a retry. */ }
     })();
   }, [signedIn, libraryUnavailable, storageScope, library, initialTaste]);
 
