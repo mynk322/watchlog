@@ -48,3 +48,13 @@ export function restoreTaste(movie: DiscoveryMovie, previous?: TasteEntry, scope
   const entries = getTasteSnapshot(scope).filter(e => movieKey(e.movie) !== movieKey(movie));
   writeTaste(previous ? [previous, ...entries] : entries, scope);
 }
+
+export function mergeTasteEntries(library: TasteEntry[], account: TasteEntry[], local: TasteEntry[]) {
+  const all = new Map([...library,...account].map(e => [movieKey(e.movie),e]));
+  for (const entry of local) {
+    const current = all.get(movieKey(entry.movie));
+    // A later account edit (including one from another device) wins over a stale browser mirror.
+    if (!current || !current.updatedAt || Date.parse(entry.updatedAt) >= Date.parse(current.updatedAt)) all.set(movieKey(entry.movie),entry);
+  }
+  return [...all.values()];
+}

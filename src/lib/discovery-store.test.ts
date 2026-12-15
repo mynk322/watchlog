@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { STARTER_CATALOG } from "./starter-catalog";
-import { getTasteSnapshot, recordTaste, restoreTaste } from "./discovery-store";
+import { getTasteSnapshot, mergeTasteEntries, recordTaste, restoreTaste } from "./discovery-store";
 
 const movie = STARTER_CATALOG[0];
 beforeEach(() => {
@@ -11,6 +11,11 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("taste persistence", () => {
+  it("does not let an old browser mirror undo a later edit on another device", () => {
+    const local = {movie,action:"love" as const,updatedAt:"2026-12-01T12:00:00Z"};
+    const account = {...local,action:"dislike" as const,updatedAt:"2026-12-02T12:00:00Z"};
+    expect(mergeTasteEntries([],[account],[local])[0].action).toBe("dislike");
+  });
   it("isolates each account from other accounts and the guest collection", () => {
     recordTaste(movie, "love", "alice");
     expect(getTasteSnapshot("alice")[0].action).toBe("love");

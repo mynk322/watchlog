@@ -51,6 +51,19 @@ model Title {
   @@index([userId, status, releaseYear])
 }
 
+// Discovery feedback is separate from a user's historical ratings and TV progress.
+model TasteSignal {
+  userId    String
+  tmdbId    Int
+  mediaType MediaType
+  action    String
+  movie     Json
+  updatedAt DateTime @default(now()) @updatedAt
+
+  @@id([userId, tmdbId, mediaType])
+  @@index([userId, updatedAt])
+}
+
 model UserSettings {
   userId           String   @id
   theme            String?
