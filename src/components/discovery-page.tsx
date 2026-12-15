@@ -32,5 +32,5 @@ export async function DiscoveryPage({ view = "discover" }: { view?: DiscoveryVie
       live = fresh.length > 0;
     } catch { /* An editorial shelf remains useful during an upstream outage. */ }
   }
-  return <DiscoveryWorkspace initialView={view} catalog={catalog} library={library} signedIn={!!userId} authEnabled={enabled} live={live} libraryUnavailable={libraryUnavailable} />;
+  return <DiscoveryWorkspace key={userId ?? "guest"} storageScope={userId ?? undefined} initialView={view} catalog={catalog} library={library} signedIn={!!userId} authEnabled={enabled} live={live} libraryUnavailable={libraryUnavailable} />;
 }

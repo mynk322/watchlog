@@ -1,0 +1,38 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { STARTER_CATALOG } from "./starter-catalog";
+import { getTasteSnapshot, recordTaste, restoreTaste } from "./discovery-store";
+
+const movie = STARTER_CATALOG[0];
+beforeEach(() => {
+  const values = new Map<string, string>();
+  vi.stubGlobal("localStorage", { getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => values.set(key, value) });
+  vi.stubGlobal("window", new EventTarget());
+});
+afterEach(() => vi.unstubAllGlobals());
+
+describe("taste persistence", () => {
+  it("isolates each account from other accounts and the guest collection", () => {
+    recordTaste(movie, "love", "alice");
+    expect(getTasteSnapshot("alice")[0].action).toBe("love");
+    expect(getTasteSnapshot("bob")).toEqual([]);
+    expect(getTasteSnapshot()).toEqual([]);
+    recordTaste(movie, "save");
+    expect(getTasteSnapshot("alice")[0].action).toBe("love");
+    restoreTaste(movie, undefined, "alice");
+    expect(getTasteSnapshot()[0].action).toBe("save");
+    expect(getTasteSnapshot("alice")).toEqual([]);
+  });
+
+  it("restores an earlier choice instead of deleting its history", () => {
+    recordTaste(movie, "save");
+    const { previous } = recordTaste(movie, "love");
+    restoreTaste(movie, previous);
+    expect(getTasteSnapshot()[0].action).toBe("save");
+  });
+
+  it("reports a failed write instead of pretending it is saved", () => {
+    vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => { throw new Error("Quota exceeded"); } });
+    expect(() => recordTaste(movie, "save")).toThrow("Quota exceeded");
+    expect(getTasteSnapshot()).toEqual([]);
+  });
+});
