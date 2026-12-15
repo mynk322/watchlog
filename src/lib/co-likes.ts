@@ -99,13 +99,19 @@ let snapshot: { expiresAt: number; index: Promise<ReturnType<typeof buildCoLikeI
 export function getCoLikeIndex() {
   const now = Date.now();
   if (snapshot && snapshot.expiresAt > now) return snapshot.index;
-  const index = Promise.all([prisma.title.findMany({
-    where: { userId: { not: null }, status: "WATCHED", rating: { gte: 4 } },
-    select: { userId: true, tmdbId: true, mediaType: true, title: true, releaseYear: true, posterUrl: true,
-      backdropUrl: true, genres: true, runtime: true, overview: true, voteAverage: true },
-    orderBy: [{ addedAt: "desc" }, { id: "desc" }],
-    take: MAX_LIKES,
-  }), prisma.tasteSignal.findMany({
+  const index = Promise.all([prisma.$queryRaw<Like[]>`
+    SELECT t."userId", t."tmdbId", t."mediaType", t.title, t."releaseYear", t."posterUrl",
+           t."backdropUrl", t.genres, t.runtime, t.overview, t."voteAverage"
+    FROM "Title" t
+    WHERE t."userId" IS NOT NULL AND t.status = 'WATCHED' AND t.rating >= 4
+      AND NOT EXISTS (
+        SELECT 1 FROM "TasteSignal" s
+        WHERE s."userId" = t."userId" AND s."tmdbId" = t."tmdbId" AND s."mediaType" = t."mediaType"
+          AND s.action <> 'love'
+      )
+    ORDER BY t."addedAt" DESC, t.id DESC
+    LIMIT ${MAX_LIKES}
+  `, prisma.tasteSignal.findMany({
     where: { action: "love" },
     select: { userId: true, tmdbId: true, mediaType: true },
     orderBy: [{ updatedAt: "desc" }, { userId: "asc" }, { tmdbId: "asc" }, { mediaType: "asc" }],
