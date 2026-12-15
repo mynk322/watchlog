@@ -11,6 +11,7 @@ import {
   subscribeGhost,
 } from "@/lib/ghost-watchlist";
 import type { MediaType } from "@/lib/types";
+import { getTasteServerSnapshot, getTasteSnapshot, restoreTaste, subscribeTaste } from "@/lib/discovery-store";
 
 interface AddToWatchlistButtonProps {
   tmdbId: number;
@@ -30,14 +31,19 @@ export function AddToWatchlistButton({ tmdbId, mediaType, title, posterUrl }: Ad
 
   // Logged-out state comes straight from the ghost store, kept in sync across tabs.
   const ghostItems = useSyncExternalStore(subscribeGhost, getGhostSnapshot, getGhostServerSnapshot);
+  const taste = useSyncExternalStore(subscribeTaste,getTasteSnapshot,getTasteServerSnapshot);
+  const discoverySave = taste.find(e => e.movie.tmdbId === tmdbId && e.movie.mediaType === mediaType && e.action === "save");
   const inGhostList = ghostItems.some((i) => i.tmdbId === tmdbId && i.mediaType === mediaType);
-  const added = isSignedIn ? addedSignedIn : inGhostList;
+  const added = isSignedIn ? addedSignedIn : inGhostList || !!discoverySave;
 
   async function handleClick() {
     if (pending) return;
 
     if (!isSignedIn) {
-      if (inGhostList) removeGhostItem(tmdbId, mediaType);
+      if (inGhostList || discoverySave) {
+        removeGhostItem(tmdbId, mediaType);
+        if (discoverySave) restoreTaste(discoverySave.movie);
+      }
       else addGhostItem({ tmdbId, mediaType, status: "WATCHLIST", title, posterUrl });
       return; // the external store updates `inGhostList`
     }
