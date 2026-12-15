@@ -91,7 +91,10 @@ export function DiscoveryWorkspace({ initialView, catalog, library, signedIn, au
         const res = await fetch(`/api/search?q=${encodeURIComponent(query)}`,{ signal:controller.signal });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error ?? "Search is unavailable. Try again shortly.");
-        setSearchResults(data.results.map((m: DiscoveryMovie) => ({ ...m, genres:catalog.find(c => movieKey(c) === movieKey(m))?.genres ?? [], runtime:null })));
+        setSearchResults(data.results.map((m: DiscoveryMovie) => {
+          const known = catalog.find(c => movieKey(c) === movieKey(m));
+          return { ...m, genres:m.genres?.length ? m.genres : known?.genres ?? [], runtime:m.runtime ?? known?.runtime ?? null };
+        }));
         setSearchState(data.results.length ? "" : "No matches. Try a different title.");
       } catch(e) { if (!controller.signal.aborted) setSearchState(e instanceof Error ? e.message : "Could not search right now."); }
     },400);
