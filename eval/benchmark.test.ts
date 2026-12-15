@@ -17,6 +17,8 @@ import { loadMovieLens, summarize, type TasteUser } from "./movielens";
 import { blendListResponses, budgetedTmdb } from "./live-tmdb";
 import { observeLiveQuality, summarizeLiveQuality } from "./live-quality";
 import { mockTmdb } from "./tmdb-fixture";
+import { blendSplit, writeBlendSnapshots } from "./blend-snapshot";
+import { paired, tuneBlend, validateBlend } from "./blend-tuning";
 
 const identity = new AsyncLocalStorage<string | null>();
 vi.mock("@clerk/nextjs/server", () => ({
@@ -35,6 +37,7 @@ const TMDB_SOURCE = process.env.REC_EVAL_TMDB_SOURCE ?? "fixture";
 const MATCHED_TMDB_SAMPLE = TMDB_SOURCE !== "fixture";
 const MATCHED_ACCOUNT_COUNT = 50;
 const LIVE_QUALITY = process.env.REC_EVAL_LIVE_QUALITY === "1";
+const CAPTURE_BLEND = process.env.REC_EVAL_CAPTURE_BLEND === "1";
 const SHARED_CUTOFF = process.env.REC_EVAL_TEMPORAL_SHARED === "1";
 const TEMPORAL_CUTOFF = Date.parse(SHARED_CUTOFF ? "2017-01-01T00:00:00Z" : "2011-01-01T00:00:00Z") / 1000;
 
@@ -114,15 +117,19 @@ test("evaluates taste accounts against held-out MovieLens likes", async () => {
   expect(["fixture", "matched-fixture", "live"]).toContain(TMDB_SOURCE);
   if (MATCHED_TMDB_SAMPLE) expect(MODE).toBe("cold");
   if (LIVE_QUALITY) expect(TMDB_SOURCE).toBe("live");
+  if (CAPTURE_BLEND) expect(TMDB_SOURCE === "fixture" && !SHARED_CUTOFF).toBe(true);
   expectDisposableDatabase();
   const { prisma } = await import("@/lib/prisma");
   const { getCoLikeIndex } = await import("@/lib/co-likes");
   const temporal = MODE.startsWith("temporal");
   const usePeers = MODE === "warm" || MODE === "temporal";
-  const dataset = loadMovieLens(ACCOUNT_COUNT, SEED, temporal ? {
+  const chronological = CAPTURE_BLEND ? loadMovieLens(ACCOUNT_COUNT, SEED, {
+    peerCutoff: TEMPORAL_CUTOFF, chronologicalUsers: true,
+  }) : null;
+  const dataset = (temporal && chronological) || loadMovieLens(ACCOUNT_COUNT, SEED, temporal ? {
     peerCutoff: TEMPORAL_CUTOFF,
     chronologicalUsers: !SHARED_CUTOFF,
-  } : undefined);
+  } : undefined, chronological?.users.map(({ id }) => id));
   const { movies, popular, peerLikes } = dataset;
   const users = MATCHED_TMDB_SAMPLE ? dataset.users.slice(0, MATCHED_ACCOUNT_COUNT) : dataset.users;
   const selectedSeeds = MATCHED_TMDB_SAMPLE ? new Map(users.map((user) => [
@@ -215,6 +222,7 @@ test("evaluates taste accounts against held-out MovieLens likes", async () => {
     const top10 = MATCHED_TMDB_SAMPLE ? ranked.slice(0, 10) : [];
     return {
       user, api: ids(result.items), full, unfiltered, candidates: ids(scoredCatalog), top10, entries: LIVE_QUALITY ? entries : [],
+      blend: CAPTURE_BLEND ? { catalog: scoredCatalog, entries } : null,
       personalized: result.personalized,
       dayChange: full.slice(0, 10).filter((id) => !nextDay.has(id)).length / 10,
       usedCoLikes: result.items.some((item) => item.coLikeScore !== undefined),
@@ -284,6 +292,17 @@ test("evaluates taste accounts against held-out MovieLens likes", async () => {
     expect(await getCoLikeIndex()).toBe(trained);
     const usingCoLikes = results.filter((row) => row.usedCoLikes).length;
     expect(usePeers ? usingCoLikes > 0 : usingCoLikes === 0).toBe(true);
+    if (chronological) {
+      await writeBlendSnapshots(MODE, blendSplit(chronological.users), {
+        day: DAY,
+        keywords: dataset.keywords(),
+        rows: results.map(({ user, blend, full, popular }) => ({
+          ...blend!, id: user.id, dominantGenre: user.genres[0] ?? "Unknown",
+          heldOut: [...user.heldOut], shipped: full.slice(0, 10), popular: popular.slice(0, 10),
+        })),
+      });
+      return;
+    }
     const columns = ["api", "full", "popular", "starter", "starterPopular"] as const;
     console.log("Baseline dataset:", JSON.stringify({
       mode: MODE, accounts: users.length, peers: trained.peerCount, coLikeAccounts: usingCoLikes,
@@ -426,6 +445,26 @@ test("evaluates taste accounts against held-out MovieLens likes", async () => {
     await prisma.$disconnect();
   }
 }, 180_000);
+
+test("blend tuning aligns deterministic disjoint splits and counts paired outcomes", () => {
+  const accounts = Array.from({ length: 200 }, (_, index) => ({
+    id: String(index), genres: [index < 7 ? "Romance" : "Horror"],
+  }));
+  const { tune, validation } = blendSplit(accounts);
+  expect(blendSplit(accounts.toReversed())).toEqual({ tune, validation });
+  expect(tune).toHaveLength(100);
+  expect(validation).toHaveLength(100);
+  expect(new Set([...tune, ...validation]).size).toBe(200);
+  expect(paired([1, 0, 0.5, 0.3], [0, 1, 0.25, 0.1 + 0.2])).toEqual({ wins: 2, losses: 1, ties: 1 });
+});
+
+test.skipIf(process.env.REC_EVAL_BLEND_PHASE !== "tune")("searches the tune-only blend", async () => {
+  console.log("Blend tune:", JSON.stringify(await tuneBlend()));
+}, 240_000);
+
+test.skipIf(process.env.REC_EVAL_BLEND_PHASE !== "validate")("scores the locked blend on validation", async () => {
+  console.log("Blend validation:", JSON.stringify(await validateBlend()));
+}, 60_000);
 
 test("scores an unmapped live movie using fit and consensus without counting it as a labeled miss", () => {
   const film = (tmdbId: number, releaseYear: number): DiscoveryMovie => ({

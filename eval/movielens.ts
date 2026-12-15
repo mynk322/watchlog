@@ -25,10 +25,11 @@ function shuffle<T>(items: T[], seed: number) {
   return items;
 }
 
-export function loadMovieLens(count: number, seed: number, temporal?: { peerCutoff: number; chronologicalUsers: boolean }) {
+export function loadMovieLens(count: number, seed: number, temporal?: { peerCutoff: number; chronologicalUsers: boolean }, cohortIds?: string[]) {
   const data = JSON.parse(readFileSync("eval/.data/movielens.json", "utf8")) as {
     movies: Movie[];
     users: Record<string, Record<string, Rating>>;
+    tags: Record<string, [string, number, string][]>;
   };
   const movies = new Map(data.movies.map((movie) => [movie.tmdbId, movie]));
   const cutoff = temporal?.peerCutoff;
@@ -71,7 +72,15 @@ export function loadMovieLens(count: number, seed: number, temporal?: { peerCuto
   const queues = [...cohorts].sort(([a], [b]) => a.localeCompare(b)).map(([, users], i) => shuffle(users, seed + i));
   if (temporal && !temporal.chronologicalUsers) count = Math.min(count, queues.reduce((n, group) => n + group.length, 0));
   const users: TasteUser[] = [];
-  for (let i = 0; users.length < count; i++) {
+  if (cohortIds) {
+    const eligible = new Map([...cohorts.values()].flat().map((user) => [user.id, user]));
+    users.push(...cohortIds.map((id) => {
+      const user = eligible.get(id);
+      if (!user) throw new Error(`Fixed cohort account ${id} is not eligible`);
+      return user;
+    }));
+  }
+  for (let i = 0; !cohortIds && users.length < count; i++) {
     if (queues.every((queue) => i >= queue.length)) throw new Error("Not enough eligible MovieLens users");
     for (const queue of queues) {
       if (queue[i]) users.push(queue[i]);
@@ -97,7 +106,12 @@ export function loadMovieLens(count: number, seed: number, temporal?: { peerCuto
   }
   const catalog = [...movies.values()].filter(({ tmdbId }) => cutoff === undefined || stats.has(tmdbId) || releasedBeforeSnapshot(tmdbId));
   const popular = catalog.map((movie) => movie.tmdbId).sort((a, b) => (stats.get(b)?.likes ?? 0) - (stats.get(a)?.likes ?? 0) || a - b);
-  return { movies, users, stats, popular, peerLikes, catalog };
+  const keywords = () => Object.fromEntries(Object.entries(data.tags).flatMap(([id, tags]) => {
+    const names = [...new Set(tags.filter(([, timestamp, userId]) => !evalUsers.has(userId) &&
+      (cutoff === undefined || timestamp < cutoff)).map(([name]) => name))].slice(0, 24);
+    return names.length ? [[id, names] as const] : [];
+  }));
+  return { movies, users, stats, popular, peerLikes, catalog, keywords };
 }
 
 function jaccard<T>(a: Set<T>, b: Set<T>) {

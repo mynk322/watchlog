@@ -55,6 +55,31 @@ Cached live comparison (50 accounts; 500 slots per list; zero new reads):
 | Known holdout matches / MovieLens-mapped picks | 1 / 87 | Not judgeable (0 mapped) |
 
 The vote metrics have metadata for 444 Watchlog slots and 500 trending slots. The fit scores favor Watchlog on this snapshot, while trending is newer and more genre-diverse. Neither source passed the two-seed agreement test; this small, first-page-only proxy should not be read as evidence of no broader consensus.
+
+### Tune and validate the ranking blend
+
+```sh
+bash eval/tune-blend.sh capture
+bash eval/tune-blend.sh tune
+bash eval/tune-blend.sh validate
+```
+
+Capture replays all four modes in disposable Postgres, then saves their fixed candidate pools, inputs and shipped top tens under the gitignored `eval/.data/blend-v1/` directory. It uses the 200 chronological accounts for both split styles; standard mode still uses random held-out likes, but excludes the exact same 200 users from its peer data. Accounts are stratified by their temporal training's dominant genre, ordered within strata by stable ID hash, then alternated into disjoint 100/100 splits. This makes standard results here non-comparable to the benchmark's separately sampled standard results. Candidate retrieval is not tuned.
+
+The tune phase opens only tune files. It runs two deterministic coordinate sweeps, starting from shipped weights and maximizing the mean of temporal warm and cold NDCG@10. Standard warm and cold hit@10 must both match or beat their tune baselines; ties keep the current choice. The locked weights and split fingerprint are saved in `chosen.json`. TMDB credit metadata is absent offline, so director and cast weights stay at zero; dislike weight stays fixed because this replay contains only positive entries. Keyword affinity uses normalized MovieLens tags from non-cohort users and, in the temporal replay, tags added before the frozen snapshot. No live credentials or calls are needed.
+
+Validation reads the locked choice and scores it without trying alternatives. It saves the aggregate, dominant-genre, and genre-affinity comparisons vs shipped rank and popularity in `validation-report.json`, with paired account wins/losses/ties on hit and NDCG. Affinity means at least five training likes and at least 30% of training likes tagged with that genre. The release gate requires positive mean temporal NDCG@10 gain, no hit@10 regression in any mode, and no temporal NDCG@10 or Romance/Horror affinity hit@10 or NDCG@10 regression. Small subgroups and paired counts are descriptive, not a significance claim.
+
+First validation, 100 accounts per mode (hit@10 / NDCG@10):
+
+| Mode | Locked blend | Shipped | Popularity | Paired NDCG wins / losses / ties vs shipped |
+| --- | ---: | ---: | ---: | ---: |
+| Standard warm | 71.00% / 22.88% | 68.00% / 22.87% | 58.00% / 14.09% | 22 / 18 / 60 |
+| Standard cold | 67.00% / 17.63% | 65.00% / 17.48% | 58.00% / 14.09% | 32 / 28 / 40 |
+| Temporal warm | 41.00% / 9.60% | 39.00% / 8.89% | 34.00% / 6.83% | 19 / 6 / 75 |
+| Temporal cold | 40.00% / 7.05% | 39.00% / 6.94% | 34.00% / 6.83% | 20 / 19 / 61 |
+
+The 107 scanned blends produced a tune-set mean temporal NDCG@10 gain from 9.23% to 10.30%; validation improved from 7.91% to 8.32%. The locked blend did not ship: temporal-cold Romance-affinity hit@10 fell from 33.33% to 25.00% (one account), and the only standard-cold Horror-affinity account lost its hit. Standard-warm Romance-affinity NDCG@10 also fell. No weights were changed after validation.
 - `api` runs the real server aggregation. Where co-likes have insufficient support, the fallback uses **offline TMDB fixture candidates**, sorted by genre overlap and year proximity, with popularity ties. The result is repeatable, but it does not measure actual TMDB candidate quality.
 - `full` passes the app's real server-loaded candidate list to the app's client ranker under the same fixture; `starter` runs that ranker over just its real editorial starter catalog. Both use the test users' known likes and a fixed day. `popular` is most-liked unseen across the mapped MovieLens catalog; `starterPopular` limits that same baseline to the editorial catalog. In particular, `api` and `popular` use different candidate retrieval, so their differences are not just attributable to ranking.
 - Metrics are per-user macro averages: hit rate, precision, binary NDCG, genre match, and known-dislike rate at 10, plus recall at 20. Missing slots count as no hits. Genre match is overlap with any of the three most-liked training genres, independently of the loader's metadata omissions. Coverage is the fraction of the **full mapped catalog** exposed in the top 20 across all 200 accounts, including for the restricted starter runs. Missing ratings are unknown, not dislikes; the known-dislike column only counts explicit ratings of 2 or lower.
