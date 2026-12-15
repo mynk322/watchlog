@@ -47,6 +47,7 @@ export async function DiscoveryPage({ view = "discover" }: { view?: DiscoveryVie
           runtime: m.runtime ?? extra?.runtime ?? starter?.runtime ?? null,
           overview: m.overview ?? "", voteAverage: m.voteAverage ?? 0,
           popularity: extra?.popularity ?? ("popularity" in m ? m.popularity : undefined),
+          livePopularity: extra?.livePopularity ?? ("livePopularity" in m ? m.livePopularity : undefined),
         };
       });
       const merged = new Map(fresh.map((movie) => [movieKey(movie), movie]));
