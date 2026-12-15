@@ -50,6 +50,8 @@ export interface SearchResultDTO {
   overview: string;
   voteAverage: number;
   popularity: number;
+  genres: string[];
+  runtime: number | null;
   alreadyAdded: TitleStatus | null;
 }
 
@@ -62,6 +64,8 @@ export interface TrendingDTO {
   backdropUrl: string | null;
   overview: string;
   voteAverage: number;
+  genres: string[];
+  runtime: number | null;
   alreadyAdded: TitleStatus | null;
 }
 

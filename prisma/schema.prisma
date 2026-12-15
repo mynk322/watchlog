@@ -281,6 +281,8 @@ model TrendingItem {
   backdropUrl   String?
   overview      String?
   voteAverage   Float?
+  genres        String[]  @default([])
+  runtime       Int?
   fetchedAt     DateTime  @default(now())
 
   @@unique([tmdbId, mediaType])

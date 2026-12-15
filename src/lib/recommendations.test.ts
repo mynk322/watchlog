@@ -25,6 +25,8 @@ const rec = (tmdbId: number) => ({
   overview: "",
   voteAverage: 7,
   popularity: 1,
+  genres: ["Drama"],
+  runtime: 95,
 });
 
 const owned = (tmdbId: number, over: Record<string, unknown> = {}) => ({
@@ -69,7 +71,17 @@ describe("getRecommendationsForUser", () => {
     expect(ids).toContain(300);
     expect(ids).not.toContain(11); // owned excluded
     expect(ids).not.toContain(10);
-    expect(res.items[0]).toMatchObject({ mediaType: "MOVIE", alreadyAdded: null });
+    expect(res.items[0]).toMatchObject({ mediaType: "MOVIE", alreadyAdded: null, genres: ["Drama"], runtime: 95 });
+  });
+
+  it("filters a warm candidate cache against newly saved and removed titles without refetching seeds", async () => {
+    titleMock.findMany.mockResolvedValue([owned(10), owned(200, { status: "WATCHLIST" })]);
+    recMock.mockImplementation(async (_id, _media, page) => page === 1 ? [rec(100), rec(200)] : []);
+    trendingMock.mockResolvedValue([]);
+    expect((await getRecommendationsForUser("cache-owner")).items.map((item) => item.tmdbId)).toEqual([100]);
+    titleMock.findMany.mockResolvedValue([owned(10), owned(100, { status: "WATCHLIST" })]);
+    expect((await getRecommendationsForUser("cache-owner")).items.map((item) => item.tmdbId)).toEqual([200]);
+    expect(recMock).toHaveBeenCalledTimes(3);
   });
 
   it("falls back to trending when TMDB returns no recommendations", async () => {

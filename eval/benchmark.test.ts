@@ -170,7 +170,8 @@ test("evaluates 200 taste accounts against held-out MovieLens likes", async () =
         [genre, users.filter((user) => user.genres[0] === genre).length])),
     }));
     console.table(Object.fromEntries(columns.map((column) => [
-      column, summarize(results.map((row) => ({ user: row.user, recommendations: row[column] })), movies),
+      column, summarize(results.map((row) => ({ user: row.user, recommendations: row[column], popular: row.popular })),
+        movies, new Map(popular.map((id, index) => [id, index + 1]))),
     ])));
     const { user, api } = results[0];
     const inspectUser = `rec-eval-${user.id}`;
@@ -178,6 +179,9 @@ test("evaluates 200 taste accounts against held-out MovieLens likes", async () =
     await add(inspectUser, originalTop, "WATCHLIST");
     const requestCount = upstream.requests;
     const afterSave = await recommend(inspectUser);
+    expect(ids(afterSave.items)).not.toContain(originalTop);
+    expect(upstream.requests).toBe(requestCount);
+    expect(results.reduce((n, row) => n + row.metadata, 0)).toBeGreaterThan(0);
     console.log("Ranking probes:", JSON.stringify({
       savedStillRecommended: ids(afterSave.items).includes(originalTop),
       upstreamRequestsAfterSave: upstream.requests - requestCount,

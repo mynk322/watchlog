@@ -72,6 +72,8 @@ export async function GET(request: NextRequest) {
       overview: r.overview,
       voteAverage: r.voteAverage,
       popularity: r.popularity,
+      genres: r.genres ?? [],
+      runtime: r.runtime ?? null,
       alreadyAdded: existingMap.get(`${r.tmdbId}-${mediaType}`) ?? null,
     };
   });

@@ -25,7 +25,7 @@ export async function DiscoveryPage({ view = "discover" }: { view?: DiscoveryVie
       const result = userId ? (await getRecommendationsForUser(userId)).items : await getTrendingItems();
       const starters = new Map(STARTER_CATALOG.map(m => [movieKey(m), m]));
       const fresh: DiscoveryMovie[] = result.map(m => ({ ...m,
-        genres: starters.get(movieKey(m))?.genres ?? [], runtime: starters.get(movieKey(m))?.runtime ?? null,
+        genres: m.genres.length ? m.genres : starters.get(movieKey(m))?.genres ?? [], runtime: m.runtime ?? starters.get(movieKey(m))?.runtime ?? null,
         overview: m.overview ?? "", voteAverage: m.voteAverage ?? 0,
       }));
       catalog = [...fresh, ...STARTER_CATALOG.filter(m => !fresh.some(f => movieKey(f) === movieKey(m)))];

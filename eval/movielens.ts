@@ -83,15 +83,30 @@ export function loadMovieLens(count: number, seed: number) {
   return { movies, users, stats, popular };
 }
 
-export function summarize(rows: { user: TasteUser; recommendations: number[] }[], movies: Map<number, Movie>) {
+function jaccard<T>(a: Set<T>, b: Set<T>) {
+  const intersection = [...a].filter((value) => b.has(value)).length;
+  return intersection / (a.size + b.size - intersection || 1);
+}
+
+export function summarize(rows: { user: TasteUser; recommendations: number[]; popular: number[] }[], movies: Map<number, Movie>, popularity: Map<number, number>) {
   const exposed = new Set<number>();
-  const metrics = rows.map(({ user, recommendations }) => {
+  const topLists = rows.map(({ recommendations }) => new Set(recommendations.slice(0, 10)));
+  let overlap = 0;
+  for (let i = 0; i < topLists.length; i++) {
+    for (let j = 0; j < i; j++) overlap += jaccard(topLists[i], topLists[j]);
+  }
+  const metrics = rows.map(({ user, recommendations, popular }) => {
     const first10 = recommendations.slice(0, 10);
     const first20 = recommendations.slice(0, 20);
     first20.forEach((id) => { if (movies.has(id)) exposed.add(id); });
     const hits = first10.filter((id) => user.heldOut.has(id)).length;
     const dcg = first10.reduce((sum, id, i) => sum + Number(user.heldOut.has(id)) / Math.log2(i + 2), 0);
     const idcg = Array.from({ length: Math.min(10, user.heldOut.size) }, (_, i) => 1 / Math.log2(i + 2)).reduce((a, b) => a + b, 0);
+    const tags = first10.map((id) => new Set(movies.get(id)?.genres)).filter((genres) => genres.size > 0);
+    let genreDistance = 0;
+    for (let i = 0; i < tags.length; i++) {
+      for (let j = 0; j < i; j++) genreDistance += 1 - jaccard(tags[i], tags[j]);
+    }
     return {
       hitRate10: Number(hits > 0),
       precision10: hits / 10,
@@ -99,11 +114,20 @@ export function summarize(rows: { user: TasteUser; recommendations: number[] }[]
       ndcg10: dcg / idcg,
       genreMatch10: first10.filter((id) => movies.get(id)?.genres.some((genre) => user.genres.includes(genre))).length / 10,
       knownDislike10: first10.filter((id) => user.dislikes.has(id)).length / 10,
+      genreDiversity10: genreDistance / (tags.length * (tags.length - 1) / 2 || 1),
+      popularOverlap10: first10.filter((id) => popular.slice(0, 10).includes(id)).length / 10,
     };
   });
   const averages = Object.fromEntries(Object.keys(metrics[0]).map((name) => {
     const sum = metrics.reduce((total, row) => total + row[name as keyof typeof row], 0);
     return [name, (100 * sum / rows.length).toFixed(2) + "%"];
   }));
-  return { ...averages, catalogCoverage20: (100 * exposed.size / movies.size).toFixed(2) + "%", uniqueMapped20: exposed.size };
+  const rankValues = topLists.flatMap((list) => [...list].flatMap((id) => popularity.get(id) ?? []));
+  return {
+    ...averages,
+    catalogCoverage20: (100 * exposed.size / movies.size).toFixed(2) + "%",
+    uniqueMapped20: exposed.size,
+    noveltyRank10: Math.round(rankValues.reduce((sum, rank) => sum + rank, 0) / (rankValues.length || 1)),
+    pairwiseJaccard10: (100 * overlap / (rows.length * (rows.length - 1) / 2 || 1)).toFixed(2) + "%",
+  };
 }
