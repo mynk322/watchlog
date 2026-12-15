@@ -1,0 +1,194 @@
+import { AsyncLocalStorage } from "node:async_hooks";
+import { once } from "node:events";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { NextRequest } from "next/server";
+import { expect, test, vi } from "vitest";
+import { POST } from "@/app/api/titles/route";
+import { PATCH } from "@/app/api/titles/[id]/route";
+import { GET } from "@/app/api/recommendations/route";
+import { DiscoveryPage } from "@/components/discovery-page";
+import { rankDiscovery, MOODS } from "@/lib/discovery-ranking";
+import { STARTER_CATALOG } from "@/lib/starter-catalog";
+import type { DiscoveryLibraryItem, DiscoveryMovie, TasteEntry } from "@/lib/discovery-types";
+import type { TrendingDTO } from "@/lib/types";
+import { loadMovieLens, summarize, type TasteUser } from "./movielens";
+import { mockTmdb } from "./tmdb-fixture";
+
+const identity = new AsyncLocalStorage<string | null>();
+vi.mock("@clerk/nextjs/server", () => ({
+  auth: async () => ({ userId: identity.getStore() ?? null }),
+  clerkClient: async () => ({
+    users: { getUser: async (userId: string) => ({ fullName: userId, username: userId }) },
+  }),
+}));
+vi.mock("@/components/discovery-workspace", () => ({ DiscoveryWorkspace: () => null }));
+
+const DAY = "2026-07-16";
+const ACCOUNT_COUNT = 200;
+const SEED = 1797371400;
+
+async function localRoutes() {
+  const server = createServer(async (req, res) => {
+    try {
+      const path = req.url ?? "/";
+      const userId = req.headers["x-fixture-user"];
+      const response = await identity.run(typeof userId === "string" ? userId : null, async () => {
+        if (req.method === "GET" && path === "/api/recommendations") return GET();
+        const body = [];
+        for await (const chunk of req) body.push(chunk as Buffer);
+        const request = new NextRequest(`http://127.0.0.1${path}`, {
+          method: req.method,
+          headers: { "Content-Type": "application/json" },
+          body: body.length ? Buffer.concat(body).toString() : undefined,
+        });
+        if (req.method === "POST" && path === "/api/titles") return POST(request);
+        const title = /^\/api\/titles\/([\w-]+)$/.exec(path);
+        if (req.method === "PATCH" && title) return PATCH(request, { params: Promise.resolve({ id: title[1] }) });
+        return Response.json({ error: "Unknown fixture request" }, { status: 404 });
+      });
+      res.writeHead(response.status, Object.fromEntries(response.headers));
+      res.end(Buffer.from(await response.arrayBuffer()));
+    } catch (err) {
+      console.error(err);
+      res.writeHead(500).end();
+    }
+  }).listen(0, "127.0.0.1");
+  await once(server, "listening");
+  return {
+    base: `http://127.0.0.1:${(server.address() as AddressInfo).port}`,
+    async close() {
+      await new Promise<void>((resolve, reject) => server.close((err) => err ? reject(err) : resolve()));
+    },
+  };
+}
+
+function guestReplays() {
+  const replays = [
+    { taste: "Horror", love: [503919], save: [210577], skip: [424694, 278] },
+    { taste: "Rom-com", love: [313369], save: [120467], skip: [78, 640146] },
+    { taste: "Animation", love: [129, 10681, 508442, 324857], save: [545611], skip: [1124, 424694] },
+    { taste: "Mixed", love: [157336, 120467, 313369, 10681, 680, 508442, 503919], save: [129, 324857], skip: [] },
+  ];
+  return replays.map(({ taste, love, save, skip }) => {
+    const entries: TasteEntry[] = STARTER_CATALOG.filter((m) => !skip.includes(m.tmdbId)).map((movie) => ({
+      movie, updatedAt: DAY, action: love.includes(movie.tmdbId) ? "love" : save.includes(movie.tmdbId) ? "save" : "dislike",
+    }));
+    const picks = rankDiscovery(STARTER_CATALOG, entries, "For you", DAY);
+    return { taste, picks: picks.map((m) => m.title), moods: MOODS.map((mood) => rankDiscovery(STARTER_CATALOG, entries, mood, DAY).length) };
+  });
+}
+
+test("evaluates 200 taste accounts against held-out MovieLens likes", async () => {
+  const dbUrl = new URL(process.env.DATABASE_URL ?? "http://invalid");
+  expect(dbUrl.protocol === "postgresql:" && dbUrl.hostname === "127.0.0.1" &&
+    dbUrl.username === "watchlog_eval" && dbUrl.pathname === "/watchlog_rec_eval").toBe(true);
+  const { prisma } = await import("@/lib/prisma");
+  const dataset = loadMovieLens(ACCOUNT_COUNT, SEED);
+  const { users, movies, popular } = dataset;
+  const upstream = mockTmdb(dataset);
+  const nativeFetch = globalThis.fetch;
+  const server = await localRoutes();
+  vi.stubEnv("TMDB_API_KEY", "offline-fixture");
+  vi.stubEnv("CLERK_SECRET_KEY", "offline-fixture");
+  vi.stubEnv("NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY", "offline-fixture");
+  vi.stubGlobal("fetch", (input: URL | string, init?: RequestInit) => {
+    const url = new URL(input);
+    if (url.hostname === "api.themoviedb.org") return Promise.resolve(upstream.respond(url));
+    if (url.origin === server.base) return nativeFetch(input, init);
+    throw new Error(`Unexpected network destination: ${url.origin}`);
+  });
+  async function request<T>(method: string, api: string, userId: string, data?: object) {
+    const response = await fetch(server.base + api, {
+      method, headers: { "x-fixture-user": userId }, body: data ? JSON.stringify(data) : undefined,
+    });
+    if (!response.ok) throw new Error(`${method} ${api} for ${userId}: ${response.status} ${await response.text()}`);
+    return await response.json() as T;
+  }
+  const add = (userId: string, tmdbId: number, status: "WATCHED" | "WATCHLIST") =>
+    request<{ title: DiscoveryLibraryItem }>("POST", "/api/titles", userId, { tmdbId, mediaType: "MOVIE", status });
+  const recommend = (userId: string) =>
+    request<{ items: TrendingDTO[]; personalized: boolean }>("GET", "/api/recommendations", userId);
+  const ids = (items: { tmdbId: number }[]) => items.map((item) => item.tmdbId);
+  const starters = new Set(ids(STARTER_CATALOG));
+  const starterPopular = popular.filter((id) => starters.has(id));
+  const unseen = (pool: number[], user: TasteUser) => {
+    const owned = new Set(user.train.map((r) => r.id));
+    return pool.filter((id) => !owned.has(id)).slice(0, 20);
+  };
+  async function runUser(user: TasteUser) {
+    const userId = `rec-eval-${user.id}`;
+    for (const { id, rating } of user.train) {
+      const { title } = await add(userId, id, "WATCHED");
+      const updated = await request<{ title: DiscoveryLibraryItem }>("PATCH", `/api/titles/${title.id}`, userId, { rating });
+      expect(updated.title.rating).toBe(rating);
+    }
+    const result = await recommend(userId);
+    expect(result.personalized).toBe(true);
+    expect(new Set(ids(result.items)).size).toBe(result.items.length);
+    expect(ids(result.items).filter((id) => user.train.some((r) => r.id === id))).toEqual([]);
+    const page = await identity.run(userId, () => DiscoveryPage({}));
+    const { catalog, library } = page.props as { catalog: DiscoveryMovie[]; library: DiscoveryLibraryItem[] };
+    expect(library.length).toBe(user.train.length);
+    const entries: TasteEntry[] = library.map((movie) => ({ movie, action: "love", updatedAt: DAY }));
+    return {
+      user, api: ids(result.items), full: ids(rankDiscovery(catalog, entries, "For you", DAY)),
+      starter: ids(rankDiscovery(STARTER_CATALOG, entries, "For you", DAY)),
+      popular: unseen(popular, user), starterPopular: unseen(starterPopular, user),
+      metadata: catalog.filter((m) => !starters.has(m.tmdbId) && m.genres.length > 0).length,
+      liveItems: catalog.filter((m) => !starters.has(m.tmdbId)).length,
+    };
+  }
+
+  try {
+    expect(await prisma.profile.count()).toBe(0);
+    expect((await fetch(server.base + "/api/recommendations")).status).toBe(401);
+    const results: Awaited<ReturnType<typeof runUser>>[] = [];
+    let next = 0;
+    // Per-account mutations are ordered; eight independent agents share the local server.
+    const agents = await Promise.allSettled(Array.from({ length: 8 }, async () => {
+      while (next < users.length) {
+        const index = next++;
+        try {
+          results[index] = await runUser(users[index]);
+        } catch (error) {
+          next = users.length;
+          throw error;
+        }
+      }
+    }));
+    const failure = agents.find((agent) => agent.status === "rejected");
+    if (failure) throw failure.reason;
+    expect(await prisma.profile.count()).toBe(ACCOUNT_COUNT);
+    const watched = users.reduce((sum, user) => sum + user.train.length, 0);
+    expect(await prisma.title.count()).toBe(watched);
+    const columns = ["api", "full", "popular", "starter", "starterPopular"] as const;
+    console.log("Baseline dataset:", JSON.stringify({
+      accounts: users.length, watched, heldOut: users.reduce((sum, user) => sum + user.heldOut.size, 0),
+      movies: movies.size, starter: starters.size, starterMapped: starterPopular.length,
+      cohorts: Object.fromEntries([...new Set(users.map((user) => user.genres[0]))].map((genre) =>
+        [genre, users.filter((user) => user.genres[0] === genre).length])),
+    }));
+    console.table(Object.fromEntries(columns.map((column) => [
+      column, summarize(results.map((row) => ({ user: row.user, recommendations: row[column] })), movies),
+    ])));
+    const { user, api } = results[0];
+    const inspectUser = `rec-eval-${user.id}`;
+    const originalTop = api[0];
+    await add(inspectUser, originalTop, "WATCHLIST");
+    const requestCount = upstream.requests;
+    const afterSave = await recommend(inspectUser);
+    console.log("Ranking probes:", JSON.stringify({
+      savedStillRecommended: ids(afterSave.items).includes(originalTop),
+      upstreamRequestsAfterSave: upstream.requests - requestCount,
+      nonStarterWithGenres: results.reduce((n, row) => n + row.metadata, 0),
+      nonStarterExposures: results.reduce((n, row) => n + row.liveItems, 0),
+      guests: guestReplays(),
+    }));
+  } finally {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+    await server.close();
+    await prisma.$disconnect();
+  }
+}, 180_000);

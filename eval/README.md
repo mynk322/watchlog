@@ -1,0 +1,20 @@
+# Recommendation evaluation
+
+With Node 24, Docker, Python 3, curl and the app's dependencies installed (`npm ci`), run from the repository root:
+
+```sh
+bash eval/run.sh
+```
+
+This downloads GroupLens's [MovieLens latest-small](https://grouplens.org/datasets/movielens/latest/) archive (the September 2018 snapshot, pinned by SHA-256), starts a new local Postgres instance, migrates it, and removes it on exit. If the download is unavailable, put that archive in `eval/.data/ml-latest-small.zip` and rerun. Downloaded and prepared data are ignored by Git. No Watchlog, Clerk, or TMDB credentials are needed. Use the dataset subject to the terms in its included README.
+
+## What gets tested
+
+- MovieLens `links.csv` joins anonymous MovieLens ratings to TMDB movie IDs. Users require at least 12 mapped likes (4 stars or more). The fixed-seed split hides 25% of each user's likes, then selects 200 accounts round-robin by their dominant training genre. This tests movies only, not TV.
+- Eight concurrent workers replay remaining likes using the app's real `POST /api/titles` and `PATCH /api/titles/:id` route handlers against isolated Postgres. First adds trigger the real lazy profile creation. Workers request `GET /api/recommendations` before any held-out ratings are exposed. A loopback HTTP adapter calls the handlers directly; Clerk identity is mocked, so this is not a test of Clerk signup, Next middleware, browser interactions, or deployment.
+- `api` runs the real server aggregation over **offline fixture candidates**. The fixture substitutes only TMDB HTTP responses: its per-seed candidates are sorted by genre overlap and year proximity, with popularity ties. Vote and popularity signals use ratings from MovieLens users **outside** the evaluation cohort. The result is repeatable, but it does not measure actual TMDB candidate quality.
+- `full` passes the app's real server-loaded candidate list to the app's client ranker under the same fixture; `starter` runs that ranker over just its real editorial starter catalog. Both use the test users' known likes and a fixed day. `popular` is most-liked unseen across the mapped MovieLens catalog; `starterPopular` limits that same baseline to the editorial catalog. In particular, `api` and `popular` use different candidate retrieval, so their differences are not just attributable to ranking.
+- Metrics are per-user macro averages: hit rate, precision, binary NDCG, genre match, and known-dislike rate at 10, plus recall at 20. Missing slots count as no hits. Genre match is overlap with any of the three most-liked training genres, independently of the loader's metadata omissions. Coverage is the fraction of the **full mapped catalog** exposed in the top 20 across all 200 accounts, including for the restricted starter runs. Missing ratings are unknown, not dislikes; the known-dislike column only counts explicit ratings of 2 or lower.
+- Diagnostic probes check whether saving a just-recommended title removes it from the authenticated API, how often server-loaded non-starter items have genres, and what each guest starter-list replay returns after its final swipe.
+
+This is an offline relevance check, not a measure of watch-through or retention. Random holdout tests recovery of known likes, not predictions on future releases. MovieLens participants and catalog should not be treated as representative of all Watchlog audiences.
