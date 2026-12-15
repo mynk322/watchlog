@@ -4,6 +4,14 @@ import {
   DISCOVERY_BLEND, prepareDiscoveryRanking, rankPreparedDiscovery, type DiscoveryBlend,
 } from "@/lib/discovery-ranking";
 import { BLEND_DIR, BLEND_MODES, readBlendSnapshots, type BlendMode, type BlendSnapshot } from "./blend-snapshot";
+import { COHORT_GENRES } from "./blend-cohort";
+
+const LOCKED_BLEND: DiscoveryBlend = {
+  warmPopularity: 0.70, warmQuality: 0.12, warmGenre: 0.38, coLike: 0.95,
+  coldPopularity: 0.95, coldConfidenceDiscount: 0.30, coldQuality: 0.20, coldGenre: 0.30,
+  tmdbAffinity: 0.28, avoid: 0.23, freshness: 0.045, diversity: 0.10,
+  director: 0, cast: 0, keyword: 0.10, decade: 0, narrowGenre: 0.025,
+};
 
 const CHOICE_FILE = `${BLEND_DIR}/chosen.json`;
 const SEARCH_VALUES = {
@@ -81,6 +89,42 @@ export function paired(candidate: number[], comparator: number[]) {
     else counts.ties++;
   });
   return counts;
+}
+
+export function pairedInterval(candidate: number[], comparator: number[]) {
+  if (!candidate.length || candidate.length !== comparator.length) throw new Error("Invalid paired cohort");
+  const differences = candidate.map((value, i) => value - comparator[i]);
+  let seed = 1797371400;
+  const bootstrap = Array.from({ length: 10_000 }, () => {
+    let total = 0;
+    for (let i = 0; i < differences.length; i++) {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      total += differences[Math.floor(seed / 2 ** 32 * differences.length)];
+    }
+    return total / differences.length;
+  }).sort((a, b) => a - b);
+  return [bootstrap[249], bootstrap[9749]] as const;
+}
+
+export function scoreIndependentCohort(snapshot: BlendSnapshot, members: ReadonlyMap<string, readonly string[]>) {
+  const scored = prepare(snapshot).map((row) => ({ ...row, candidate: row.score(row.pick(LOCKED_BLEND)) }));
+  return Object.fromEntries(["all", ...COHORT_GENRES].map((genre) => {
+    const group = scored.filter(({ id }) => genre === "all" || members.get(id)?.includes(genre));
+    if (!group.length) return [genre, null];
+    const pairedAgainst = (baseline: "shipped" | "popular") => Object.fromEntries((["hit", "ndcg"] as const).map((metric) => {
+      const candidate = group.map((row) => row.candidate[metric]);
+      const comparator = group.map((row) => row[baseline][metric]);
+      return [metric, { ...paired(candidate, comparator), ci95: pairedInterval(candidate, comparator) }];
+    }));
+    return [genre, {
+      accounts: group.length,
+      chosen: mean(group.map(({ candidate }) => candidate)),
+      shipped: mean(group.map(({ shipped }) => shipped)),
+      popularity: mean(group.map(({ popular }) => popular)),
+      pairedShipped: pairedAgainst("shipped"),
+      pairedPopularity: pairedAgainst("popular"),
+    }];
+  }));
 }
 
 const splitHash = (ids: string[]) => createHash("sha256").update(JSON.stringify(ids)).digest("hex");

@@ -13,13 +13,13 @@ import { rankDiscovery, MOODS } from "@/lib/discovery-ranking";
 import { STARTER_CATALOG } from "@/lib/starter-catalog";
 import { movieKey, type DiscoveryLibraryItem, type DiscoveryMovie, type TasteEntry } from "@/lib/discovery-types";
 import type { TrendingDTO } from "@/lib/types";
-import { loadMovieLens, summarize, type TasteUser } from "./movielens";
+import { loadMovieLens, splitTasteUser, summarize, type TasteUser } from "./movielens";
 import { blendListResponses, budgetedTmdb } from "./live-tmdb";
 import { observeLiveQuality, summarizeLiveQuality } from "./live-quality";
 import { mockTmdb } from "./tmdb-fixture";
 import { blendSplit, writeBlendSnapshots } from "./blend-snapshot";
-import { paired, tuneBlend, validateBlend } from "./blend-tuning";
-import { auditBlendCohort, independentAccounts } from "./blend-cohort";
+import { paired, pairedInterval, scoreIndependentCohort, tuneBlend, validateBlend } from "./blend-tuning";
+import { auditBlendCohort, cohortHash, independentAccounts, readIndependentCohort, selectIndependentCohort } from "./blend-cohort";
 
 const identity = new AsyncLocalStorage<string | null>();
 vi.mock("@clerk/nextjs/server", () => ({
@@ -39,6 +39,7 @@ const MATCHED_TMDB_SAMPLE = TMDB_SOURCE !== "fixture";
 const MATCHED_ACCOUNT_COUNT = 50;
 const LIVE_QUALITY = process.env.REC_EVAL_LIVE_QUALITY === "1";
 const CAPTURE_BLEND = process.env.REC_EVAL_CAPTURE_BLEND === "1";
+const INDEPENDENT_COHORT = process.env.REC_EVAL_INDEPENDENT_COHORT === "1";
 const SHARED_CUTOFF = process.env.REC_EVAL_TEMPORAL_SHARED === "1";
 const TEMPORAL_CUTOFF = Date.parse(SHARED_CUTOFF ? "2017-01-01T00:00:00Z" : "2011-01-01T00:00:00Z") / 1000;
 
@@ -118,13 +119,14 @@ test("evaluates taste accounts against held-out MovieLens likes", async () => {
   expect(["fixture", "matched-fixture", "live"]).toContain(TMDB_SOURCE);
   if (MATCHED_TMDB_SAMPLE) expect(MODE).toBe("cold");
   if (LIVE_QUALITY) expect(TMDB_SOURCE).toBe("live");
-  if (CAPTURE_BLEND) expect(TMDB_SOURCE === "fixture" && !SHARED_CUTOFF).toBe(true);
+  if (CAPTURE_BLEND || INDEPENDENT_COHORT) expect(TMDB_SOURCE === "fixture" && !SHARED_CUTOFF).toBe(true);
+  expect(CAPTURE_BLEND && INDEPENDENT_COHORT).toBe(false);
   expectDisposableDatabase();
   const { prisma } = await import("@/lib/prisma");
   const { getCoLikeIndex } = await import("@/lib/co-likes");
   const temporal = MODE.startsWith("temporal");
   const usePeers = MODE === "warm" || MODE === "temporal";
-  const chronological = CAPTURE_BLEND ? loadMovieLens(ACCOUNT_COUNT, SEED, {
+  const chronological = CAPTURE_BLEND || INDEPENDENT_COHORT ? loadMovieLens(ACCOUNT_COUNT, SEED, {
     peerCutoff: TEMPORAL_CUTOFF, chronologicalUsers: true,
   }) : null;
   const dataset = (temporal && chronological) || loadMovieLens(ACCOUNT_COUNT, SEED, temporal ? {
@@ -132,7 +134,14 @@ test("evaluates taste accounts against held-out MovieLens likes", async () => {
     chronologicalUsers: !SHARED_CUTOFF,
   } : undefined, chronological?.users.map(({ id }) => id));
   const { movies, popular, peerLikes } = dataset;
-  const users = MATCHED_TMDB_SAMPLE ? dataset.users.slice(0, MATCHED_ACCOUNT_COUNT) : dataset.users;
+  const cohort = INDEPENDENT_COHORT ? await readIndependentCohort() : null;
+  const users = cohort ? cohort.map(({ id, ratings }) => {
+    const user = splitTasteUser(id.slice("ml32m-".length), ratings, movies, SEED,
+      temporal ? { peerCutoff: TEMPORAL_CUTOFF, chronologicalUsers: true } : undefined);
+    if (!user) throw new Error(`Frozen cohort account ${id} is not eligible`);
+    expect(dataset.accountIds).not.toContain(id);
+    return { ...user, id };
+  }) : MATCHED_TMDB_SAMPLE ? dataset.users.slice(0, MATCHED_ACCOUNT_COUNT) : dataset.users;
   const selectedSeeds = MATCHED_TMDB_SAMPLE ? new Map(users.map((user) => [
     `rec-eval-${user.id}`, new Set(user.train.toSorted((a, b) => b.rating - a.rating ||
       b.timestamp - a.timestamp || b.id - a.id).slice(0, 2).map(({ id }) => id)),
@@ -223,7 +232,7 @@ test("evaluates taste accounts against held-out MovieLens likes", async () => {
     const top10 = MATCHED_TMDB_SAMPLE ? ranked.slice(0, 10) : [];
     return {
       user, api: ids(result.items), full, unfiltered, candidates: ids(scoredCatalog), top10, entries: LIVE_QUALITY ? entries : [],
-      blend: CAPTURE_BLEND ? { catalog: scoredCatalog, entries } : null,
+      blend: CAPTURE_BLEND || INDEPENDENT_COHORT ? { catalog: scoredCatalog, entries } : null,
       personalized: result.personalized,
       dayChange: full.slice(0, 10).filter((id) => !nextDay.has(id)).length / 10,
       usedCoLikes: result.items.some((item) => item.coLikeScore !== undefined),
@@ -238,7 +247,7 @@ test("evaluates taste accounts against held-out MovieLens likes", async () => {
     expect(await prisma.profile.count()).toBe(0);
     expect((await fetch(server.base + "/api/recommendations")).status).toBe(401);
     if (temporal) {
-      if (!SHARED_CUTOFF) expect(users).toHaveLength(ACCOUNT_COUNT);
+      if (!SHARED_CUTOFF && !cohort) expect(users).toHaveLength(ACCOUNT_COUNT);
       expect(users.every(({ train, holdoutStart }) => holdoutStart !== undefined &&
         holdoutStart >= TEMPORAL_CUTOFF && train.every(({ timestamp }) => timestamp < holdoutStart))).toBe(true);
     }
@@ -294,14 +303,22 @@ test("evaluates taste accounts against held-out MovieLens likes", async () => {
     const usingCoLikes = results.filter((row) => row.usedCoLikes).length;
     expect(usePeers ? usingCoLikes > 0 : usingCoLikes === 0).toBe(true);
     if (chronological) {
-      await writeBlendSnapshots(MODE, blendSplit(chronological.users), {
+      const snapshot = {
         day: DAY,
         keywords: dataset.keywords(),
         rows: results.map(({ user, blend, full, popular }) => ({
           ...blend!, id: user.id, dominantGenre: user.genres[0] ?? "Unknown",
           heldOut: [...user.heldOut], shipped: full.slice(0, 10), popular: popular.slice(0, 10),
         })),
-      });
+      };
+      if (cohort) {
+        const scores = scoreIndependentCohort(snapshot, new Map(cohort.map(({ id, genres }) => [id, genres])));
+        console.log("Independent blend cohort:", JSON.stringify({
+          mode: MODE, cohortHash: cohortHash(cohort), peers: trained.peerCount, scores,
+        }));
+      } else {
+        await writeBlendSnapshots(MODE, blendSplit(chronological.users), snapshot);
+      }
       return;
     }
     const columns = ["api", "full", "popular", "starter", "starterPopular"] as const;
@@ -475,6 +492,16 @@ test("excludes anyone in the original benchmark or either peer pool from the ext
 test.skipIf(process.env.REC_EVAL_BLEND_PHASE !== "cohort-preflight")("audits independent genre cohort feasibility before scoring", () => {
   console.log("Blend cohort preflight:", JSON.stringify(auditBlendCohort(ACCOUNT_COUNT, SEED)));
 });
+
+test("bootstraps aligned account deltas, not unrelated scores", () => {
+  expect(pairedInterval([1, 0.5, 0], [1, 0.5, 0])).toEqual([0, 0]);
+  expect(pairedInterval([1, 1, 1], [0, 0, 0])).toEqual([1, 1]);
+  expect(() => pairedInterval([1], [])).toThrow("Invalid paired cohort");
+});
+
+test.skipIf(process.env.REC_EVAL_BLEND_PHASE !== "cohort-select")("freezes the independent 32M genre cohort before scoring", async () => {
+  console.log("Independent cohort selection:", JSON.stringify(await selectIndependentCohort(SEED, TEMPORAL_CUTOFF)));
+}, 120_000);
 
 test("scores an unmapped live movie using fit and consensus without counting it as a labeled miss", () => {
   const film = (tmdbId: number, releaseYear: number): DiscoveryMovie => ({
