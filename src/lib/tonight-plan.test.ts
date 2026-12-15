@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { STARTER_CATALOG } from "./starter-catalog";
 import { movieKey } from "./discovery-types";
-import { chooseTonight, getTonightPlan, movieNightCalendar, nextMovieNight, tonightCandidates, writeTonightPlan } from "./tonight-plan";
+import { chooseTonight, getTonightPlan, movieNightCalendar, nextMovieNight, refreshPlanningMovie, tonightCandidates, writeTonightPlan } from "./tonight-plan";
 
 const movie = STARTER_CATALOG[0];
 const plan = { id: "night-1", movieKey: movieKey(movie), startsAt: "2026-12-20T14:00:00.000Z" };
@@ -38,6 +38,13 @@ describe("movie-night planning", () => {
     expect(tonightCandidates(movies, "Comedy", "90")).toEqual([movies[0]]);
     expect(tonightCandidates(movies, "Horror", "any")).toEqual([]);
     expect(tonightCandidates(movies, "", "any")).toHaveLength(2);
+  });
+  it("keeps a saved runtime when refreshed catalog metadata has none", () => {
+    const saved = { ...movie, runtime: 95, genres: ["Comedy"] };
+    const refreshed = refreshPlanningMovie(saved, [{ ...movie, runtime: null, genres: [] }]);
+    expect(tonightCandidates([refreshed], "Comedy", "120")).toEqual([refreshed]);
+    expect(refreshed.runtime).toBe(95);
+    expect(movieNightCalendar(plan, refreshed, "https://watchlog.example/")).toContain("DTEND:20261220T153500Z");
   });
   it("offers a different saved film when another is available, and handles empty pools", () => {
     expect(chooseTonight(STARTER_CATALOG.slice(0, 2), movieKey(movie), () => 0)).toBe(STARTER_CATALOG[1]);

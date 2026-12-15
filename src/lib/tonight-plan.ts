@@ -38,6 +38,15 @@ export function writeTonightPlan(plan: TonightPlan | null, scope?: string) {
 }
 
 // This chooses only from the user's watchlist; it does not change recommendation ranking.
+export function refreshPlanningMovie(movie: DiscoveryMovie, catalog: DiscoveryMovie[]) {
+  const current = catalog.find(candidate => movieKey(candidate) === movieKey(movie));
+  return current ? { ...movie, ...current,
+    runtime: current.runtime ?? movie.runtime,
+    genres: current.genres.length ? current.genres : movie.genres,
+    posterUrl: current.posterUrl ?? movie.posterUrl,
+    backdropUrl: current.backdropUrl ?? movie.backdropUrl,
+  } : movie;
+}
 export function tonightCandidates(movies: DiscoveryMovie[], genre: string, duration: DurationFilter) {
   return movies.filter(movie => movie.mediaType === "MOVIE" && (!genre || movie.genres.includes(genre))
     && (duration === "any" || (movie.runtime !== null && movie.runtime > 0

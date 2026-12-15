@@ -3,16 +3,16 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { ArrowRight, CalendarDays, Check, Clock3, Shuffle, X } from "lucide-react";
 import { movieKey, type DiscoveryMovie, type TasteEntry } from "@/lib/discovery-types";
-import { chooseTonight, getTonightPlan, getTonightServerSnapshot, movieNightCalendar, nextMovieNight, subscribeTonight, toLocalDateTime, tonightCandidates, writeTonightPlan, type DurationFilter } from "@/lib/tonight-plan";
+import { chooseTonight, getTonightPlan, getTonightServerSnapshot, movieNightCalendar, nextMovieNight, refreshPlanningMovie, subscribeTonight, toLocalDateTime, tonightCandidates, writeTonightPlan, type DurationFilter } from "@/lib/tonight-plan";
 import { MovieArt } from "./movie-art";
 import { MovieMeta } from "./movie-detail-dialog";
 
-export function TonightPlanner({ entries, storageScope, ready, onDetails }: {
-  entries: TasteEntry[]; storageScope?: string; ready: boolean; onDetails: (movie: DiscoveryMovie) => void;
+export function TonightPlanner({ entries, catalog, storageScope, ready, onDetails }: {
+  entries: TasteEntry[]; catalog: DiscoveryMovie[]; storageScope?: string; ready: boolean; onDetails: (movie: DiscoveryMovie) => void;
 }) {
   const store = useMemo(() => ({ subscribe: (callback: () => void) => subscribeTonight(callback, storageScope), snapshot: () => getTonightPlan(storageScope) }), [storageScope]);
   const plan = useSyncExternalStore(store.subscribe, store.snapshot, getTonightServerSnapshot);
-  const movies = entries.filter(entry => entry.action === "save" && entry.movie.mediaType === "MOVIE").map(entry => entry.movie);
+  const movies = entries.filter(entry => entry.action === "save" && entry.movie.mediaType === "MOVIE").map(entry => refreshPlanningMovie(entry.movie, catalog));
   const plannedMovie = plan ? movies.find(movie => movieKey(movie) === plan.movieKey) : undefined;
   const [choosing, setChoosing] = useState(false);
   const [genre, setGenre] = useState("");
