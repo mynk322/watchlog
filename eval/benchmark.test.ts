@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
+import { createHash } from "node:crypto";
 import { once } from "node:events";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -28,7 +29,8 @@ const DAY = "2026-07-16";
 const ACCOUNT_COUNT = 200;
 const SEED = 1797371400;
 const MODE = process.env.REC_EVAL_MODE ?? "warm";
-const TEMPORAL_CUTOFF = Date.parse("2017-01-01T00:00:00Z") / 1000;
+const SHARED_CUTOFF = process.env.REC_EVAL_TEMPORAL_SHARED === "1";
+const TEMPORAL_CUTOFF = Date.parse(SHARED_CUTOFF ? "2017-01-01T00:00:00Z" : "2011-01-01T00:00:00Z") / 1000;
 
 async function localRoutes() {
   const server = createServer(async (req, res) => {
@@ -104,8 +106,22 @@ test("evaluates 200 taste accounts against held-out MovieLens likes", async () =
   const { getCoLikeIndex } = await import("@/lib/co-likes");
   const temporal = MODE.startsWith("temporal");
   const usePeers = MODE === "warm" || MODE === "temporal";
-  const dataset = loadMovieLens(ACCOUNT_COUNT, SEED, temporal ? TEMPORAL_CUTOFF : undefined);
+  const dataset = loadMovieLens(ACCOUNT_COUNT, SEED, temporal ? {
+    peerCutoff: TEMPORAL_CUTOFF,
+    chronologicalUsers: !SHARED_CUTOFF,
+  } : undefined);
   const { users, movies, popular, peerLikes } = dataset;
+  const historicalIds = new Set(popular);
+  const freeze = (catalog: DiscoveryMovie[]) => !temporal ? catalog : catalog
+    .filter((movie) => movie.mediaType === "MOVIE" && historicalIds.has(movie.tmdbId))
+    .map((movie) => {
+      const stat = dataset.stats.get(movie.tmdbId);
+      return {
+        ...movie,
+        voteAverage: stat ? 2 * (stat.sum + 15) / (stat.ratings + 5) : 6,
+        popularity: movie.livePopularity ? stat?.likes ?? 0 : 0,
+      };
+    });
   const upstream = mockTmdb(dataset);
   const nativeFetch = globalThis.fetch;
   const server = await localRoutes();
@@ -131,6 +147,7 @@ test("evaluates 200 taste accounts against held-out MovieLens likes", async () =
     request<{ items: TrendingDTO[]; personalized: boolean }>("GET", "/api/recommendations", userId);
   const ids = (items: { tmdbId: number }[]) => items.map((item) => item.tmdbId);
   const starters = new Set(ids(STARTER_CATALOG));
+  const scoredStarterCatalog = freeze(STARTER_CATALOG);
   const starterPopular = popular.filter((id) => starters.has(id));
   const unseen = (pool: number[], user: TasteUser) => {
     const owned = new Set(user.train.map((r) => r.id));
@@ -151,12 +168,14 @@ test("evaluates 200 taste accounts against held-out MovieLens likes", async () =
     const { catalog, library } = page.props as { catalog: DiscoveryMovie[]; library: DiscoveryLibraryItem[] };
     expect(library.length).toBe(user.train.length);
     const entries: TasteEntry[] = library.map((movie) => ({ movie, action: "love", updatedAt: DAY }));
-    const full = ids(rankDiscovery(catalog, entries, "For you", DAY));
-    const nextDay = new Set(ids(rankDiscovery(catalog, entries, "For you", "2026-07-17")).slice(0, 10));
+    const scoredCatalog = freeze(catalog);
+    const full = ids(rankDiscovery(scoredCatalog, entries, "For you", DAY));
+    const unfiltered = temporal ? ids(rankDiscovery(catalog, entries, "For you", DAY)) : full;
+    const nextDay = new Set(ids(rankDiscovery(scoredCatalog, entries, "For you", "2026-07-17")).slice(0, 10));
     return {
-      user, api: ids(result.items), full, dayChange: full.slice(0, 10).filter((id) => !nextDay.has(id)).length / 10,
+      user, api: ids(result.items), full, unfiltered, dayChange: full.slice(0, 10).filter((id) => !nextDay.has(id)).length / 10,
       usedCoLikes: result.items.some((item) => item.coLikeScore !== undefined),
-      starter: ids(rankDiscovery(STARTER_CATALOG, entries, "For you", DAY)),
+      starter: ids(rankDiscovery(scoredStarterCatalog, entries, "For you", DAY)),
       popular: unseen(popular, user), starterPopular: unseen(starterPopular, user),
       metadata: catalog.filter((m) => !starters.has(m.tmdbId) && m.genres.length > 0).length,
       liveItems: catalog.filter((m) => !starters.has(m.tmdbId)).length,
@@ -166,6 +185,11 @@ test("evaluates 200 taste accounts against held-out MovieLens likes", async () =
   try {
     expect(await prisma.profile.count()).toBe(0);
     expect((await fetch(server.base + "/api/recommendations")).status).toBe(401);
+    if (temporal) {
+      if (!SHARED_CUTOFF) expect(users).toHaveLength(ACCOUNT_COUNT);
+      expect(users.every(({ train, holdoutStart }) => holdoutStart !== undefined &&
+        holdoutStart >= TEMPORAL_CUTOFF && train.every(({ timestamp }) => timestamp < holdoutStart))).toBe(true);
+    }
     const ratings = usePeers ? peerLikes.filter(({ userId }) => Number(userId) % 2 === 0) : [];
     const swipes = usePeers ? peerLikes.filter(({ userId }) => Number(userId) % 2 !== 0) : [];
     if (usePeers) {
@@ -232,6 +256,18 @@ test("evaluates 200 taste accounts against held-out MovieLens likes", async () =
         movies, new Map(popular.map((id, index) => [id, index + 1]))),
     ])));
     const popularity = new Map(popular.map((id, index) => [id, index + 1]));
+    if (temporal) {
+      const hash = createHash("sha256").update(JSON.stringify(users.map(({ id, train, heldOut }) => [id, train, [...heldOut]]))).digest("hex");
+      expect(results.every(({ full }) => full.every((id) => historicalIds.has(id)))).toBe(true);
+      console.log("Temporal candidate audit:", JSON.stringify({
+        cohortHash: hash, snapshot: new Date(TEMPORAL_CUTOFF * 1000).toISOString().slice(0, 10),
+        split: SHARED_CUTOFF ? "shared" : "per-user",
+        lateHoldoutLikes: users.reduce((sum, { heldOut }) => sum + [...heldOut].filter((id) => !historicalIds.has(id)).length, 0),
+        preFilterUnavailableTop10: results.reduce((sum, { unfiltered }) => sum + unfiltered.slice(0, 10).filter((id) => !historicalIds.has(id)).length, 0),
+        unfiltered: summarize(results.map((row) => ({ user: row.user, recommendations: row.unfiltered, popular: row.popular })), movies, popularity),
+        hitMask: results.map(({ user, full }) => Number(full.slice(0, 10).some((id) => user.heldOut.has(id)))).join(""),
+      }));
+    }
     console.log("By dominant training genre:", JSON.stringify(Object.fromEntries(
       [...new Set(users.map((user) => user.genres[0]))].map((genre) => {
         const group = results.filter((row) => row.user.genres[0] === genre);
