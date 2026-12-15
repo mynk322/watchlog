@@ -101,14 +101,16 @@ export function DiscoveryWorkspace({ initialView, catalog, library, signedIn, au
     return () => { clearTimeout(timer); controller.abort(); };
   }, [query, authEnabled, catalog]);
 
-  async function syncChoice(movie: DiscoveryMovie, entry?: TasteEntry) {
+  async function syncChoice(movie: DiscoveryMovie, entry?: TasteEntry, onlyIfNewer = false) {
     const res = await fetch("/api/discovery/feedback", {
       method: entry ? "PUT" : "DELETE", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(entry ? { movie: entry.movie, action: entry.action, expectedUserId:storageScope } : { tmdbId: movie.tmdbId, mediaType: movie.mediaType, expectedUserId:storageScope }),
+      body: JSON.stringify(entry ? { movie: entry.movie, action: entry.action, updatedAt:entry.updatedAt, onlyIfNewer, expectedUserId:storageScope } : { tmdbId: movie.tmdbId, mediaType: movie.mediaType, expectedUserId:storageScope }),
       signal: AbortSignal.timeout(10000),
     }).catch(() => null);
     if (!res?.ok) return false;
-    setAccountTaste(all => [...all.filter(e => movieKey(e.movie) !== movieKey(movie)), ...(entry ? [entry] : [])]);
+    const data = await res.json().catch(() => null);
+    const accepted = parseTasteEntry(data?.entry) ?? entry;
+    setAccountTaste(all => [...all.filter(e => movieKey(e.movie) !== movieKey(movie)), ...(accepted ? [accepted] : [])]);
     return true;
   }
 
@@ -181,7 +183,7 @@ export function DiscoveryWorkspace({ initialView, catalog, library, signedIn, au
     setPending(true);
     try {
       for (const entry of getTasteSnapshot(storageScope)) {
-        if (!(await syncChoice(entry.movie,entry))) { notify("Account sync is unavailable. Your choices are still safe on this device."); return; }
+        if (!(await syncChoice(entry.movie,entry,true))) { notify("Account sync is unavailable. Your choices are still safe on this device."); return; }
       }
       notify("Your device choices are synced to your account.");
     } finally { setPending(false); }

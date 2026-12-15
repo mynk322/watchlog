@@ -1,6 +1,6 @@
 import { beforeEach, expect, it, vi } from "vitest";
 vi.mock("@clerk/nextjs/server", () => ({ auth: vi.fn() }));
-vi.mock("@/lib/prisma", () => ({ prisma: { tasteSignal: { upsert:vi.fn(), deleteMany:vi.fn(), createMany:vi.fn(), findMany:vi.fn() } } }));
+vi.mock("@/lib/prisma", () => ({ prisma: { tasteSignal: { upsert:vi.fn(), updateMany:vi.fn(), findUnique:vi.fn(), deleteMany:vi.fn(), createMany:vi.fn(), findMany:vi.fn() } } }));
 import { auth } from "@clerk/nextjs/server";
 import { prisma } from "@/lib/prisma";
 import { STARTER_CATALOG } from "@/lib/starter-catalog";
@@ -26,6 +26,16 @@ it("rejects a request from a stale account view after an account switch", async 
 it("scopes feedback to the authenticated user, not a supplied identity", async () => {
   expect((await PUT(request({ movie,action:"love",userId:"bob" }))).status).toBe(200);
   expect(prisma.tasteSignal.upsert).toHaveBeenCalledWith(expect.objectContaining({ where:{ userId_tmdbId_mediaType:{ userId:"alice",tmdbId:movie.tmdbId,mediaType:movie.mediaType } } }));
+});
+it("uses atomic timestamp conditions for offline retries and returns the newer account choice", async () => {
+  const newer = new Date("2026-12-02T12:00:00Z");
+  vi.mocked(prisma.tasteSignal.findUnique).mockResolvedValue({movie,action:"dislike",updatedAt:newer} as never);
+  const res = await PUT(request({movie,action:"love",onlyIfNewer:true,updatedAt:"2026-12-01T12:00:00Z"}));
+  expect(res.status).toBe(200);
+  expect(prisma.tasteSignal.upsert).not.toHaveBeenCalled();
+  expect(prisma.tasteSignal.createMany).toHaveBeenCalledWith(expect.objectContaining({skipDuplicates:true}));
+  expect(prisma.tasteSignal.updateMany).toHaveBeenCalledWith(expect.objectContaining({where:expect.objectContaining({userId:"alice",updatedAt:{lt:new Date("2026-12-01T12:00:00Z")}})}));
+  expect((await res.json()).entry.action).toBe("dislike");
 });
 it("rejects unknown actions and invalid movie identities before writing", async () => {
   expect((await PUT(request({ movie,action:"skip-as-dislike" }))).status).toBe(400);
