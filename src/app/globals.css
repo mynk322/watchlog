@@ -148,6 +148,7 @@ body {
 .planned-actions .text-link { font-size: 11px; }
 .planner-schedule { display: grid; gap: 11px; width: 235px; max-width: 100%; }
 .planner-feedback { margin-top: 14px; font-size: 12px; line-height: 1.6; }
+.planner-confirmation { margin: 0 0 24px; padding: 16px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); font-size: 12px; line-height: 1.6; }
 @media (max-width: 760px) {
   .planner-heading { grid-template-columns: 35px minmax(0,1fr); gap: 12px; }
   .planner-heading>.secondary-button { grid-column: 1/-1; justify-self: start; margin-top: 3px; }

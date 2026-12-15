@@ -24,10 +24,12 @@ export function TonightPlanner({ entries, catalog, storageScope, ready, onDetail
   const [feedback, setFeedback] = useState("");
   const [now, setNow] = useState(() => Date.now());
   const trigger = useRef<HTMLButtonElement>(null);
+  const confirmation = useRef<HTMLParagraphElement>(null);
   const choices = tonightCandidates(movies, genre, duration);
   const picked = choices.find(movie => movieKey(movie) === pickedKey);
   const genres = [...new Set(movies.flatMap(movie => movie.genres))].sort();
   const past = !!plan && Date.parse(plan.startsAt) < now;
+  const confirmingEmpty = !!feedback && !movies.length && !plan;
 
   useEffect(() => {
     const refresh = () => setNow(Date.now());
@@ -35,7 +37,11 @@ export function TonightPlanner({ entries, catalog, storageScope, ready, onDetail
     document.addEventListener("visibilitychange", refresh);
     return () => { window.removeEventListener("focus", refresh); document.removeEventListener("visibilitychange", refresh); };
   }, []);
-  if ((!movies.length && !plan) || !ready) return null;
+  useEffect(() => {
+    if (confirmingEmpty) confirmation.current?.focus();
+  }, [confirmingEmpty, feedback]);
+  if (!ready) return null;
+  if (!movies.length && !plan) return feedback ? <p ref={confirmation} className="planner-confirmation" role="status" tabIndex={-1}>{feedback}</p> : null;
 
   function openPicker() {
     setChoosing(value => !value); setFeedback("");
