@@ -1,0 +1,30 @@
+import type { MediaType, TitleStatus } from "./types";
+
+export interface DiscoveryMovie {
+  tmdbId: number;
+  mediaType: MediaType;
+  title: string;
+  releaseYear: number | null;
+  posterUrl: string | null;
+  backdropUrl: string | null;
+  overview: string;
+  genres: string[];
+  runtime: number | null;
+  voteAverage: number;
+  watchUrl?: string | null;
+}
+
+export type TasteAction = "love" | "dislike" | "save" | "pass" | "seen";
+export interface TasteEntry {
+  movie: DiscoveryMovie;
+  action: TasteAction;
+  updatedAt: string;
+}
+
+export interface DiscoveryLibraryItem extends DiscoveryMovie {
+  id: string;
+  status: TitleStatus;
+  rating: number | null;
+}
+
+export const movieKey = (movie: Pick<DiscoveryMovie, "tmdbId" | "mediaType">) => `${movie.tmdbId}:${movie.mediaType}`;

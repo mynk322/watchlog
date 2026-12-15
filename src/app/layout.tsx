@@ -1,12 +1,12 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { Show } from "@clerk/nextjs";
 import { auth } from "@clerk/nextjs/server";
 import { ThemeProvider } from "@/components/theme-provider";
 import { AppClerkProvider } from "@/components/app-clerk-provider";
-import { SiteHeader } from "@/components/site-header";
+import { DiscoveryHeader } from "@/components/discovery-header";
 import { GhostMerge } from "@/components/ghost-merge";
-import { prisma } from "@/lib/prisma";
+import { authConfigured } from "@/lib/app-mode";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -26,19 +26,36 @@ const siteUrl = process.env.VERCEL_PROJECT_PRODUCTION_URL
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
   title: "Watchlog",
-  description: "A personal, ever-growing log of everything watched — movies and series, sorted by year.",
+  description: "Find your next great movie. A few films you love, a little discovery, and recommendations that feel like you.",
+  manifest: "/manifest.webmanifest",
 };
+
+export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover", themeColor: "#101113" };
 
 export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const { userId } = await auth();
+  const enabled = authConfigured();
+  const { userId } = enabled ? await auth() : { userId: null };
   // Only used as the SSR default for a device that's never set a local theme preference —
   // once next-themes' own localStorage value exists, that always wins on subsequent visits.
-  const settings = userId ? await prisma.userSettings.findUnique({ where: { userId }, select: { theme: true } }) : null;
+  let settings = null;
+  if (userId && process.env.DATABASE_URL) {
+    try {
+      const { prisma } = await import("@/lib/prisma");
+      settings = await prisma.userSettings.findUnique({ where: { userId }, select: { theme: true } });
+    } catch { /* Local theme works even when account preferences are unavailable. */ }
+  }
   const themeDefault = settings?.theme ?? "dark";
+
+  const content = <>
+    {enabled && <Show when="signed-in"><GhostMerge /></Show>}
+    <a className="skip-link" href="#main-content">Skip to content</a>
+    <DiscoveryHeader signedIn={!!userId} authEnabled={enabled} />
+    <main id="main-content" className="flex-1">{children}</main>
+  </>;
 
   return (
     <html
@@ -50,15 +67,7 @@ export default async function RootLayout({
         {/* ThemeProvider wraps Clerk so AppClerkProvider can read the resolved theme and hand Clerk
             concrete light/dark colors (its widgets can't follow CSS var()s). */}
         <ThemeProvider attribute="data-theme" defaultTheme={themeDefault} enableSystem={false}>
-          <AppClerkProvider defaultTheme={themeDefault}>
-            <Show when="signed-in">
-              <GhostMerge />
-            </Show>
-            <SiteHeader />
-            <main id="top" className="flex-1">
-              {children}
-            </main>
-          </AppClerkProvider>
+          {enabled ? <AppClerkProvider defaultTheme={themeDefault}>{content}</AppClerkProvider> : content}
         </ThemeProvider>
       </body>
     </html>
