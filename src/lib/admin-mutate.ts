@@ -13,15 +13,15 @@ interface ModelSpec {
 
 // Whitelist — the ONLY models/fields the admin mutate endpoint can touch.
 const MODELS: Record<string, ModelSpec> = {
-  title: { delegate: prisma.title as never, whereKeys: ["id"], editable: ["status", "rating", "title", "watchUrl", "currentSeason", "currentEpisode"] },
-  review: { delegate: prisma.review as never, whereKeys: ["id"], editable: ["rating", "body"] },
-  comment: { delegate: prisma.comment as never, whereKeys: ["id"], editable: ["body"] },
-  notification: { delegate: prisma.notification as never, whereKeys: ["id"], editable: ["read"] },
-  profile: { delegate: prisma.profile as never, whereKeys: ["userId"], editable: ["displayName", "handle", "bio"] },
-  userSettings: { delegate: prisma.userSettings as never, whereKeys: ["userId"], editable: ["theme", "watchedSortKey", "watchlistSortKey", "region"] },
-  favorite: { delegate: prisma.profileFavorite as never, whereKeys: ["userId", "tmdbId", "mediaType"], editable: [] },
-  like: { delegate: prisma.reviewLike as never, whereKeys: ["userId", "reviewId"], editable: [] },
-  follow: { delegate: prisma.follow as never, whereKeys: ["followerId", "followingId"], editable: [] },
+  title: { get delegate() { return prisma.title as never; }, whereKeys: ["id"], editable: ["status", "rating", "title", "watchUrl", "currentSeason", "currentEpisode"] },
+  review: { get delegate() { return prisma.review as never; }, whereKeys: ["id"], editable: ["rating", "body"] },
+  comment: { get delegate() { return prisma.comment as never; }, whereKeys: ["id"], editable: ["body"] },
+  notification: { get delegate() { return prisma.notification as never; }, whereKeys: ["id"], editable: ["read"] },
+  profile: { get delegate() { return prisma.profile as never; }, whereKeys: ["userId"], editable: ["displayName", "handle", "bio"] },
+  userSettings: { get delegate() { return prisma.userSettings as never; }, whereKeys: ["userId"], editable: ["theme", "watchedSortKey", "watchlistSortKey", "region"] },
+  favorite: { get delegate() { return prisma.profileFavorite as never; }, whereKeys: ["userId", "tmdbId", "mediaType"], editable: [] },
+  like: { get delegate() { return prisma.reviewLike as never; }, whereKeys: ["userId", "reviewId"], editable: [] },
+  follow: { get delegate() { return prisma.follow as never; }, whereKeys: ["followerId", "followingId"], editable: [] },
 };
 
 export const ADMIN_MODELS = Object.keys(MODELS);
