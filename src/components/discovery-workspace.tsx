@@ -6,7 +6,7 @@ import { ArrowDown, ArrowRight, ArrowUpRight, Bookmark, Check, ChevronRight, Com
 import { movieKey, type DiscoveryLibraryItem, type DiscoveryMovie, type TasteAction, type TasteEntry } from "@/lib/discovery-types";
 import { fitsMood, MOODS, rankDiscovery, recommendationReason, tasteGenres, type Mood } from "@/lib/discovery-ranking";
 import { getTasteServerSnapshot, getTasteSnapshot, recordTaste, restoreTaste, subscribeTaste } from "@/lib/discovery-store";
-import { getGhostItems } from "@/lib/ghost-watchlist";
+import { importLegacyGuest } from "@/lib/discovery-legacy";
 import { MovieArt } from "./movie-art";
 import { MovieDetailDialog, MovieMeta } from "./movie-detail-dialog";
 import { TasteDeck } from "./taste-deck";
@@ -51,12 +51,7 @@ export function DiscoveryWorkspace({ initialView, catalog, library, signedIn, au
   useEffect(() => () => { if (noticeTimer.current) clearTimeout(noticeTimer.current); }, []);
   useEffect(() => {
     if (signedIn) return;
-    // Carry the existing guest watchlist forward without changing its older merge behavior.
-    getGhostItems().forEach(item => {
-      if (getTasteSnapshot().some(e => movieKey(e.movie) === movieKey(item))) return;
-      const movie = catalog.find(m => movieKey(m) === movieKey(item));
-      if (movie) { try { recordTaste(movie, item.status === "WATCHED" ? "seen" : "save"); } catch { /* Show errors on the next explicit save. */ } }
-    });
+    try { importLegacyGuest(catalog); } catch { /* Never consume legacy rows after a failed write. */ }
   }, [catalog, signedIn]);
 
   useEffect(() => {
