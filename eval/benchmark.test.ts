@@ -177,7 +177,8 @@ test("evaluates 200 taste accounts against held-out MovieLens likes", async () =
     const unfiltered = temporal ? ids(rankDiscovery(catalog, entries, "For you", DAY)) : full;
     const nextDay = new Set(ids(rankDiscovery(scoredCatalog, entries, "For you", "2026-07-17")).slice(0, 10));
     return {
-      user, api: ids(result.items), full, unfiltered, dayChange: full.slice(0, 10).filter((id) => !nextDay.has(id)).length / 10,
+      user, api: ids(result.items), full, unfiltered, candidates: ids(scoredCatalog),
+      dayChange: full.slice(0, 10).filter((id) => !nextDay.has(id)).length / 10,
       usedCoLikes: result.items.some((item) => item.coLikeScore !== undefined),
       starter: ids(rankDiscovery(scoredStarterCatalog, entries, "For you", DAY)),
       popular: unseen(popular, user), starterPopular: unseen(starterPopular, user),
@@ -267,6 +268,7 @@ test("evaluates 200 taste accounts against held-out MovieLens likes", async () =
         cohortHash: hash, snapshot: new Date(TEMPORAL_CUTOFF * 1000).toISOString().slice(0, 10),
         split: SHARED_CUTOFF ? "shared" : "per-user",
         lateHoldoutLikes: users.reduce((sum, { heldOut }) => sum + [...heldOut].filter((id) => !historicalIds.has(id)).length, 0),
+        heldOutInCandidates: results.reduce((sum, { user, candidates }) => sum + candidates.filter((id) => user.heldOut.has(id)).length, 0),
         preFilterUnavailableTop10: results.reduce((sum, { unfiltered }) => sum + unfiltered.slice(0, 10).filter((id) => !historicalIds.has(id)).length, 0),
         unfiltered: summarize(results.map((row) => ({ user: row.user, recommendations: row.unfiltered, popular: row.popular })), movies, popularity),
         hitMask: results.map(({ user, full }) => Number(full.slice(0, 10).some((id) => user.heldOut.has(id)))).join(""),
@@ -285,6 +287,27 @@ test("evaluates 200 taste accounts against held-out MovieLens likes", async () =
         return [genre, { accounts: group.length, discover: score("full"), popularity: score("popular") }];
       }),
     )));
+    const romance = (id: number) => movies.get(id)?.genres.includes("Romance") ?? false;
+    const romanceCohort = results.filter(({ user }) => {
+      const count = user.train.filter(({ id }) => romance(id)).length;
+      return count >= 5 && count / user.train.length >= 0.30;
+    });
+    if (romanceCohort.length > 0) {
+      const report = (column: "full" | "popular") => summarize(
+        romanceCohort.map((row) => ({ user: row.user, recommendations: row[column], popular: row.popular })), movies, popularity);
+      console.log("Romance-affinity audit:", JSON.stringify({
+        accounts: romanceCohort.length,
+        romanceHeldOut: romanceCohort.reduce((sum, { user }) => sum + [...user.heldOut].filter(romance).length, 0),
+        availableRomanceHeldOut: romanceCohort.reduce((sum, { user }) =>
+          sum + [...user.heldOut].filter((id) => historicalIds.has(id) && romance(id)).length, 0),
+        candidateRomanceHits: romanceCohort.reduce((sum, { user, candidates }) =>
+          sum + candidates.filter((id) => user.heldOut.has(id) && romance(id)).length, 0),
+        top10RomanceHits: romanceCohort.reduce((sum, { user, full }) =>
+          sum + full.slice(0, 10).filter((id) => user.heldOut.has(id) && romance(id)).length, 0),
+        discover: report("full"),
+        popularity: report("popular"),
+      }));
+    }
     const { user, api } = results[0];
     const inspectUser = `rec-eval-${user.id}`;
     const originalTop = api.find((id) => movies.has(id))!;
