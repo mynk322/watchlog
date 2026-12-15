@@ -71,8 +71,10 @@ function guestReplays(catalog: DiscoveryMovie[]) {
     { taste: "Rom-com", love: [313369], save: [120467], skip: [78, 640146] },
     { taste: "Animation", love: [129, 10681, 508442, 324857], save: [545611], skip: [1124, 424694] },
     { taste: "Mixed", love: [157336, 120467, 313369, 10681, 680, 508442, 503919], save: [129, 324857], skip: [] },
+    { taste: "Horror (concentrated)", love: [346364, 348, 19908], save: [], skip: [], focus: "Horror" },
+    { taste: "Rom-com (concentrated)", love: [13, 313369, 82693], save: [], skip: [], focus: "Romance" },
   ];
-  return replays.map(({ taste, love, save, skip }) => {
+  return replays.map(({ taste, love, save, skip, focus }) => {
     const entries: TasteEntry[] = STARTER_CATALOG.map((movie) => ({
       movie, updatedAt: DAY, action: love.includes(movie.tmdbId) ? "love" :
         save.includes(movie.tmdbId) ? "save" : skip.includes(movie.tmdbId) ? "pass" : "dislike",
@@ -83,6 +85,12 @@ function guestReplays(catalog: DiscoveryMovie[]) {
     expect(rankDiscovery(STARTER_CATALOG, entries, "For you", DAY)).toHaveLength(0);
     const moods = MOODS.map((mood) => rankDiscovery(catalog, entries, mood, DAY).length);
     expect(moods.every((count) => count > 0)).toBe(true);
+    if (focus) {
+      expect(entries.filter(({ action, movie }) => action === "love" && movie.genres.includes(focus))).toHaveLength(love.length);
+      if (picks.some((movie) => movie.genres.includes(focus))) {
+        expect(picks.slice(0, 3).some((movie) => movie.genres.includes(focus))).toBe(true);
+      }
+    }
     return { taste, top: picks.slice(0, 3).map((m) => ({ title: m.title, genres: m.genres })), moods };
   });
 }

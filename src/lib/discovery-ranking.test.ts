@@ -68,6 +68,21 @@ describe("rankDiscovery", () => {
     expect(rankDiscovery([editorial, fresh, coLike], [], "Feel-good", day)[0]).toBe(fresh);
   });
 
+  it("reserves only one top-three slot for a clear taste, even beyond the reranking band", () => {
+    const popular = Array.from({ length: 12 }, (_, i) => movie(i + 1, ["Comedy"], 180));
+    const horror = movie(20, ["Horror"], 1);
+    const love = feedback(movie(21, ["Horror"]), "love");
+    const pass = feedback(movie(22, ["Comedy"]), "pass");
+    const catalog = [...popular, horror, pass.movie];
+    const narrowed = rankDiscovery(catalog, [love, pass], "For you", day);
+    expect(narrowed.slice(0, 2)).toEqual(rankDiscovery(popular, [love, pass], "For you", day).slice(0, 2));
+    expect(narrowed[2]).toBe(horror);
+    expect(narrowed).not.toContain(pass.movie);
+    expect(rankDiscovery(catalog, [love, pass], "Feel-good", day)).not.toContain(horror);
+    const ambiguous = feedback(movie(21, ["Horror", "Drama"]), "love");
+    expect(rankDiscovery(catalog, [ambiguous, pass], "For you", day).slice(0, 3)).not.toContain(horror);
+  });
+
   it("accepts a short-runtime filter result without inventing an exact runtime", () => {
     const title = { ...movie(1, []), shortRuntime: true };
     expect(fitsMood(title, "Under 2 hours")).toBe(true);
