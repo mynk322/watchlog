@@ -129,6 +129,16 @@ describe("getRecommendationsForUser", () => {
     expect(result.items.map(({ tmdbId }) => tmdbId)).toEqual([3]);
     expect(recMock.mock.calls.map(([seed]) => seed)).toEqual([1, 1, 1]);
   });
+
+  it("does not seed from a high historical rating when current feedback is dislike", async () => {
+    titleMock.findMany.mockResolvedValue([owned(10), owned(11)]);
+    feedbackMock.mockResolvedValue([{ tmdbId: 10, mediaType: "MOVIE", updatedAt: new Date(), action: "dislike" }]);
+    recMock.mockImplementation(async (id) => [rec(id * 10)]);
+    trendingMock.mockResolvedValue([]);
+
+    expect((await getRecommendationsForUser("disliked-rating")).items.map(({ tmdbId }) => tmdbId)).toEqual([110]);
+    expect(recMock.mock.calls.map(([seed]) => seed)).toEqual([11, 11, 11]);
+  });
 });
 
 describe("getProfileRecommendations", () => {

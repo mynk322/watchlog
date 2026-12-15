@@ -97,11 +97,15 @@ function guestReplays(catalog: DiscoveryMovie[]) {
   });
 }
 
-test("evaluates 200 taste accounts against held-out MovieLens likes", async () => {
-  expect(["cold", "warm", "temporal", "temporal-cold"]).toContain(MODE);
+function expectDisposableDatabase() {
   const dbUrl = new URL(process.env.DATABASE_URL ?? "http://invalid");
   expect(dbUrl.protocol === "postgresql:" && dbUrl.hostname === "127.0.0.1" &&
     dbUrl.username === "watchlog_eval" && dbUrl.pathname === "/watchlog_rec_eval").toBe(true);
+}
+
+test("evaluates 200 taste accounts against held-out MovieLens likes", async () => {
+  expect(["cold", "warm", "temporal", "temporal-cold"]).toContain(MODE);
+  expectDisposableDatabase();
   const { prisma } = await import("@/lib/prisma");
   const { getCoLikeIndex } = await import("@/lib/co-likes");
   const temporal = MODE.startsWith("temporal");
@@ -307,3 +311,28 @@ test("evaluates 200 taste accounts against held-out MovieLens likes", async () =
     await prisma.$disconnect();
   }
 }, 180_000);
+
+test("collaborative peers cannot contribute a historical rating overridden by a dislike", async () => {
+  expectDisposableDatabase();
+  vi.resetModules();
+  const { prisma } = await import("@/lib/prisma");
+  const { getCoLikeIndex } = await import("@/lib/co-likes");
+  const peerIds = ["override-peer-a", "override-peer-b", "override-peer-c"];
+  const seed = 2_000_001;
+  const disputed = 2_000_002;
+  const control = 2_000_003;
+  const dislike = { userId: peerIds[0], tmdbId: disputed, mediaType: "MOVIE" as const, action: "dislike", movie: {} };
+  try {
+    await prisma.title.createMany({ data: peerIds.flatMap((userId) => [seed, disputed, control].map((tmdbId) => ({
+      userId, tmdbId, title: String(tmdbId), mediaType: "MOVIE" as const, status: "WATCHED" as const, rating: 5,
+    }))) });
+    await prisma.tasteSignal.create({ data: dislike });
+    const index = await getCoLikeIndex();
+    const candidates = await index.candidates("override-viewer", [{ tmdbId: seed, mediaType: "MOVIE", rating: 5 }]);
+    expect(candidates.map(({ tmdbId }) => tmdbId)).toEqual([control]);
+  } finally {
+    await prisma.tasteSignal.deleteMany({ where: { userId: { in: peerIds } } });
+    await prisma.title.deleteMany({ where: { userId: { in: peerIds } } });
+    await prisma.$disconnect();
+  }
+});

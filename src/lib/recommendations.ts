@@ -184,7 +184,9 @@ export async function getRecommendationsForUser(userId: string): Promise<Recomme
     .map((t) => [ownedKey(t.tmdbId, t.mediaType), { ...t, watchedAt: t.watchedAt ?? new Date(0) }]));
   for (const { tmdbId, mediaType, action, updatedAt } of feedback) {
     const key = ownedKey(tmdbId, mediaType);
-    if (action === "love" && (seedsByTitle.get(key)?.rating ?? 0) < 4) {
+    if (action !== "love") {
+      seedsByTitle.delete(key);
+    } else if ((seedsByTitle.get(key)?.rating ?? 0) < 4) {
       seedsByTitle.set(key, { tmdbId, mediaType, status: "WATCHED", rating: 4, watchedAt: updatedAt });
     }
   }
