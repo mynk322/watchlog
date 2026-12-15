@@ -198,7 +198,11 @@ export async function getRecommendationsForUser(userId: string): Promise<Recomme
 
   const collaborativeSeeds = watched.filter((item) => (item.rating ?? 0) >= 4).slice(0, MAX_COLLABORATIVE_SEEDS);
   const coLikes = collaborativeSeeds.length ? await getCoLikeIndex() : null;
-  const signature = `${coLikes?.version ?? ""}|${watched.slice(0, MAX_COLLABORATIVE_SEEDS).map((s) => `${s.tmdbId}:${s.mediaType}:${s.rating ?? ""}`).join(",")}`;
+  const seedSignature = watched.slice(0, MAX_COLLABORATIVE_SEEDS).map((s) => `${s.tmdbId}:${s.mediaType}:${s.rating ?? ""}`).join(",");
+  const feedbackExclusions = coLikes?.peerCount
+    ? feedback.map((item) => ownedKey(item.tmdbId, item.mediaType)).sort().join(",")
+    : "";
+  const signature = `${coLikes?.version ?? ""}|${seedSignature}|${feedbackExclusions}`;
   const hit = cache.get(userId);
   if (hit?.signature === signature && hit.expiresAt > Date.now()) return forCurrentLibrary(hit.candidates, ownedKeys);
 

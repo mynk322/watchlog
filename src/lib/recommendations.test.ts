@@ -8,6 +8,7 @@ vi.mock("@/lib/co-likes", () => ({ getCoLikeIndex: vi.fn().mockResolvedValue({ v
 import { prisma } from "@/lib/prisma";
 import { getRecommendations } from "@/lib/tmdb";
 import { getTrendingItems } from "@/lib/trending";
+import { getCoLikeIndex } from "@/lib/co-likes";
 import { getRecommendationsForUser, getProfileRecommendations } from "./recommendations";
 
 const titleMock = prisma.title as unknown as Record<string, Mock>;
@@ -97,6 +98,23 @@ describe("getRecommendationsForUser", () => {
     const res = await getRecommendationsForUser("user-b");
     expect(res.personalized).toBe(false);
     expect(res.items.map((i) => i.tmdbId)).toEqual([5]);
+  });
+
+  it("restores a cleared pass to the collaborative candidates without changing seeds", async () => {
+    titleMock.findMany.mockResolvedValue([owned(10)]);
+    feedbackMock.mockResolvedValue([{ tmdbId: 100, mediaType: "MOVIE", updatedAt: new Date(), action: "pass" }]);
+    trendingMock.mockResolvedValue([]);
+    const candidates = vi.fn(async (_viewer: string, _seeds: unknown, excluded: Set<string>) =>
+      Array.from({ length: 21 }, (_, i) => ({
+        ...rec(100 + i), mediaType: "MOVIE" as const, alreadyAdded: null, coLikeScore: 1,
+      })).filter(({ tmdbId }) => !excluded.has(`${tmdbId}:MOVIE`)));
+    vi.mocked(getCoLikeIndex).mockResolvedValueOnce({ version: 1, peerCount: 3, candidates });
+    vi.mocked(getCoLikeIndex).mockResolvedValueOnce({ version: 1, peerCount: 3, candidates });
+
+    expect((await getRecommendationsForUser("restore-pass")).items.map(({ tmdbId }) => tmdbId)).not.toContain(100);
+    feedbackMock.mockResolvedValue([]);
+    expect((await getRecommendationsForUser("restore-pass")).items.map(({ tmdbId }) => tmdbId)).toContain(100);
+    expect(recMock).not.toHaveBeenCalled();
   });
 
   it("uses swipe-only loves as seeds and hides passes without seeding them", async () => {
