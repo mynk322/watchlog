@@ -251,6 +251,18 @@ button, a { touch-action: manipulation; }
 .toast>span { max-width: 430px; }
 .toast button { display: flex; align-items: center; gap: 5px; min-height: 30px; flex-shrink: 0; }
 .toast button:first-of-type { color: var(--accent); }
+.swipe-toast { top: 80px; bottom: auto; }
+.menu-theme { display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; gap: 30px; font-size: 12px; }
+.end-undo { margin: 18px auto; }
+.seen-neutral { margin-top: 15px; }
+.art-loading { opacity: 0; }
+.art-loaded { opacity: 1; }
+.art-spinner { position: absolute; top: 45%; left: 47%; width: 20px; height: 20px; border: 2px solid #ffffff44; border-top-color: var(--accent); border-radius: 50%; animation: art-spin .8s linear infinite; pointer-events: none; }
+@keyframes art-spin { to { transform: rotate(360deg); } }
+.hero-topline .icon-button { width: auto; padding: 0 10px; gap: 6px; font-size: 10px; }
+.search-empty { padding: 22px 0; color: var(--muted); font-size: 13px; display: flex; flex-wrap: wrap; gap: 18px; }
+.search-empty>p { width: 100%; }
+.catalog-search input::-webkit-search-cancel-button { -webkit-appearance: none; }
 .movie-dialog { position: fixed; inset: 0; margin: auto; width: 650px; max-width: calc(100vw - 32px); max-height: 90dvh; color: var(--foreground); background: var(--surface); border: 1px solid var(--border); border-radius: 17px; padding: 0; overflow: auto; }
 .movie-dialog::backdrop { background: rgb(0 0 0 / .75); }
 .dialog-art { position: relative; height: 230px; overflow: hidden; background: var(--surface-elevated); }
@@ -445,7 +457,7 @@ button, a { touch-action: manipulation; }
   .section-title .text-link svg { width: 13px; }
   .mood-filters { margin-left: -20px; margin-right: -20px; padding: 0 20px; gap: 8px; margin-bottom: 19px; }
   .mood-filters button { min-height: 39px; padding: 8px 13px; font-size: 10px; }
-  .movie-shelf { display: flex; gap: 13px; overflow-x: auto; scroll-snap-type: x mandatory; margin: 0 -20px; padding: 0 20px 8px; scrollbar-width: none; }
+  .movie-shelf { display: flex; gap: 13px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding-inline: 20px; margin: 0 -20px; padding: 0 20px 8px; scrollbar-width: none; }
   .movie-shelf>.movie-tile { flex: 0 0 42%; scroll-snap-align: start; }
   .movie-shelf>.movie-tile:nth-child(5), .movie-shelf>.movie-tile:nth-child(6) { display: block; }
   .tile-art { border-radius: 8px; }
@@ -492,12 +504,14 @@ button, a { touch-action: manipulation; }
   .how-it-works { padding: 0 5px; }
   .how-it-works>h2 { font-size: 27px; }
   .how-it-works p:not(.eyebrow) { font-size: 11px; }
-  .swipe-layout { display: flex; flex-direction: column; gap: 16px; margin-top: -3px; align-items: stretch; }
-  .swipe-intro h1 { font-size: 29px; letter-spacing: -1.1px; margin: 11px 0 9px; line-height: 1.15; }
+  .discovery-workspace:has(.swipe-layout) { padding-top: 14px; }
+  .swipe-layout { display: flex; flex-direction: column; gap: 10px; margin-top: 0; align-items: stretch; }
+  .swipe-intro>.eyebrow, .swipe-intro>p:not(.eyebrow) { display: none; }
+  .swipe-intro h1 { font-size: 25px; letter-spacing: -.8px; margin: 0; line-height: 1.15; }
   .swipe-intro h1 br { display: none; }
   .swipe-intro h1 em { display: block; }
   .swipe-intro>p:not(.eyebrow) { font-size: 11px; line-height: 1.7; max-width: 310px; }
-  .taste-progress { margin: 16px 0 0; max-width: none; }
+  .taste-progress { margin: 8px 0 0; max-width: none; }
   .taste-progress>div:first-child { font-size: 10px; }
   .progress-track { height: 3px; margin-top: 9px; }
   .taste-progress small { display: none; }
@@ -505,16 +519,17 @@ button, a { touch-action: manipulation; }
   .swipe-legend { display: none; }
   .deck-wrap { width: 100%; max-width: 400px; margin: 0 auto; }
   .deck-stack { padding-top: 6px; }
-  .swipe-card { height: min(430px,53dvh); min-height: 290px; border-radius: 12px; }
+  .swipe-card { height: min(420px,calc(100dvh - 370px)); min-height: 170px; border-radius: 12px; }
   .swipe-card-copy { bottom: 21px; left: 21px; right: 21px; }
   .swipe-card-copy h2 { font-size: 30px; margin-bottom: 9px; }
   .swipe-card-copy>p { font-size: 10px; margin-top: 10px; }
   .swipe-card-top { top: 16px; left: 16px; right: 16px; font-size: 8px; }
-  .swipe-controls { padding-top: 18px; padding-bottom: 11px; gap: 28px; }
-  .swipe-controls>button>span { width: 50px; height: 50px; }
+  .swipe-controls { padding-top: 10px; padding-bottom: 4px; gap: 28px; }
+  .swipe-controls>button>span { width: 44px; height: 44px; }
   .swipe-controls>button { gap: 6px; font-size: 9px; min-width: 65px; }
   .deck-secondary>button { font-size: 10px; }
   .swipe-layout+.discovery-footer { margin-top: 22px; }
+  .swipe-toast { top: 74px; bottom: auto; }
 }
 @media (max-width: 360px) {
   .header-inner { padding: 0 16px; }
@@ -526,7 +541,36 @@ button, a { touch-action: manipulation; }
   .taste-invite h2 { font-size: 21px; }
   .mini-posters { right: 9px; }
   .swipe-controls { gap: 20px; }
-  .swipe-intro h1 { font-size: 27px; }
+  .swipe-intro h1 { font-size: 23px; }
+  .movie-shelf { margin-inline: -16px; padding-inline: 16px; scroll-padding-inline: 16px; }
+}
+@media (max-width: 680px) and (max-height: 650px) {
+  .swipe-card-copy>p { display: none; }
+  .swipe-card-copy h2 { font-size: 23px; }
+  .swipe-card-copy { inset-inline: 14px; bottom: 14px; }
+  .swipe-card-top { top: 10px; left: 10px; right: 10px; }
+  .taste-milestone { display: none; }
+}
+@media (max-height: 480px) and (orientation: landscape) {
+  .header-inner { height: 50px; }
+  .discovery-workspace:has(.swipe-layout) { padding-top: 12px; }
+  .swipe-layout { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 20px; align-items: start; }
+  .swipe-intro h1 { font-size: 24px; margin: 0; letter-spacing: -.8px; }
+  .swipe-intro>p:not(.eyebrow), .swipe-intro>.eyebrow { display: none; }
+  .swipe-card { height: max(130px,calc(100dvh - 185px)); min-height: 130px; }
+  .swipe-card-copy>p, .swipe-card-top { display: none; }
+  .swipe-card-copy h2 { font-size: 22px; }
+  .swipe-controls { gap: 6px; padding-top: 5px; }
+  .swipe-controls>button { min-width: 60px; font-size: 8px; gap: 2px; }
+  .swipe-controls>button>span { width: 32px; height: 32px; }
+  .swipe-controls svg { width: 18px; }
+  .deck-secondary>button { min-height: 28px; }
+  .taste-milestone { display: none; }
+  .bottom-nav { display: none; }
+  .desktop-nav { display: flex; gap: 6px; }
+  .desktop-nav a { font-size: 0; min-width: 30px; padding: 6px; }
+  .desktop-nav a svg { width: 19px; height: 19px; }
+  .swipe-toast { top: 55px; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }

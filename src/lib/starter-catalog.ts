@@ -1,6 +1,7 @@
 import type { DiscoveryMovie } from "./discovery-types";
+import extraShelf from "./starter-shelf.json";
 
-// A small, varied editorial starting shelf, not a claim of live availability or trending data.
+// An editorial starting collection, not a claim of live availability or trending data.
 // Movie metadata and artwork: TMDB. It also keeps first use useful during an API outage.
 type Starter = [number, string, number, string, string | null, string[], number, number, string];
 const movies: Starter[] = [
@@ -23,21 +24,48 @@ const movies: Starter[] = [
   [424694, "Bohemian Rhapsody", 2018, "lHu1wtNaczFPGFDTrjCSzeLPTKN.jpg", null, ["Music", "Drama"], 135, 8.0, "Freddie Mercury defies expectations and personal struggles as Queen rises toward a defining performance at Live Aid."],
   [13, "Forrest Gump", 1994, "arw2vcBveWOVZr6pxd9XTd1TdQa.jpg", "3h1JZGDhZ8nzxdgvkxha0qBqi05.jpg", ["Drama", "Romance", "Comedy"], 142, 8.5, "With a generous heart and a pair of running shoes, Forrest moves through extraordinary moments while holding on to his childhood love."],
   [680, "Pulp Fiction", 1994, "d5iIlFn5s0ImszYzBPb8JPIfbXD.jpg", "suaEOtk1N1sgg2QM528GluxMcE.jpg", ["Crime", "Thriller", "Drama"], 154, 8.5, "The lives of two hitmen, a boxer and a gangster's wife collide in a darkly funny, time-twisting Los Angeles crime story."],
-  [389, "12 Angry Men", 1957, "ow3wq89wM8qd5X7hWKJCjr5k2w.jpg", null, ["Drama", "Crime"], 97, 8.5, "One juror questions an apparently open-and-shut murder case, forcing eleven others to confront their assumptions."],
+  [389, "12 Angry Men", 1957, "zhG3vKWyDRaZYoaww1UVAi29T9h.jpg", null, ["Drama", "Crime"], 97, 8.5, "One juror questions an apparently open-and-shut murder case, forcing eleven others to confront their assumptions."],
   [278, "The Shawshank Redemption", 1994, "9cqNxx0GxF0bflZmeSMuL5tnGzr.jpg", "zfbjgQE1uSd9wiPTX4VzsLi0rGG.jpg", ["Drama", "Crime"], 142, 8.7, "Two imprisoned men form a lasting friendship, finding dignity, resourcefulness and a reason to hope over the years."],
   [105, "Back to the Future", 1985, "fNOH9f1aA7XRTzl1sAOx9iF553Q.jpg", null, ["Adventure", "Comedy", "Science Fiction"], 116, 8.3, "A teenager accidentally travels to 1955 and must get his parents to fall in love before he can find his way home."],
   [284054, "Black Panther", 2018, "uxzzxijgPIY7slzFvMotPv8wjKA.jpg", null, ["Action", "Adventure", "Science Fiction"], 134, 7.4, "The new king of Wakanda faces a challenger whose claim to the throne threatens the future of his country."],
   [508442, "Soul", 2020, "hm58Jw4Lw8OIeECIq5qyPYhAeRJ.jpg", null, ["Animation", "Family", "Music"], 101, 8.1, "A jazz pianist on the verge of his big break takes a detour that makes him reconsider what it means to have a life."],
   [210577, "Gone Girl", 2014, "ts996lKsxvjkO2yiYG0ht4qAicO.jpg", null, ["Mystery", "Thriller", "Drama"], 149, 7.9, "When a woman disappears on her wedding anniversary, the media spotlight turns her husband into the prime suspect."],
   [20453, "3 Idiots", 2009, "66A9MqXOyVFCssoloscw79z8Tew.jpg", null, ["Comedy", "Drama"], 170, 8.0, "Two friends search for an old classmate whose unconventional approach to learning changed their lives."],
-  [360814, "Dangal", 2016, "cJRPOLEexI7qp2DKtFf2WOFLn3v.jpg", null, ["Drama", "Family"], 161, 7.9, "A former wrestler challenges tradition to train his daughters for the world stage."],
+  [360814, "Dangal", 2016, "cJRPOLEexI7qp2DKtFfCh7YaaUG.jpg", null, ["Drama", "Family"], 161, 7.9, "A former wrestler challenges tradition to train his daughters for the world stage."],
   [640146, "Ant-Man and the Wasp: Quantumania", 2023, "qnqGbB22YJ7dSs4o6M7exTpNxPz.jpg", null, ["Action", "Adventure", "Science Fiction"], 125, 6.3, "A family of heroes is drawn into the Quantum Realm, where strange worlds and an unexpected enemy await."],
   [324857, "Spider-Man: Into the Spider-Verse", 2018, "iiZZdoQBEYBv6id8su7ImL0oCbD.jpg", null, ["Animation", "Action", "Adventure"], 117, 8.4, "Brooklyn teenager Miles Morales meets Spider-people from other dimensions and discovers how to be a hero in his own way."],
   [503919, "The Lighthouse", 2019, "3nk9UoepYmv1G9oP18q6JJCeYwN.jpg", null, ["Drama", "Fantasy", "Thriller"], 109, 7.5, "Two lighthouse keepers on a remote island struggle to hold on to their sanity as a storm closes in."],
 ];
 
-export const STARTER_CATALOG: DiscoveryMovie[] = movies.map(([tmdbId, title, releaseYear, poster, backdrop, genres, runtime, voteAverage, overview]) => ({
+const originalShelf: DiscoveryMovie[] = movies.map(([tmdbId, title, releaseYear, poster, backdrop, genres, runtime, voteAverage, overview]) => ({
   tmdbId, title, releaseYear, mediaType: "MOVIE", genres, runtime, voteAverage, overview,
   posterUrl: `https://image.tmdb.org/t/p/w500/${poster}`,
   backdropUrl: backdrop ? `https://image.tmdb.org/t/p/w1280/${backdrop}` : null,
 }));
+
+// Public metadata snapshot, pinned and attributed in /data-sources.txt (ODC-By 1.0).
+// Exact runtime is unknown for extra films; never invent one to satisfy a mood filter.
+const snapshot: DiscoveryMovie[] = extraShelf.map(m => ({
+  tmdbId:m.id, mediaType:"MOVIE", title:m.title, releaseYear:Number(m.release_year) || null,
+  posterUrl:m.poster_path ? `https://image.tmdb.org/t/p/w500${m.poster_path}` : null,
+  backdropUrl:m.backdrop_path ? `https://image.tmdb.org/t/p/w1280${m.backdrop_path}` : null,
+  overview:m.overview, genres:m.genres.split(", "), runtime:null,
+  voteAverage:Number(m.vote_average), popularity:Number(m.popularity),
+}));
+const canonical = new Map(snapshot.map(m => [m.tmdbId,m]));
+const core = originalShelf.map(m => {
+  const current = canonical.get(m.tmdbId);
+  return current ? {...current,runtime:m.runtime} : m;
+});
+const chosen = new Map<number,DiscoveryMovie>();
+const add = (m: DiscoveryMovie | undefined) => { if (m) chosen.set(m.tmdbId,m); };
+// Recognisable opening cards, then rotate editorial genres rather than 30 dramas in a row.
+core.slice(0,3).forEach(add);
+const all = [...core,...snapshot.filter(m => !core.some(c => c.tmdbId === m.tmdbId))];
+const genreOrder = ["Horror","Romance","Animation","Comedy","Action","Thriller","Drama","Science Fiction","Crime","Adventure","Fantasy","War","History","Family","Western"];
+while (chosen.size < all.length) {
+  const before = chosen.size;
+  for (const genre of genreOrder) add(all.find(m => !chosen.has(m.tmdbId) && m.genres.includes(genre)));
+  if (chosen.size === before) all.filter(m => !chosen.has(m.tmdbId)).forEach(add);
+}
+export const STARTER_CATALOG = [...chosen.values()];

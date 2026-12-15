@@ -9,6 +9,9 @@ import { GhostMerge } from "@/components/ghost-merge";
 import { authConfigured } from "@/lib/app-mode";
 import "./globals.css";
 
+// Account-only pages must not be prerendered without Clerk or a request identity.
+export const dynamic = "force-dynamic";
+
 const geistSans = Geist({
   variable: "--font-geist-sans",
   subsets: ["latin"],

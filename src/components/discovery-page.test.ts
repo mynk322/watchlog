@@ -19,7 +19,7 @@ it("preserves starter genres and runtime when the same film only appears in wide
   try {
     const starter = STARTER_CATALOG.find(({ runtime }) => runtime !== null && runtime < 120)!;
     vi.mocked(getDiscoveryCandidates).mockResolvedValue([{
-      ...starter, title: "Live title", mediaType: "movie", runtime: null, genres: [], popularity: 100,
+      ...starter, title: "Live title", mediaType: "movie", releaseDate: null, runtime: null, genres: [], popularity: 100,
     }]);
     const page = await DiscoveryPage({});
     const { catalog } = page.props as { catalog: DiscoveryMovie[] };

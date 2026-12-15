@@ -1,3 +1,12 @@
+# Taste-first discovery
+
+The home, `/swipe`, `/library`, and `/taste` routes work without secrets using a clearly labelled
+starter collection and browser-local choices. `npm run dev` or `npm run build && npm start` can
+run this guest preview. Missing account services never expose account routes or write APIs.
+
+Production (`VERCEL_ENV=production`) still requires `DATABASE_URL`; when configured, the build
+runs `prisma migrate deploy` before Next.js. Existing rows are not rewritten by discovery setup.
+
 # Watchlog
 
 A personal, dynamic log of every movie and series you've watched — plus what's next — sorted by release year, with high-res posters pulled live from TMDB.
