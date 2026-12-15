@@ -27,7 +27,7 @@ export function MovieDetailDialog({ movie, saved, reason, onClose, onAction, onS
         <div className="genre-chips">{movie.genres.map(g => <span key={g}>{g}</span>)}</div>
         <div className="dialog-primary-actions"><button className="primary-button" onClick={() => onAction(movie,"save")}>{saved ? <Check size={18}/> : <Bookmark size={18}/>} {saved ? "Saved to your library" : "Want to watch"}</button><button className="secondary-button" onClick={() => onShare(movie)} aria-label={`Share ${movie.title}`}><Share2 size={18}/></button></div>
         <a className="watch-link" href={watchUrl} target="_blank" rel="noopener noreferrer">Check where to watch in India <ExternalLink size={15}/></a><p className="provider-note">Availability via TMDB / JustWatch. Services and prices may change.</p>
-        <div className="seen-actions"><p>Already seen it? Make your next picks better.</p><div><button onClick={() => { onAction(movie,"love"); onClose(); }}><Heart size={17}/>Loved it</button><button onClick={() => { onAction(movie,"dislike"); onClose(); }}><ThumbsDown size={17}/>Not for me</button></div></div>
+        <div className="seen-actions"><p>Already seen it? Make your next picks better.</p><div><button onClick={() => { onAction(movie,"love"); onClose(); }}><Heart size={17}/>Loved it</button><button onClick={() => { onAction(movie,"dislike"); onClose(); }}><ThumbsDown size={17}/>Not for me</button></div><button className="text-link seen-neutral" onClick={() => { onAction(movie,"seen"); onClose(); }}><Check size={16}/>Mark watched · no rating</button></div>
       </div>
     </div>
   </dialog>;

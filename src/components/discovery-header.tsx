@@ -23,12 +23,13 @@ export function DiscoveryHeader({ signedIn, authEnabled }: { signedIn: boolean; 
         <Link href="/" className="wordmark" aria-label="Watchlog home"><span className="brand-mark">w<span>·</span></span>watchlog<span className="wordmark-dot">.</span></Link>
         <nav className="desktop-nav" aria-label="Main navigation">{NAV.map(n => <Link key={n.href} href={n.href} aria-current={path === n.href ? "page" : undefined}><n.icon size={16}/>{n.label}</Link>)}</nav>
         <div className="header-actions">
-          <ThemeToggle />
+          <ThemeToggle persist={signedIn}/>
           {signedIn ? <UserButton /> : authEnabled ? <Link className="sign-in-link" href="/sign-in">Sign in <ArrowUpRight size={14}/></Link> : <span className="local-label">Made for your taste</span>}
           <button className="icon-button" onClick={() => setOpen(v => !v)} aria-label={open ? "Close more menu" : "Open more menu"} aria-expanded={open}>{open ? <X size={19}/> : <Menu size={19}/>}</button>
         </div>
       </div>
       {open && <nav className="more-menu" aria-label="More navigation">
+        <div className="menu-theme"><span>Appearance</span><ThemeToggle persist={signedIn}/></div>
         {authEnabled && <>
           <Link href="/people" onClick={() => setOpen(false)}><Users size={17}/>Find your people</Link>
           {signedIn && <><Link href="/movie-nights" onClick={() => setOpen(false)}>Movie nights</Link><Link href="/feed" onClick={() => setOpen(false)}>Friends’ activity</Link><Link href="/inbox" onClick={() => setOpen(false)}>Suggestions inbox</Link><Link href="/stats" onClick={() => setOpen(false)}>Your stats</Link><Link href="/me" onClick={() => setOpen(false)}>Your public profile</Link></>}
