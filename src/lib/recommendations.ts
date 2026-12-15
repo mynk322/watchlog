@@ -171,17 +171,25 @@ async function forCurrentLibrary(candidates: TrendingDTO[], ownedKeys: Set<strin
  * top. Titles you already have are excluded; ties break on TMDB rating. New users get trending.
  */
 export async function getRecommendationsForUser(userId: string): Promise<RecommendationResult> {
-  const owned = await prisma.title.findMany({
+  const [owned, feedback] = await Promise.all([prisma.title.findMany({
     where: { userId },
     select: { tmdbId: true, mediaType: true, status: true, rating: true, watchedAt: true },
-  });
-  const ownedKeys = new Set(owned.map((t) => ownedKey(t.tmdbId, t.mediaType)));
+  }), prisma.tasteSignal.findMany({
+    where: { userId },
+    select: { tmdbId: true, mediaType: true, action: true, updatedAt: true },
+  })]);
+  const ownedKeys = new Set([...owned, ...feedback].map((t) => ownedKey(t.tmdbId, t.mediaType)));
 
-  const watched = owned
-    .filter((t) => t.status === "WATCHED")
-    .sort(
-      (a, b) => (b.rating ?? 0) - (a.rating ?? 0) || (b.watchedAt?.getTime() ?? 0) - (a.watchedAt?.getTime() ?? 0)
-    );
+  const seedsByTitle = new Map(owned.filter((t) => t.status === "WATCHED" && (t.rating ?? 3) > 2)
+    .map((t) => [ownedKey(t.tmdbId, t.mediaType), { ...t, watchedAt: t.watchedAt ?? new Date(0) }]));
+  for (const { tmdbId, mediaType, action, updatedAt } of feedback) {
+    const key = ownedKey(tmdbId, mediaType);
+    if (action === "love" && (seedsByTitle.get(key)?.rating ?? 0) < 4) {
+      seedsByTitle.set(key, { tmdbId, mediaType, status: "WATCHED", rating: 4, watchedAt: updatedAt });
+    }
+  }
+  const watched = [...seedsByTitle.values()].sort((a, b) =>
+    (b.rating ?? 0) - (a.rating ?? 0) || b.watchedAt.getTime() - a.watchedAt.getTime());
   const seeds = watched.slice(0, MAX_SEEDS);
 
   if (seeds.length === 0) {
@@ -194,7 +202,7 @@ export async function getRecommendationsForUser(userId: string): Promise<Recomme
   const hit = cache.get(userId);
   if (hit?.signature === signature && hit.expiresAt > Date.now()) return forCurrentLibrary(hit.candidates, ownedKeys);
 
-  const collaborative = coLikes?.candidates(userId, collaborativeSeeds) ?? [];
+  const collaborative = await coLikes?.candidates(userId, collaborativeSeeds, ownedKeys) ?? [];
   if (collaborative.filter((item) => !ownedKeys.has(ownedKey(item.tmdbId, item.mediaType))).length >= MIN_COLLABORATIVE_RESULTS) {
     remember(userId, signature, collaborative);
     return forCurrentLibrary(collaborative, ownedKeys);

@@ -158,12 +158,14 @@ test("evaluates 200 taste accounts against held-out MovieLens likes", async () =
   try {
     expect(await prisma.profile.count()).toBe(0);
     expect((await fetch(server.base + "/api/recommendations")).status).toBe(401);
+    const ratings = usePeers ? peerLikes.filter(({ userId }) => Number(userId) % 2 === 0) : [];
+    const swipes = usePeers ? peerLikes.filter(({ userId }) => Number(userId) % 2 !== 0) : [];
     if (usePeers) {
       const evalIds = new Set(users.map(({ id }) => id));
       expect(peerLikes.every(({ userId, timestamp }) => !evalIds.has(userId) && (!temporal || timestamp < TEMPORAL_CUTOFF))).toBe(true);
-      for (let i = 0; i < peerLikes.length; i += 500) {
+      for (let i = 0; i < ratings.length; i += 500) {
         await prisma.title.createMany({
-          data: peerLikes.slice(i, i + 500).map(({ id, userId, timestamp, rating }) => {
+          data: ratings.slice(i, i + 500).map(({ id, userId, timestamp, rating }) => {
             const stat = dataset.stats.get(id)!;
             return {
               ...movies.get(id)!, userId: `peer-${userId}`, mediaType: "MOVIE", rating, status: "WATCHED",
@@ -171,6 +173,14 @@ test("evaluates 200 taste accounts against held-out MovieLens likes", async () =
               voteAverage: 2 * (stat.sum + 15) / (stat.ratings + 5),
             };
           }),
+        });
+      }
+      for (let i = 0; i < swipes.length; i += 500) {
+        await prisma.tasteSignal.createMany({
+          data: swipes.slice(i, i + 500).map(({ id, userId, timestamp }) => ({
+            userId: `peer-${userId}`, tmdbId: id, mediaType: "MOVIE", action: "love",
+            movie: movies.get(id)!, updatedAt: new Date(timestamp * 1000),
+          })),
         });
       }
     }
@@ -194,13 +204,16 @@ test("evaluates 200 taste accounts against held-out MovieLens likes", async () =
     if (failure) throw failure.reason;
     expect(await prisma.profile.count()).toBe(users.length);
     const watched = users.reduce((sum, user) => sum + user.train.length, 0);
-    expect(await prisma.title.count()).toBe(watched + (usePeers ? peerLikes.length : 0));
+    expect(await prisma.title.count()).toBe(watched + ratings.length);
+    expect(await prisma.tasteSignal.count()).toBe(swipes.length);
     expect(await getCoLikeIndex()).toBe(trained);
     const usingCoLikes = results.filter((row) => row.usedCoLikes).length;
     expect(usePeers ? usingCoLikes > 0 : usingCoLikes === 0).toBe(true);
     const columns = ["api", "full", "popular", "starter", "starterPopular"] as const;
     console.log("Baseline dataset:", JSON.stringify({
       mode: MODE, accounts: users.length, peers: trained.peerCount, coLikeAccounts: usingCoLikes,
+      ratingPeers: new Set(ratings.map(({ userId }) => userId)).size,
+      swipePeers: new Set(swipes.map(({ userId }) => userId)).size,
       watched, heldOut: users.reduce((sum, user) => sum + user.heldOut.size, 0),
       movies: movies.size, starter: starters.size, starterMapped: starterPopular.length,
       cohorts: Object.fromEntries([...new Set(users.map((user) => user.genres[0]))].map((genre) =>

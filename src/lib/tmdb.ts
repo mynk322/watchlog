@@ -234,6 +234,15 @@ interface RawDetails {
   created_by?: { id: number; name: string; profile_path: string | null }[];
 }
 
+export async function getListItemDetails(tmdbId: number, mediaType: MediaType): Promise<TmdbListItem> {
+  const raw = await tmdbFetch<RawDetails>(`/${mediaType}/${tmdbId}`);
+  return {
+    ...normalizeItem(raw, mediaType),
+    genres: raw.genres?.map(({ name }) => name) ?? [],
+    runtime: raw.runtime ?? raw.episode_run_time?.[0] ?? raw.last_episode_to_air?.runtime ?? null,
+  };
+}
+
 /** Builds a 1-indexed (index 0 = season 1) episode-count array from TMDB's seasons list, dropping season 0 (specials). */
 function extractSeasonEpisodeCounts(seasons: RawDetails["seasons"]): number[] {
   const numbered = (seasons ?? []).filter((s) => s.season_number >= 1);

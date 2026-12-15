@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach, vi, type Mock } from "vitest";
 
-vi.mock("@/lib/prisma", () => ({ prisma: { title: { findMany: vi.fn() }, review: { findMany: vi.fn() } } }));
+vi.mock("@/lib/prisma", () => ({ prisma: { title: { findMany: vi.fn() }, review: { findMany: vi.fn() }, tasteSignal: { findMany: vi.fn() } } }));
 vi.mock("@/lib/tmdb", () => ({ getRecommendations: vi.fn() }));
 vi.mock("@/lib/trending", () => ({ getTrendingItems: vi.fn() }));
 vi.mock("@/lib/co-likes", () => ({ getCoLikeIndex: vi.fn().mockResolvedValue({ version: 1, candidates: () => [] }) }));
@@ -11,6 +11,7 @@ import { getTrendingItems } from "@/lib/trending";
 import { getRecommendationsForUser, getProfileRecommendations } from "./recommendations";
 
 const titleMock = prisma.title as unknown as Record<string, Mock>;
+const feedbackMock = prisma.tasteSignal.findMany as unknown as Mock;
 const recMock = getRecommendations as unknown as Mock;
 const trendingMock = getTrendingItems as unknown as Mock;
 
@@ -41,6 +42,7 @@ const owned = (tmdbId: number, over: Record<string, unknown> = {}) => ({
 
 beforeEach(() => {
   vi.clearAllMocks();
+  feedbackMock.mockResolvedValue([]);
 });
 
 describe("getRecommendationsForUser", () => {
@@ -95,6 +97,19 @@ describe("getRecommendationsForUser", () => {
     const res = await getRecommendationsForUser("user-b");
     expect(res.personalized).toBe(false);
     expect(res.items.map((i) => i.tmdbId)).toEqual([5]);
+  });
+
+  it("uses swipe-only loves as seeds and hides passes without seeding them", async () => {
+    titleMock.findMany.mockResolvedValue([]);
+    feedbackMock.mockResolvedValue([
+      { tmdbId: 1, mediaType: "MOVIE", updatedAt: new Date(), action: "love" },
+      { tmdbId: 2, mediaType: "MOVIE", updatedAt: new Date(), action: "pass" },
+    ]);
+    recMock.mockResolvedValue([rec(1), rec(2), rec(3)]);
+    trendingMock.mockResolvedValue([]);
+    const result = await getRecommendationsForUser("swipe-only");
+    expect(result.items.map(({ tmdbId }) => tmdbId)).toEqual([3]);
+    expect(recMock.mock.calls.map(([seed]) => seed)).toEqual([1, 1, 1]);
   });
 });
 
