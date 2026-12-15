@@ -14,8 +14,13 @@ function createPrismaClient() {
   return new PrismaClient({ adapter });
 }
 
-export const prisma = globalForPrisma.prisma ?? createPrismaClient();
-
-if (process.env.NODE_ENV !== "production") {
-  globalForPrisma.prisma = prisma;
-}
+// Importing a route at build time must not require database credentials. Only actual queries do.
+let client: PrismaClient | undefined = globalForPrisma.prisma;
+export const prisma = new Proxy({} as PrismaClient, {
+  get(_target, property) {
+    client ??= createPrismaClient();
+    if (process.env.NODE_ENV !== "production") globalForPrisma.prisma = client;
+    const value = Reflect.get(client, property, client);
+    return typeof value === "function" ? value.bind(client) : value;
+  },
+});

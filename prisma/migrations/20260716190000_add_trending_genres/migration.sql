@@ -1,0 +1,3 @@
+ALTER TABLE "TrendingItem"
+ADD COLUMN "genres" TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[],
+ADD COLUMN "runtime" INTEGER;

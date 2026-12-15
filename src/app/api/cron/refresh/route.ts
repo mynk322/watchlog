@@ -87,6 +87,8 @@ async function refreshTrendingCache() {
     backdropUrl: t.backdropUrl,
     overview: t.overview,
     voteAverage: t.voteAverage,
+    genres: t.genres,
+    runtime: t.runtime,
   }));
   await prisma.$transaction([
     prisma.trendingItem.deleteMany({}),

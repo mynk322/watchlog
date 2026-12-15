@@ -3,13 +3,17 @@ import { prisma } from "./prisma";
 import { getRecommendations as tmdbRecommendations, type TmdbListItem } from "./tmdb";
 import { getTrendingItems } from "./trending";
 import { toTmdbMediaType } from "./dto";
+import { getCoLikeIndex } from "./co-likes";
 import type { MediaType, ProfileRecommendationDTO, TrendingDTO } from "./types";
 
 // Widen the candidate pool for a long, browsable list: more seed titles, several TMDB pages per
 // seed. Results are cached (per seed signature) so the extra calls only happen on a cold cache.
 const MAX_SEEDS = 12;
+const MAX_COLLABORATIVE_SEEDS = 40;
+const MIN_COLLABORATIVE_RESULTS = 20;
 const PAGES_PER_SEED = 3;
 const MAX_RESULTS = 200;
+const MAX_CACHE_USERS = 2000;
 const CACHE_TTL_MS = 30 * 60 * 1000;
 
 export interface RecommendationResult {
@@ -18,9 +22,13 @@ export interface RecommendationResult {
   personalized: boolean;
 }
 
-// Per-user in-memory cache keyed by a signature of the seed set, so recomputation only happens
-// when the user's watched/rated titles actually change (or the TTL lapses).
-const cache = new Map<string, { result: RecommendationResult; expiresAt: number }>();
+const cache = new Map<string, { signature: string; candidates: TrendingDTO[]; expiresAt: number }>();
+
+function remember(userId: string, signature: string, candidates: TrendingDTO[]) {
+  cache.delete(userId);
+  cache.set(userId, { signature, candidates, expiresAt: Date.now() + CACHE_TTL_MS });
+  if (cache.size > MAX_CACHE_USERS) cache.delete(cache.keys().next().value!);
+}
 
 function ownedKey(tmdbId: number, mediaType: MediaType): string {
   return `${tmdbId}:${mediaType}`;
@@ -113,6 +121,10 @@ function toDTO(item: TmdbListItem): TrendingDTO {
     backdropUrl: item.backdropUrl,
     overview: item.overview,
     voteAverage: item.voteAverage,
+    popularity: item.popularity,
+    livePopularity: true,
+    genres: item.genres,
+    runtime: item.runtime,
     alreadyAdded: null,
   };
 }
@@ -131,8 +143,24 @@ async function trendingFallback(ownedKeys: Set<string>): Promise<TrendingDTO[]> 
       backdropUrl: i.backdropUrl,
       overview: i.overview ?? "",
       voteAverage: i.voteAverage ?? 0,
+      popularity: 0,
+      genres: i.genres,
+      runtime: i.runtime,
       alreadyAdded: null,
     }));
+}
+
+async function forCurrentLibrary(candidates: TrendingDTO[], ownedKeys: Set<string>): Promise<RecommendationResult> {
+  const items = candidates.filter((item) => !ownedKeys.has(ownedKey(item.tmdbId, item.mediaType))).slice(0, MAX_RESULTS);
+  const personalized = items.length > 0;
+  if (items.length < MAX_RESULTS) {
+    const seen = new Set(items.map((item) => ownedKey(item.tmdbId, item.mediaType)));
+    for (const item of await trendingFallback(ownedKeys)) {
+      if (items.length === MAX_RESULTS) break;
+      if (!seen.has(ownedKey(item.tmdbId, item.mediaType))) items.push(item);
+    }
+  }
+  return { items, personalized };
 }
 
 /**
@@ -143,27 +171,48 @@ async function trendingFallback(ownedKeys: Set<string>): Promise<TrendingDTO[]> 
  * top. Titles you already have are excluded; ties break on TMDB rating. New users get trending.
  */
 export async function getRecommendationsForUser(userId: string): Promise<RecommendationResult> {
-  const owned = await prisma.title.findMany({
+  const [owned, feedback] = await Promise.all([prisma.title.findMany({
     where: { userId },
     select: { tmdbId: true, mediaType: true, status: true, rating: true, watchedAt: true },
-  });
-  const ownedKeys = new Set(owned.map((t) => ownedKey(t.tmdbId, t.mediaType)));
+  }), prisma.tasteSignal.findMany({
+    where: { userId },
+    select: { tmdbId: true, mediaType: true, action: true, updatedAt: true },
+  })]);
+  const ownedKeys = new Set([...owned, ...feedback].map((t) => ownedKey(t.tmdbId, t.mediaType)));
 
-  const seeds = owned
-    .filter((t) => t.status === "WATCHED")
-    .sort(
-      (a, b) => (b.rating ?? 0) - (a.rating ?? 0) || (b.watchedAt?.getTime() ?? 0) - (a.watchedAt?.getTime() ?? 0)
-    )
-    .slice(0, MAX_SEEDS);
+  const seedsByTitle = new Map(owned.filter((t) => t.status === "WATCHED" && (t.rating ?? 3) > 2)
+    .map((t) => [ownedKey(t.tmdbId, t.mediaType), { ...t, watchedAt: t.watchedAt ?? new Date(0) }]));
+  for (const { tmdbId, mediaType, action, updatedAt } of feedback) {
+    const key = ownedKey(tmdbId, mediaType);
+    if (action !== "love") {
+      seedsByTitle.delete(key);
+    } else if ((seedsByTitle.get(key)?.rating ?? 0) < 4) {
+      seedsByTitle.set(key, { tmdbId, mediaType, status: "WATCHED", rating: 4, watchedAt: updatedAt });
+    }
+  }
+  const watched = [...seedsByTitle.values()].sort((a, b) =>
+    (b.rating ?? 0) - (a.rating ?? 0) || b.watchedAt.getTime() - a.watchedAt.getTime());
+  const seeds = watched.slice(0, MAX_SEEDS);
 
   if (seeds.length === 0) {
     return { items: await trendingFallback(ownedKeys), personalized: false };
   }
 
-  // Signature includes the user, their seeds and ratings — so a fresh rating invalidates the cache.
-  const signature = `${userId}|${seeds.map((s) => `${s.tmdbId}:${s.mediaType}:${s.rating ?? ""}`).join(",")}`;
-  const hit = cache.get(signature);
-  if (hit && hit.expiresAt > Date.now()) return hit.result;
+  const collaborativeSeeds = watched.filter((item) => (item.rating ?? 0) >= 4).slice(0, MAX_COLLABORATIVE_SEEDS);
+  const coLikes = collaborativeSeeds.length ? await getCoLikeIndex() : null;
+  const seedSignature = watched.slice(0, MAX_COLLABORATIVE_SEEDS).map((s) => `${s.tmdbId}:${s.mediaType}:${s.rating ?? ""}`).join(",");
+  const feedbackExclusions = coLikes?.peerCount
+    ? feedback.map((item) => ownedKey(item.tmdbId, item.mediaType)).sort().join(",")
+    : "";
+  const signature = `${coLikes?.version ?? ""}|${seedSignature}|${feedbackExclusions}`;
+  const hit = cache.get(userId);
+  if (hit?.signature === signature && hit.expiresAt > Date.now()) return forCurrentLibrary(hit.candidates, ownedKeys);
+
+  const collaborative = await coLikes?.candidates(userId, collaborativeSeeds, ownedKeys) ?? [];
+  if (collaborative.filter((item) => !ownedKeys.has(ownedKey(item.tmdbId, item.mediaType))).length >= MIN_COLLABORATIVE_RESULTS) {
+    remember(userId, signature, collaborative);
+    return forCurrentLibrary(collaborative, ownedKeys);
+  }
 
   const perSeed = await Promise.all(
     seeds.map(async (seed, idx) => {
@@ -184,7 +233,6 @@ export async function getRecommendationsForUser(userId: string): Promise<Recomme
   for (const { recs, seedWeight } of perSeed) {
     recs.forEach((rec, rank) => {
       const key = ownedKey(rec.tmdbId, rec.mediaType === "tv" ? "TV" : "MOVIE");
-      if (ownedKeys.has(key)) return;
       const positionWeight = 1 / (1 + rank * 0.1);
       const delta = seedWeight * positionWeight;
       const prev = scored.get(key);
@@ -193,31 +241,11 @@ export async function getRecommendationsForUser(userId: string): Promise<Recomme
     });
   }
 
+  const maxScore = Math.max(1, ...[...scored.values()].map(({ score }) => score));
   const ranked = [...scored.values()]
     .sort((a, b) => b.score - a.score || b.item.voteAverage - a.item.voteAverage)
-    .slice(0, MAX_RESULTS)
-    .map(({ item }) => toDTO(item));
+    .map(({ item, score }) => ({ ...toDTO(item), tmdbAffinity: score / maxScore }));
 
-  // No usable TMDB recs (e.g. TMDB down) — don't show an empty section.
-  if (ranked.length === 0) {
-    return { items: await trendingFallback(ownedKeys), personalized: false };
-  }
-
-  // Thin pool (few seeds, or a big collection where most recommendations are already owned)? Top up
-  // from the trending pool — which also excludes owned — so the row is a full, browsable list rather
-  // than collapsing to ~20.
-  if (ranked.length < MAX_RESULTS) {
-    const have = new Set(ranked.map((r) => ownedKey(r.tmdbId, r.mediaType)));
-    for (const t of await trendingFallback(ownedKeys)) {
-      if (ranked.length >= MAX_RESULTS) break;
-      const key = ownedKey(t.tmdbId, t.mediaType);
-      if (have.has(key)) continue;
-      have.add(key);
-      ranked.push(t);
-    }
-  }
-
-  const result: RecommendationResult = { items: ranked, personalized: true };
-  cache.set(signature, { result, expiresAt: Date.now() + CACHE_TTL_MS });
-  return result;
+  if (ranked.length > 0) remember(userId, signature, ranked);
+  return forCurrentLibrary(ranked, ownedKeys);
 }

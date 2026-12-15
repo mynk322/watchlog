@@ -1,7 +1,12 @@
 import { clerkMiddleware, createRouteMatcher } from "@clerk/nextjs/server";
+import { NextResponse, type NextRequest, type NextFetchEvent } from "next/server";
+import { authConfigured } from "@/lib/app-mode";
 
 const isPublicRoute = createRouteMatcher([
   "/", // the home page is a public, browsable landing when logged out
+  "/swipe",
+  "/taste",
+  "/library",
   "/sign-in(.*)",
   "/sign-up(.*)",
   "/api/cron/refresh",
@@ -26,11 +31,22 @@ const isPublicRoute = createRouteMatcher([
   "/api/search",
 ]);
 
-export default clerkMiddleware(async (auth, req) => {
+const authenticatedProxy = clerkMiddleware(async (auth, req) => {
   if (!isPublicRoute(req)) {
     await auth.protect();
   }
 });
+
+export default function proxy(req: NextRequest, event: NextFetchEvent) {
+  // Old guest bookmarks now have a real successor, including the safe legacy import.
+  if (req.nextUrl.pathname === "/list") return NextResponse.redirect(new URL("/library", req.url));
+  if (authConfigured()) return authenticatedProxy(req, event);
+  // Configuration-free preview is discovery only, never account data or write APIs.
+  const publicPreview = ["/", "/swipe", "/taste", "/library", "/icon", "/apple-icon", "/manifest.webmanifest", "/opengraph-image"];
+  if (publicPreview.includes(req.nextUrl.pathname)) return NextResponse.next();
+  if (req.nextUrl.pathname.startsWith("/api/")) return NextResponse.json({ error: "Account services are not configured in this preview." }, { status: 503 });
+  return NextResponse.redirect(new URL("/?preview=account", req.url));
+}
 
 export const config = {
   matcher: ["/((?!_next|.*\\..*).*)", "/(api|trpc)(.*)"],
