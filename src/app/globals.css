@@ -354,7 +354,7 @@ button, a { touch-action: manipulation; }
 .swipe-controls>.swipe-dislike>span { color: var(--muted); }
 .swipe-controls>button:hover>span { transform: translateY(-3px); }
 .deck-secondary { display: flex; justify-content: space-between; gap: 12px; padding: 0 4px; }
-.deck-secondary>button { display: flex; align-items: center; gap: 6px; min-height: 40px; font-size: 11px; color: var(--muted); }
+.deck-secondary>button { display: flex; align-items: center; gap: 6px; min-height: 44px; font-size: 11px; color: var(--muted); }
 .taste-milestone { position: absolute; top: 20px; left: 10px; right: 10px; z-index: 5; background: var(--surface); border: 1px solid var(--accent); border-radius: 9px; display: flex; align-items: center; gap: 9px; padding: 13px 12px; box-shadow: 0 5px 25px #0005; }
 .taste-milestone>svg { color: var(--accent); flex-shrink: 0; }
 .taste-milestone strong { font-size: 11px; display: block; }
