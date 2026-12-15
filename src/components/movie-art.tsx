@@ -5,7 +5,7 @@ import { Film } from "lucide-react";
 import type { DiscoveryMovie } from "@/lib/discovery-types";
 
 export function MovieArt(props: { movie: DiscoveryMovie; backdrop?: boolean; eager?: boolean }) {
-  return <Artwork key={`${props.movie.tmdbId}:${props.movie.mediaType}:${props.backdrop}`} {...props}/>;
+  return <Artwork key={`${props.movie.tmdbId}:${props.movie.mediaType}:${props.backdrop}:${props.movie.posterUrl}:${props.movie.backdropUrl}`} {...props}/>;
 }
 
 function Artwork({ movie, backdrop = false, eager = false }: { movie: DiscoveryMovie; backdrop?: boolean; eager?: boolean }) {

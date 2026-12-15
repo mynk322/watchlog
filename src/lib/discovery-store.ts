@@ -22,22 +22,10 @@ export function getTasteSnapshot(scope?: string): TasteEntry[] {
 
 export const getTasteServerSnapshot = () => EMPTY;
 export function subscribeTaste(callback: () => void, scope?: string) {
-  const storage = (e: StorageEvent) => { if (e.key === storageKey(scope) || e.key === `${storageKey(scope)}:skipped` || e.key === null) callback(); };
+  const storage = (e: StorageEvent) => { if (e.key === storageKey(scope) || e.key === null) callback(); };
   window.addEventListener(EVENT, callback);
   window.addEventListener("storage", storage);
   return () => { window.removeEventListener(EVENT, callback); window.removeEventListener("storage", storage); };
-}
-
-export function getSkippedRaw(scope?: string): string {
-  try { return localStorage.getItem(`${storageKey(scope)}:skipped`) ?? "[]"; } catch { return "[]"; }
-}
-export const getSkippedServerSnapshot = () => "[]";
-export function parseSkipped(raw: string): string[] {
-  try { const values: unknown = JSON.parse(raw); return Array.isArray(values) ? values.filter((v): v is string => typeof v === "string" && /^\d+:(MOVIE|TV)$/.test(v)).slice(0,1000) : []; } catch { return []; }
-}
-export function writeSkipped(keys: string[], scope?: string) {
-  localStorage.setItem(`${storageKey(scope)}:skipped`,JSON.stringify(keys));
-  window.dispatchEvent(new Event(EVENT));
 }
 
 export function writeTaste(entries: TasteEntry[], scope?: string): void {

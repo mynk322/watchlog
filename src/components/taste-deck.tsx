@@ -8,14 +8,14 @@ import { movieKey, type DiscoveryMovie, type TasteAction, type TasteEntry } from
 import { MovieArt } from "./movie-art";
 import { MovieMeta } from "./movie-detail-dialog";
 
-export function TasteDeck({ catalog, entries, onAction, onUndo, canUndo, busy, skipped, onSkip, onResetSkipped }: {
+export function TasteDeck({ catalog, entries, onAction, onUndo, canUndo, busy, skipped, onResetSkipped }: {
   catalog: DiscoveryMovie[]; entries: TasteEntry[]; onAction: (movie: DiscoveryMovie, action: TasteAction) => Promise<boolean>;
   onUndo: () => void; canUndo: boolean; busy: boolean; skipped: string[];
-  onSkip: (movie: DiscoveryMovie) => void; onResetSkipped: () => void;
+  onResetSkipped: () => void;
 }) {
   const [direction, setDirection] = useState(0);
   const reduceMotion = useReducedMotion();
-  const rated = new Set(entries.filter(e => e.action !== "pass").map(e => movieKey(e.movie)));
+  const rated = new Set(entries.map(e => movieKey(e.movie)));
   const movie = catalog.find(m => !rated.has(movieKey(m)) && !skipped.includes(movieKey(m)));
   const loves = entries.filter(e => e.action === "love").length;
   const [completed, setCompleted] = useState(false);
@@ -34,8 +34,7 @@ export function TasteDeck({ catalog, entries, onAction, onUndo, canUndo, busy, s
     setTransitioning(true);
     setDirection(action === "love" ? 1 : action === "dislike" ? -1 : 0);
     try {
-      if (action === "skip") onSkip(movie);
-      else if (await onAction(movie, action)) { if (action === "love" && loves === 2) setCompleted(true); }
+      if (await onAction(movie, action === "skip" ? "pass" : action)) { if (action === "love" && loves === 2) setCompleted(true); }
     } finally {
       timer.current = setTimeout(() => { locked.current = false; setTransitioning(false); }, reduceMotion ? 0 : 220);
     }

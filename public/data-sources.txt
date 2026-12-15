@@ -1,0 +1,12 @@
+Watchlog starter collection — metadata and image attribution
+
+Movie metadata and artwork: The Movie Database (TMDB), https://www.themoviedb.org/
+This product uses the TMDB API but is not endorsed or certified by TMDB.
+Images are served from TMDB; no streaming availability is claimed by the starter collection.
+
+Additional film-data snapshot: There's nothing to watch (gnovotny/nothing-to-watch)
+https://github.com/gnovotny/nothing-to-watch/blob/6b0e4f0d143e233434597876b4d3a7ecb69774f3/public/json/0.json
+Copyright (c) 2025 There's nothing to watch.
+Adapted selection and field projection, with manually maintained runtime for the original starter films.
+Film data is made available under the Open Data Commons Attribution License (ODC-By) v1.0:
+https://opendatacommons.org/licenses/by/1-0/
