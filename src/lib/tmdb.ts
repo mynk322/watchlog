@@ -134,6 +134,8 @@ async function readSearchCache(key: string): Promise<TmdbListItem[] | null> {
   const entry = await prisma.searchCache.findUnique({ where: { query: key } });
   if (!entry) return null;
   if (Date.now() - entry.fetchedAt.getTime() > SEARCH_CACHE_MAX_AGE_MS) return null;
+  // Earlier cached DTOs predate genre/runtime fields; refresh them once instead of silently losing taste signals for 30 days.
+  if (!Array.isArray(entry.results) || !entry.results.every(m => m && typeof m === "object" && "genres" in m && Array.isArray(m.genres) && "runtime" in m)) return null;
   return entry.results as unknown as TmdbListItem[];
 }
 
