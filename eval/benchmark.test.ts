@@ -68,7 +68,7 @@ async function localRoutes() {
 }
 
 function guestReplays(catalog: DiscoveryMovie[]) {
-  const replays = [
+  const replays: { taste: string; love: number[]; save: number[]; skip: number[]; focus?: string }[] = [
     { taste: "Horror", love: [503919], save: [210577], skip: [424694, 278] },
     { taste: "Rom-com", love: [313369], save: [120467], skip: [78, 640146] },
     { taste: "Animation", love: [129, 10681, 508442, 324857], save: [545611], skip: [1124, 424694] },
