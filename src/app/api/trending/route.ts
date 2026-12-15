@@ -27,6 +27,8 @@ export async function GET() {
     backdropUrl: i.backdropUrl,
     overview: i.overview ?? "",
     voteAverage: i.voteAverage ?? 0,
+    genres: i.genres,
+    runtime: i.runtime,
     alreadyAdded: existingMap.get(`${i.tmdbId}-${i.mediaType}`) ?? null,
   }));
 

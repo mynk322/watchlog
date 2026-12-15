@@ -33,6 +33,8 @@ const TMDB_RESULT = {
   overview: "Batman",
   voteAverage: 8.5,
   popularity: 99,
+  genres: ["Action"],
+  runtime: 152,
 };
 
 beforeEach(() => {
@@ -48,7 +50,7 @@ describe("GET /api/search", () => {
     expect(res.status).toBe(200);
     const { results } = await res.json();
     expect(results).toHaveLength(1);
-    expect(results[0]).toMatchObject({ tmdbId: 155, mediaType: "MOVIE", alreadyAdded: null });
+    expect(results[0]).toMatchObject({ tmdbId: 155, mediaType: "MOVIE", alreadyAdded: null, genres: ["Action"], runtime: 152 });
     expect(titleMock.findMany).not.toHaveBeenCalled();
   });
 

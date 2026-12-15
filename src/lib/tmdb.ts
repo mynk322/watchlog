@@ -19,6 +19,8 @@ export interface TmdbListItem {
   overview: string;
   voteAverage: number;
   popularity: number;
+  genres: string[];
+  runtime: number | null;
 }
 
 export interface DirectorCredit {
@@ -36,8 +38,6 @@ export interface CastMember {
 }
 
 export interface TmdbDetails extends TmdbListItem {
-  genres: string[];
-  runtime: number | null;
   watchUrl: string | null;
   numberOfSeasons: number | null;
   /** TV only — episode count per season, 1-indexed (index 0 = season 1). Excludes season 0 (specials). */
@@ -82,7 +82,19 @@ interface RawSearchItem {
   overview?: string;
   vote_average?: number;
   popularity?: number;
+  genre_ids?: number[];
+  runtime?: number;
+  episode_run_time?: number[];
 }
+
+const GENRE_NAMES = new Map<number, string>([
+  [12, "Adventure"], [14, "Fantasy"], [16, "Animation"], [18, "Drama"], [27, "Horror"],
+  [28, "Action"], [35, "Comedy"], [36, "History"], [37, "Western"], [53, "Thriller"],
+  [80, "Crime"], [99, "Documentary"], [878, "Science Fiction"], [9648, "Mystery"],
+  [10402, "Music"], [10749, "Romance"], [10751, "Family"], [10752, "War"], [10770, "TV Movie"],
+  [10759, "Action & Adventure"], [10762, "Kids"], [10763, "News"], [10764, "Reality"],
+  [10765, "Sci-Fi & Fantasy"], [10766, "Soap"], [10767, "Talk"], [10768, "War & Politics"],
+]);
 
 function normalizeItem(item: RawSearchItem, mediaType: MediaType): TmdbListItem {
   const title = item.title ?? item.name ?? "Untitled";
@@ -99,6 +111,8 @@ function normalizeItem(item: RawSearchItem, mediaType: MediaType): TmdbListItem 
     overview: item.overview ?? "",
     voteAverage: item.vote_average ?? 0,
     popularity: item.popularity ?? 0,
+    genres: (item.genre_ids ?? []).flatMap((id) => GENRE_NAMES.get(id) ?? []),
+    runtime: item.runtime ?? item.episode_run_time?.[0] ?? null,
   };
 }
 

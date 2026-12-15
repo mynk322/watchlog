@@ -1,3 +1,9 @@
+const GENRE_IDS: Record<string, number> = {
+  Adventure: 12, Fantasy: 14, Animation: 16, Drama: 18, Horror: 27, Action: 28,
+  Comedy: 35, Western: 37, Thriller: 53, Crime: 80, Documentary: 99, "Science Fiction": 878,
+  Mystery: 9648, Musical: 10402, Romance: 10749, Family: 10751, War: 10752,
+};
+
 export function mockTmdb({ movies, stats, popular }: ReturnType<typeof import("./movielens").loadMovieLens>) {
   let requests = 0;
   const candidates = Array.from(movies.values());
@@ -9,6 +15,7 @@ export function mockTmdb({ movies, stats, popular }: ReturnType<typeof import(".
       title: movie.title,
       media_type: "movie",
       genres: movie.genres.map((name) => ({ name })),
+      genre_ids: movie.genres.flatMap((name) => GENRE_IDS[name] ?? []),
       release_date: movie.releaseYear ? `${movie.releaseYear}-01-01` : undefined,
       poster_path: null,
       backdrop_path: null,
