@@ -76,6 +76,8 @@ export function DiscoveryWorkspace({ initialView, catalog, library, signedIn, au
   }, [query, authEnabled, catalog]);
 
   async function action(movie: DiscoveryMovie, type: TasteAction) {
+    const existing = entries.find(e => movieKey(e.movie) === movieKey(movie));
+    if (type === "save" && existing && ["love", "dislike", "seen"].includes(existing.action)) { notify("Already watched. Your rating stays in your library."); return; }
     if (type === "save" && entries.find(e => movieKey(e.movie) === movieKey(movie))?.action === "save") { notify("Already in your watchlist. A good night is waiting."); return; }
     try {
       const { previous } = recordTaste(movie,type,storageScope);

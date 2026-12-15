@@ -37,6 +37,8 @@ export function writeTaste(entries: TasteEntry[], scope?: string): void {
 export function recordTaste(movie: DiscoveryMovie, action: TasteAction, scope?: string) {
   const entries = getTasteSnapshot(scope);
   const previous = entries.find(e => movieKey(e.movie) === movieKey(movie));
+  // Saving is not a way to erase an existing watched/rating signal.
+  if (action === "save" && previous && ["love", "dislike", "seen"].includes(previous.action)) return { previous, entry: previous };
   const entry = { movie, action, updatedAt: new Date().toISOString() };
   writeTaste([entry, ...entries.filter(e => movieKey(e.movie) !== movieKey(movie))], scope);
   return { previous, entry };

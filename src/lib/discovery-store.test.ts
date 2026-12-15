@@ -30,6 +30,12 @@ describe("taste persistence", () => {
     expect(getTasteSnapshot()[0].action).toBe("save");
   });
 
+  it("does not let a watchlist save erase an existing watched rating", () => {
+    recordTaste(movie, "love");
+    recordTaste(movie, "save");
+    expect(getTasteSnapshot()[0].action).toBe("love");
+  });
+
   it("reports a failed write instead of pretending it is saved", () => {
     vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => { throw new Error("Quota exceeded"); } });
     expect(() => recordTaste(movie, "save")).toThrow("Quota exceeded");
