@@ -1,9 +1,10 @@
-import type { Metadata } from "next";
 import { TasteBlend } from "@/components/taste-blend";
 import { STARTER_CATALOG } from "@/lib/starter-catalog";
 import { movieKey, type DiscoveryMovie } from "@/lib/discovery-types";
+import { previewMetadata, TASTE_PREVIEW } from "@/lib/share-preview";
 
-export const metadata: Metadata = { title: "Your taste, together · Watchlog", description: "A few quick ratings. A taste match. Something you’ll both want to watch. No signup needed.", robots: { index: false, follow: false } };
+// Favourites stay in the fragment: crawlers get an invite, never the sender's taste payload.
+export const metadata = previewMetadata(TASTE_PREVIEW);
 
 export default async function TasteBlendPage() {
   let catalog: DiscoveryMovie[] = STARTER_CATALOG;

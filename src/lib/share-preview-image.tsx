@@ -1,0 +1,81 @@
+import { ImageResponse } from "next/og";
+import React from "react";
+import { PREVIEW_SIZE, type SharePreview } from "./share-preview";
+
+/** Fixed catalog artwork only; a link can never choose a fetch URL. */
+export async function previewPoster(url: string | null): Promise<string | null> {
+  if (!url || !/^https:\/\/image\.tmdb\.org\/t\/p\/w500\/[A-Za-z0-9]+\.(jpg|png)$/.test(url)) return null;
+  try {
+    const response = await fetch(url, { signal: AbortSignal.timeout(2500), redirect: "error", next: { revalidate: 86400 } });
+    const type = response.headers.get("content-type")?.split(";")[0];
+    if (!response.ok || !type || !["image/jpeg", "image/png"].includes(type)) return null;
+    if (Number(response.headers.get("content-length")) > 3_000_000) return null;
+    const data = await response.arrayBuffer();
+    if (!data.byteLength || data.byteLength > 3_000_000) return null;
+    return `data:${type};base64,${Buffer.from(data).toString("base64")}`;
+  } catch { return null; }
+}
+
+function TasteTickets() {
+  return <div style={{ display: "flex", position: "relative", width: 350, height: 380 }}>
+    {[{ label: "YOU", left: 0, top: 5, color: "#b8f2ce", rotation: "-12deg" }, { label: "THEM", left: 120, top: 65, color: "#e7c9f7", rotation: "12deg" }].map(ticket => (
+      <div key={ticket.label} style={{ position: "absolute", left: ticket.left, top: ticket.top, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "space-between", width: 207, height: 295, padding: "27px 18px", borderRadius: 20, border: `2px solid ${ticket.color}`, background: "#1b2927", transform: `rotate(${ticket.rotation})`, boxShadow: "0 18px 40px #0006" }}>
+        <span style={{ fontSize: 24, letterSpacing: 5, color: ticket.color }}>{ticket.label}</span>
+        <svg width="94" height="90" viewBox="0 0 100 90"><path d="M50 81 13 46C-10 20 24-9 50 17 76-9 110 20 87 46Z" fill={ticket.color}/></svg>
+        <div style={{ display: "flex", gap: 7 }}>{[0, 1, 2, 3, 4].map(n => <div key={n} style={{ width: 22, height: 7, borderRadius: 4, background: ticket.color, opacity: 1 - n * .12 }}/>)}</div>
+      </div>
+    ))}
+  </div>;
+}
+
+function PreviewCard({ preview, poster }: { preview: SharePreview; poster: string | null }) {
+  const taste = preview.kind === "taste";
+  const film = preview.kind === "film";
+  return <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", padding: "45px 56px 36px", background: "#101a18", backgroundImage: "radial-gradient(ellipse at 95% 5%, #28483d 0%, #101a18 70%)", color: "#f3f6ef" }}>
+    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 11 }}>
+        <svg width="34" height="34" viewBox="0 0 34 34"><rect width="34" height="34" rx="10" fill="#b8f2ce"/><path d="m9 10 4 15 4-10 4 10 4-15" fill="none" stroke="#101a18" strokeWidth="3" strokeLinejoin="round"/></svg>
+        <span style={{ fontSize: 31, fontWeight: 700, letterSpacing: -1 }}>watchlog</span>
+      </div>
+      <span style={{ fontSize: 17, color: "#b8f2ce", letterSpacing: 2 }}>{taste ? "A TASTE INVITE" : film ? "SHARED WITH YOU" : "FOLLOW YOUR TASTE"}</span>
+    </div>
+    <div style={{ display: "flex", flex: 1, alignItems: "center", justifyContent: "space-between", gap: 32 }}>
+      <div style={{ display: "flex", flexDirection: "column", width: 700, gap: 20 }}>
+        {film && <span style={{ fontSize: 23, color: "#b8f2ce" }}>Worth watching together?</span>}
+        <div style={{ display: "flex", flexDirection: "column", fontSize: taste ? 66 : preview.heading.length > 50 ? 51 : 66, lineHeight: 1.06, fontWeight: 700, letterSpacing: -2, wordBreak: "break-word" }}>
+          {taste ? ["Your taste.", "Their taste.", "Movie night, sorted."].map((line, index) => <div key={line} style={{ display: "flex", color: index === 2 ? "#b8f2ce" : "#f3f6ef" }}>{line}</div>) : preview.heading}
+        </div>
+        <span style={{ fontSize: 24, color: "#b0c1b9", lineHeight: 1.35 }}>{preview.detail}</span>
+      </div>
+      {taste || !film ? <TasteTickets/> : poster ? (
+        // Artwork is pre-fetched with a timeout; invalid bytes trigger the illustrated fallback.
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={poster} alt="" width={258} height={387} style={{ borderRadius: 15, objectFit: "cover", boxShadow: "0 16px 40px #0007" }}/>
+      ) : <div style={{ width: 258, height: 360, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 28, border: "2px solid #59806d", borderRadius: 20, background: "linear-gradient(150deg, #294c3d, #182824)" }}>
+        <svg width="105" height="105" viewBox="0 0 100 100"><circle cx="50" cy="50" r="47" stroke="#b8f2ce" strokeWidth="2" fill="none"/><path d="m40 28 31 22-31 22Z" fill="#b8f2ce"/></svg>
+        <span style={{ fontSize: 19, letterSpacing: 3, color: "#b8f2ce" }}>YOUR NEXT PICK</span>
+      </div>}
+    </div>
+    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", paddingTop: 20, borderTop: "1px solid #35473e" }}>
+      <span style={{ fontSize: 22, color: "#b8f2ce" }}>{taste ? "Compare your taste" : film ? "Find your next great watch" : "Find your people. Find your films."}<span style={{ color: "#b0c1b9" }}> · No signup needed</span></span>
+      <span style={{ fontSize: 19, color: "#b0c1b9" }}>watchlog.mynk322.in</span>
+    </div>
+  </div>;
+}
+
+/** Buffer before responding so even a corrupt upstream image degrades to a valid PNG. */
+export async function renderSharePreview(preview: SharePreview) {
+  const poster = await previewPoster(preview.posterUrl);
+  let image: ArrayBuffer;
+  try {
+    image = await new ImageResponse(<PreviewCard preview={preview} poster={poster}/>, PREVIEW_SIZE).arrayBuffer();
+  } catch (error) {
+    if (!poster) throw error;
+    image = await new ImageResponse(<PreviewCard preview={preview} poster={null}/>, PREVIEW_SIZE).arrayBuffer();
+  }
+  return new Response(image, { headers: {
+    "Content-Type": "image/png",
+    "Cache-Control": "public, max-age=3600, s-maxage=86400, stale-while-revalidate=604800",
+    "X-Content-Type-Options": "nosniff",
+  } });
+}
