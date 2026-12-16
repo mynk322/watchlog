@@ -8,7 +8,7 @@ import type { MediaType, TrendingDTO } from "./types";
 const SNAPSHOT_TTL = 30 * 60 * 1000;
 const MIN_SHARED_PEERS = 3;
 const MAX_LIKES = 75_000;
-const MAX_NEIGHBORS = 224;
+const MAX_NEIGHBORS = 360;
 const MAX_UNCACHED_TITLES = 24;
 
 type TitleKey = Pick<TrendingDTO, "tmdbId" | "mediaType">;
