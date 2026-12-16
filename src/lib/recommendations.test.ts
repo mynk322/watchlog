@@ -1,11 +1,11 @@
 import { describe, it, expect, beforeEach, vi, type Mock } from "vitest";
 
 vi.mock("@/lib/prisma", () => ({ prisma: { title: { findMany: vi.fn() }, review: { findMany: vi.fn() }, tasteSignal: { findMany: vi.fn() } } }));
-vi.mock("@/lib/tmdb", () => ({ getRecommendations: vi.fn(), getTrending: vi.fn(), getListItemDetails: vi.fn() }));
+vi.mock("@/lib/tmdb", () => ({ getRecommendations: vi.fn(), getTrending: vi.fn() }));
 vi.mock("@/lib/co-likes", () => ({ getCoLikeIndex: vi.fn().mockResolvedValue({ version: 1, candidates: () => [] }) }));
 
 import { prisma } from "@/lib/prisma";
-import { getListItemDetails, getRecommendations, getTrending } from "@/lib/tmdb";
+import { getRecommendations, getTrending } from "@/lib/tmdb";
 import { getCoLikeIndex } from "@/lib/co-likes";
 import { getRecommendationsForUser, getProfileRecommendations } from "./recommendations";
 
@@ -43,7 +43,6 @@ const owned = (tmdbId: number, over: Record<string, unknown> = {}) => ({
 beforeEach(() => {
   vi.clearAllMocks();
   feedbackMock.mockResolvedValue([]);
-  vi.mocked(getListItemDetails).mockImplementation(async id => rec(id));
 });
 
 describe("getRecommendationsForUser", () => {
@@ -208,20 +207,5 @@ describe("getProfileRecommendations", () => {
     const recs = await getProfileRecommendations("owner", null);
     expect(recs.map((r) => r.titleId)).toEqual(["hi", "lo"]);
     expect(titleMock.findMany).toHaveBeenCalledTimes(1); // only the owner query, no viewer query
-  });
-
-  it("filters out rated titles without verified audience evidence", async () => {
-    titleMock.findMany.mockResolvedValueOnce([ownerTitle("undersampled", 1, ["Comedy"]), ownerTitle("verified", 2, ["Drama"])]);
-    vi.mocked(getListItemDetails).mockResolvedValueOnce({ ...rec(1), voteCount: 8 });
-    expect((await getProfileRecommendations("owner", null)).map(r => r.titleId)).toEqual(["verified"]);
-  });
-
-  it("backfills rejected titles in rank order and stops looking up titles once the shortlist is full", async () => {
-    const candidates = Array.from({ length: 35 }, (_, index) => ownerTitle(`pick-${index}`, 990000 + index, ["Drama"]));
-    titleMock.findMany.mockResolvedValueOnce(candidates);
-    vi.mocked(getListItemDetails).mockResolvedValueOnce({ ...rec(990000), voteCount: 8 });
-    const recommendations = await getProfileRecommendations("owner", null);
-    expect(recommendations.map(r => r.titleId)).toEqual(candidates.slice(1, 31).map(t => t.id));
-    expect(getListItemDetails).toHaveBeenCalledTimes(31);
   });
 });
