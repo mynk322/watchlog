@@ -30,7 +30,7 @@ export function DiscoveryWorkspace(props: Props) {
 
 function DiscoveryWorkspaceContent({ initialView, catalog, library, signedIn, authEnabled, live, libraryUnavailable, storageScope, initialTaste, sharedMovie, rankingDay: initialRankingDay }: Props) {
   const { preferences: streaming, availability } = useStreaming();
-  const rankingDay = useDiscoveryDay(initialRankingDay);
+  const { day: rankingDay, confirmed: dayConfirmed } = useDiscoveryDay(initialRankingDay);
   const searchParams = useSearchParams();
   const shared = sharedFilm(searchParams);
   const store = useMemo(() => ({ subscribe: (callback: () => void) => subscribeTaste(callback, storageScope), snapshot: () => getTasteSnapshot(storageScope) }), [storageScope]);
@@ -262,7 +262,7 @@ function DiscoveryWorkspaceContent({ initialView, catalog, library, signedIn, au
     {libraryUnavailable && <div className="service-notice" role="status">Your account library couldn’t load. Your existing titles haven’t changed. Please refresh to retry.</div>}
     {initialView === "discover" && <>
       <div className="page-heading"><div><p className="eyebrow"><span className="live-dot"/> Your next good movie night</p><h1>Less scrolling. <em>More cinema.</em></h1><p>Films you’ll love. Not just what everyone’s watching.</p></div><button className="heading-search" onClick={() => { searchRef.current?.focus(); searchRef.current?.scrollIntoView({behavior:"smooth",block:"center"}); }}><Search size={17}/>Find a film <kbd>/</kbd></button></div>
-      <DailyDrop day={rankingDay} ranked={dropRanked} entries={dropEntries} storageScope={storageScope} ready={!libraryUnavailable} busy={pending} onDetails={setSelected} onSave={movie => { void action(movie,"save"); }}/>
+      <DailyDrop day={rankingDay} confirmed={dayConfirmed} ranked={dropRanked} entries={dropEntries} storageScope={storageScope} ready={!libraryUnavailable} busy={pending} onDetails={setSelected} onSave={movie => { void action(movie,"save"); }}/>
       <TonightPlanner entries={mergeTasteEntries(serverEntries,accountTaste,local)} catalog={catalog} storageScope={storageScope} ready={!libraryUnavailable} onDetails={setSelected}/>
       <StreamingControls onChange={() => setShuffle(0)}/>
       <div className="discovery-top-grid">

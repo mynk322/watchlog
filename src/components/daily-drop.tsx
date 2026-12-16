@@ -8,15 +8,15 @@ import { movieKey, type DiscoveryMovie, type TasteEntry } from "@/lib/discovery-
 import { MovieArt } from "./movie-art";
 import "./daily-drop.css";
 
-export function DailyDrop({ day, ranked, entries, storageScope, ready, busy, onDetails, onSave }: {
-  day: string; ranked: DiscoveryMovie[]; entries: TasteEntry[]; storageScope?: string; ready: boolean; busy: boolean;
+export function DailyDrop({ day, confirmed, ranked, entries, storageScope, ready, busy, onDetails, onSave }: {
+  day: string; confirmed: boolean; ranked: DiscoveryMovie[]; entries: TasteEntry[]; storageScope?: string; ready: boolean; busy: boolean;
   onDetails: (movie: DiscoveryMovie) => void; onSave: (movie: DiscoveryMovie) => void;
 }) {
   const store = useMemo(() => ({ subscribe: (callback: () => void) => subscribeDailyDrop(callback, storageScope), snapshot: () => getDailyDrop(storageScope) }), [storageScope]);
   const stored = useSyncExternalStore(store.subscribe, store.snapshot, getDailyDropServer);
   const [unavailable, setUnavailable] = useState(false);
   useEffect(() => {
-    if (!ready) return;
+    if (!ready || !confirmed) return;
     // Wait until browser taste has hydrated before freezing the day's picks.
     const remember = () => {
       if (document.visibilityState !== "visible") return;
@@ -24,9 +24,8 @@ export function DailyDrop({ day, ranked, entries, storageScope, ready, busy, onD
       catch { setUnavailable(true); }
     };
     const timer = setTimeout(remember, 0);
-    document.addEventListener("visibilitychange", remember);
-    return () => { clearTimeout(timer); document.removeEventListener("visibilitychange", remember); };
-  }, [day, ranked, storageScope, ready, stored]);
+    return () => clearTimeout(timer);
+  }, [day, confirmed, ranked, storageScope, ready, stored]);
   const drop = stored?.day === day ? stored : null;
   const picks = (drop ?? createDailyDrop(stored, day, ranked)).picks;
   const streak = dropStreak(drop?.days ?? [], day);
@@ -59,7 +58,7 @@ export function DailyDrop({ day, ranked, entries, storageScope, ready, busy, onD
     </div>
     {!ready ? <p className="quiet-copy">Your library is unavailable. Refresh to make sure your daily picks don’t repeat watched films.</p> : picks.length < 3 && <p className="quiet-copy">{picks.length ? "A shorter edit today — you’ve explored most of this collection." : "You’ve explored this collection. Your watchlist has your next good night covered."} <Link href="/library">Visit your library</Link></p>}
     <div className="drop-progress">
-      <div className="drop-ritual"><span className="drop-progress-icon"><Sparkles size={18}/></span><div><strong>{streak.current > 1 ? `${streak.current}-day streak. A nice little rhythm.` : streak.total > 1 ? "Good to have you back." : "Your daily ritual starts here."}</strong><p>{unavailable ? "Browser storage is unavailable. Today’s picks work, but visits won’t be remembered." : !ready ? "Your daily history is unchanged." : !drop ? "Getting your daily edit ready…" : `${streak.total} ${streak.total === 1 ? "drop" : "drops"} discovered · Best streak: ${streak.best} ${streak.best === 1 ? "day" : "days"}. Skip a day? Your milestones stay.`}</p></div></div>
+      <div className="drop-ritual"><span className="drop-progress-icon"><Sparkles size={18}/></span><div><strong>{streak.current > 1 ? `${streak.current}-day streak. A nice little rhythm.` : streak.total > 1 ? "Good to have you back." : "Your daily ritual starts here."}</strong><p>{unavailable ? "Browser storage is unavailable. Today’s picks work, but visits won’t be remembered." : !ready ? "Your daily history is unchanged." : !confirmed ? "Waiting for the daily clock. Your history is unchanged." : !drop ? "Getting your daily edit ready…" : `${streak.total} ${streak.total === 1 ? "drop" : "drops"} discovered · Best streak: ${streak.best} ${streak.best === 1 ? "day" : "days"}. Skip a day? Your milestones stay.`}</p></div></div>
       <Link href="/swipe" className="drop-milestone"><span className="drop-progress-icon"><Heart size={18}/></span><div><strong>{milestone.earned?.label ?? "Make it more you"}</strong><p>{milestone.next ? `${loves}/${milestone.next.at} films loved · ${milestone.next.label} ${milestone.earned ? "is next" : "awaits"}` : `${loves} films loved · A taste all your own`}</p><span className="drop-milestone-track" aria-hidden="true">{milestone.steps.map(step => <i key={step.at} className={loves >= step.at ? "earned" : ""}/>)}</span></div><ArrowRight size={16}/></Link>
     </div>
     <p className="drop-footnote">{unavailable ? "Daily history can’t be saved in this browser." : "Daily history stays on this device. Clearing browser data clears it."} Your edit stays put today; new favourites shape tomorrow’s.</p>
