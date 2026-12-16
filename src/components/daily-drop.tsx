@@ -8,8 +8,8 @@ import { movieKey, type DiscoveryMovie, type TasteEntry } from "@/lib/discovery-
 import { MovieArt } from "./movie-art";
 import "./daily-drop.css";
 
-export function DailyDrop({ day, confirmed, ranked, entries, storageScope, ready, busy, onDetails, onSave }: {
-  day: string; confirmed: boolean; ranked: DiscoveryMovie[]; entries: TasteEntry[]; storageScope?: string; ready: boolean; busy: boolean;
+export function DailyDrop({ day, confirmed, ranked, catalog, entries, storageScope, ready, busy, onDetails, onSave }: {
+  day: string; confirmed: boolean; ranked: DiscoveryMovie[]; catalog: DiscoveryMovie[]; entries: TasteEntry[]; storageScope?: string; ready: boolean; busy: boolean;
   onDetails: (movie: DiscoveryMovie) => void; onSave: (movie: DiscoveryMovie) => void;
 }) {
   const store = useMemo(() => ({ subscribe: (callback: () => void) => subscribeDailyDrop(callback, storageScope), snapshot: () => getDailyDrop(storageScope) }), [storageScope]);
@@ -20,17 +20,17 @@ export function DailyDrop({ day, confirmed, ranked, entries, storageScope, ready
     // Wait until browser taste has hydrated before freezing the day's picks.
     const remember = () => {
       if (document.visibilityState !== "visible") return;
-      try { ensureDailyDrop(day, ranked, storageScope); setUnavailable(false); }
+      try { ensureDailyDrop(day, ranked, storageScope, catalog); setUnavailable(false); }
       catch { setUnavailable(true); }
     };
     const timer = setTimeout(remember, 0);
     return () => clearTimeout(timer);
-  }, [day, confirmed, ranked, storageScope, ready, stored]);
+  }, [day, confirmed, ranked, catalog, storageScope, ready, stored]);
   const drop = stored?.day === day ? stored : null;
   // Do not offer provisional picks that a save could change before the first
   // clock confirmation freezes this day's snapshot. Keep newer cached drops.
   const frozen = stored && stored.day >= day && stored.picks.every(movie => isDailyPickEligible(movie, stored.day)) ? stored : null;
-  const picks = (frozen ?? (confirmed && unavailable ? createDailyDrop(stored, day, ranked) : null))?.picks ?? [];
+  const picks = (frozen ?? (confirmed && unavailable ? createDailyDrop(stored, day, ranked, catalog) : null))?.picks ?? [];
   const waiting = !frozen && !unavailable;
   const streak = dropStreak(drop?.days ?? [], day);
   const loves = new Set(entries.filter(e => e.action === "love").map(e => movieKey(e.movie))).size;

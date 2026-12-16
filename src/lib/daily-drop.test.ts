@@ -62,6 +62,19 @@ describe("daily edit", () => {
     expect(createDailyDrop(previous, "2026-12-15", ranked.slice(4)).day).toBe(day);
   });
 
+  it("retains legacy non-editorial picks when the catalog supplies missing evidence, even after saving", () => {
+    const verified = { ...ranked[0], tmdbId: 999985, releaseYear: 2020, releaseDate: "2020-01-01", voteAverage: 8, dailyVoteAverage: 7.5, voteCount: 2000 };
+    const legacy = { ...verified, releaseDate: undefined, dailyVoteAverage: undefined, voteCount: undefined };
+    const previous = { day, picks: [legacy], days: ["2026-12-15", day] };
+    // A saved pick is no longer ranked, but must not be displaced by newcomers.
+    const repaired = createDailyDrop(previous, day, ranked, [...ranked, verified]);
+    expect(repaired.picks[0]).toBe(verified);
+    expect(repaired.days).toEqual(previous.days);
+    const reloaded = parseDailyDrop(JSON.stringify(repaired));
+    expect(reloaded?.picks[0]).toMatchObject({ dailyVoteAverage: 7.5, voteCount: 2000 });
+    expect(createDailyDrop(reloaded, day, ranked, [...ranked, verified])).toBe(reloaded);
+  });
+
   it("keeps the same three titles after feedback, a reload or catalogue changes", () => {
     const drop = createDailyDrop(null, day, ranked);
     expect(drop.picks).toHaveLength(3);
