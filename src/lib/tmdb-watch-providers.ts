@@ -34,8 +34,8 @@ function providers(rows: RawProvider[] = []): WatchProvider[] {
 
 export async function getWatchServices(country: WatchCountry) {
   try {
-    const data = await request<{ results: RawProvider[] }>(`/watch/providers/movie?language=en-US&watch_region=${country}`);
-    return { status: "available" as const, services: providers(data.results) };
+    const [movies, tv] = await Promise.all(["movie", "tv"].map(type => request<{ results: RawProvider[] }>(`/watch/providers/${type}?language=en-US&watch_region=${country}`)));
+    return { status: "available" as const, services: providers([...movies.results, ...tv.results]) };
   } catch { return { status: "unavailable" as const, services: [] }; }
 }
 

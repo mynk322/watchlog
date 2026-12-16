@@ -42,8 +42,9 @@ it("does not cache failures, supports TV, and strips non-TMDB links", async () =
 
 it("gets the country-specific service catalog using existing TMDB configuration", async () => {
   vi.stubEnv("TMDB_API_KEY", "unit-test-placeholder");
-  const fetchMock = vi.fn().mockResolvedValue(Response.json({ results: [{ provider_id: 8, provider_name: "Netflix" }, { provider_id: 8, provider_name: "Netflix" }] }));
+  const fetchMock = vi.fn(async (url: string) => Response.json({ results: url.includes("/providers/tv?") ? [{ provider_id: 9, provider_name: "TV-only service" }] : [{ provider_id: 8, provider_name: "Netflix" }, { provider_id: 8, provider_name: "Netflix" }] }));
   vi.stubGlobal("fetch", fetchMock);
-  expect(await getWatchServices("CA")).toEqual({ status: "available", services: [{ id: 8, name: "Netflix" }] });
+  expect(await getWatchServices("CA")).toEqual({ status: "available", services: [{ id: 8, name: "Netflix" }, { id: 9, name: "TV-only service" }] });
+  expect(fetchMock).toHaveBeenCalledTimes(2);
   expect(fetchMock.mock.calls[0][0]).toContain("watch_region=CA");
 });
