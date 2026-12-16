@@ -1,6 +1,5 @@
 import { movieKey, type DiscoveryMovie, type TasteEntry } from "./discovery-types";
 import { rankDiscovery } from "./discovery-ranking";
-import { diverseBlendPicks } from "./blend-diversity";
 
 // Only public favourites travel. No account IDs, library history, ratings or artwork URLs.
 type SharedFavourite = [number, "MOVIE" | "TV", string, string[]];
@@ -56,7 +55,7 @@ export function tasteCompatibility(sender: DiscoveryMovie[], recipient: TasteEnt
   return evidence.length < 3 ? null : Math.round(100 * evidence.reduce((sum, value) => sum + value, 0) / evidence.length);
 }
 
-export function blendTonight(catalog: DiscoveryMovie[], sender: DiscoveryMovie[], recipient: TasteEntry[], day: string) {
+export function rankBlendCandidates(catalog: DiscoveryMovie[], sender: DiscoveryMovie[], recipient: TasteEntry[], day: string) {
   const excluded = new Set([...sender.map(movieKey), ...recipient.filter(entry => entry.action !== "pass" && entry.action !== "save").map(entry => movieKey(entry.movie))]);
   const eligible = catalog.filter(movie => !excluded.has(movieKey(movie)));
   // Use the shipped ranker unchanged for each person; minimise the worse rank so neither dominates.
@@ -66,6 +65,6 @@ export function blendTonight(catalog: DiscoveryMovie[], sender: DiscoveryMovie[]
   const balanced = senderOrder.map((movie, index) => ({ movie, sender: index, recipient: positions.get(movieKey(movie)) ?? eligible.length }))
     .sort((a, b) => Math.max(a.sender, a.recipient) - Math.max(b.sender, b.recipient) || a.sender + a.recipient - b.sender - b.recipient || a.movie.tmdbId - b.movie.tmdbId)
     .map(item => item.movie);
-  // Diversity is an output constraint, never a change to either person’s ranking weights.
-  return diverseBlendPicks(balanced);
+  // Availability and franchise diversity are output constraints applied after this ranking.
+  return balanced;
 }
