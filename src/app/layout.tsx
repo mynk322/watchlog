@@ -8,6 +8,7 @@ import { DiscoveryHeader } from "@/components/discovery-header";
 import { GhostMerge } from "@/components/ghost-merge";
 import { authConfigured } from "@/lib/app-mode";
 import { SkipToContent } from "@/components/skip-to-content";
+import { InstallOffer } from "@/components/install-offer";
 import "./globals.css";
 
 // Account-only pages must not be prerendered without Clerk or a request identity.
@@ -32,6 +33,8 @@ export const metadata: Metadata = {
   title: "Watchlog",
   description: "Find your next great movie. A few films you love, a little discovery, and recommendations that feel like you.",
   manifest: "/manifest.webmanifest",
+  applicationName: "Watchlog",
+  appleWebApp: { capable: true, title: "Watchlog", statusBarStyle: "default" },
 };
 
 export const viewport: Viewport = { width: "device-width", initialScale: 1, viewportFit: "cover", themeColor: "#101113" };
@@ -59,6 +62,7 @@ export default async function RootLayout({
     <SkipToContent />
     <DiscoveryHeader signedIn={!!userId} authEnabled={enabled} />
     <main id="main-content" tabIndex={-1} className="flex-1">{children}</main>
+    <InstallOffer authEnabled={enabled} signedIn={!!userId} />
   </>;
 
   return (
