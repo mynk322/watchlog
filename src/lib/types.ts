@@ -60,6 +60,8 @@ export interface TrendingDTO {
   mediaType: MediaType;
   title: string;
   releaseYear: number | null;
+  releaseDate?: string | null;
+  voteCount?: number;
   posterUrl: string | null;
   backdropUrl: string | null;
   overview: string;

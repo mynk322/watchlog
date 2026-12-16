@@ -117,6 +117,8 @@ function toDTO(item: TmdbListItem): TrendingDTO {
     mediaType: item.mediaType === "tv" ? "TV" : "MOVIE",
     title: item.title,
     releaseYear: item.releaseYear,
+    releaseDate: item.releaseDate,
+    voteCount: item.voteCount,
     posterUrl: item.posterUrl,
     backdropUrl: item.backdropUrl,
     overview: item.overview,

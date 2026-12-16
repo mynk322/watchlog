@@ -20,7 +20,7 @@ export async function DiscoveryPage({ view = "discover", sharedKey }: { view?: D
     try {
       const { prisma } = await import("@/lib/prisma");
       const titles = await prisma.title.findMany({ where: { userId }, orderBy: { addedAt: "desc" } });
-      library = titles.map(t => ({ ...t, overview: t.overview ?? "", voteAverage: t.voteAverage ?? 0 }));
+      library = titles.map(t => ({ ...t, releaseDate: t.releaseDate?.toISOString().slice(0, 10) ?? null, overview: t.overview ?? "", voteAverage: t.voteAverage ?? 0 }));
       const signals = await prisma.tasteSignal.findMany({ where: { userId }, orderBy: { updatedAt: "desc" } });
       initialTaste = signals.map(s => parseTasteEntry({ movie: s.movie, action: s.action, updatedAt: s.updatedAt.toISOString() })).filter((e): e is TasteEntry => e !== null);
     } catch { libraryUnavailable = true; }
@@ -37,7 +37,7 @@ export async function DiscoveryPage({ view = "discover", sharedKey }: { view?: D
         })(),
         getDiscoveryCandidates(),
       ]);
-      const broad = wider.map((movie) => ({ ...movie, mediaType: "MOVIE" as const }));
+      const broad = wider.map((movie) => ({ ...movie, dailyVoteAverage: movie.voteAverage, mediaType: "MOVIE" as const }));
       const starters = new Map(STARTER_CATALOG.map(m => [movieKey(m), m]));
       const additions = new Map(broad.map((movie) => [movieKey(movie), movie]));
       const genresOr = (genres: string[] | undefined, fallback: string[] = []) => genres?.length ? genres : fallback;
@@ -49,6 +49,9 @@ export async function DiscoveryPage({ view = "discover", sharedKey }: { view?: D
           genres: genresOr(m.genres, genresOr(extra?.genres, starter?.genres)),
           runtime: m.runtime ?? extra?.runtime ?? starter?.runtime ?? null,
           overview: m.overview ?? "", voteAverage: m.voteAverage ?? 0,
+          releaseDate: extra?.releaseDate ?? ("releaseDate" in m ? m.releaseDate : undefined),
+          voteCount: extra?.voteCount ?? ("voteCount" in m ? m.voteCount : undefined),
+          dailyVoteAverage: extra?.voteAverage ?? m.voteAverage ?? 0,
           popularity: extra?.popularity ?? ("popularity" in m ? m.popularity : undefined),
           livePopularity: extra?.livePopularity ?? ("livePopularity" in m ? m.livePopularity : undefined),
         };

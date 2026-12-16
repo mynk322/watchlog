@@ -1,12 +1,28 @@
 import { DAY_MS, isDiscoveryDay } from "./discovery-day";
 import { movieKey, type DiscoveryMovie } from "./discovery-types";
 import { parseDiscoveryMovie } from "./discovery-validation";
+import { STARTER_CATALOG } from "./starter-catalog";
 
 export interface DailyDrop { day: string; picks: DiscoveryMovie[]; days: string[] }
 const KEY = "watchlog:daily-drop:v1";
 const EVENT = "watchlog:daily-drop-changed";
 const cache = new Map<string, { raw: string | null; value: DailyDrop | null }>();
 const storageKey = (scope?: string) => scope ? `${KEY}:account:${scope}` : KEY;
+const editorial = new Map(STARTER_CATALOG.map(movie => [movieKey(movie), movie]));
+
+// The live discovery pool includes upcoming films and ratings with unknown vote
+// counts. Require either an established editorial film or a verified, mature
+// release with a meaningful rating sample. Keep the shipped taste ranking.
+export function isDailyPickEligible(movie: DiscoveryMovie, day: string) {
+  const rating = movie.dailyVoteAverage ?? movie.voteAverage;
+  if (movie.mediaType !== "MOVIE" || !Number.isFinite(rating) || rating < 7 || movie.releaseYear === null) return false;
+  const trusted = editorial.get(movieKey(movie));
+  const year = Number(day.slice(0, 4));
+  if (trusted && trusted.releaseYear !== null && trusted.releaseYear < year && trusted.voteAverage >= 7 && movie.releaseYear < year) return true;
+  return isDiscoveryDay(movie.releaseDate) && Number(movie.releaseDate.slice(0, 4)) === movie.releaseYear &&
+    Date.parse(day) - Date.parse(movie.releaseDate) >= 90 * DAY_MS &&
+    Number.isSafeInteger(movie.voteCount) && (movie.voteCount ?? 0) >= 500;
+}
 
 export function parseDailyDrop(raw: string | null): DailyDrop | null {
   try {
@@ -38,21 +54,31 @@ export function subscribeDailyDrop(callback: () => void, scope?: string) {
   return () => { window.removeEventListener(EVENT, callback); window.removeEventListener("storage", storage); };
 }
 
-export function createDailyDrop(previous: DailyDrop | null, day: string, ranked: DiscoveryMovie[]): DailyDrop {
+export function createDailyDrop(previous: DailyDrop | null, day: string, ranked: DiscoveryMovie[], catalog: DiscoveryMovie[] = ranked): DailyDrop {
   // App Router can remount with yesterday's cached server props before the
   // clock request completes. An older render must never erase a newer drop.
-  if (previous && previous.day >= day) return previous;
+  const sameEdition = previous && previous.day >= day;
+  const editionDay = sameEdition ? previous.day : day;
+  // Old snapshots lack release/vote evidence. Enrich from the full catalog,
+  // including picks saved since the edition froze (and now absent from ranking).
+  const evidence = new Map(catalog.map(movie => [movieKey(movie), movie]));
+  const retained = sameEdition ? previous.picks
+    .map(movie => isDailyPickEligible(movie, editionDay) ? movie : evidence.get(movieKey(movie)) ?? movie)
+    .filter(movie => isDailyPickEligible(movie, editionDay)) : [];
+  if (sameEdition && retained.length === previous.picks.length && retained.every((movie, index) => movie === previous.picks[index])) return previous;
   // A little novelty without touching the shipped ranking: take the best unseen
   // candidates, preferring films outside the last drop. Backfill for small pools.
   const last = new Set(previous?.picks.map(movieKey));
-  const candidates = [...ranked.filter(m => !last.has(movieKey(m))), ...ranked];
+  const eligible = ranked.filter(movie => isDailyPickEligible(movie, editionDay));
+  // Repair old unsafe snapshots, but keep their eligible picks and visit history.
+  const candidates = [...retained, ...eligible.filter(m => !last.has(movieKey(m))), ...eligible];
   const picks = [...new Map(candidates.map(m => [movieKey(m), m])).values()].slice(0, 3);
-  return { day, picks, days: [...new Set([...(previous?.days ?? []), day])].sort() };
+  return { day: editionDay, picks, days: [...new Set([...(previous?.days ?? []), editionDay])].sort() };
 }
 
-export function ensureDailyDrop(day: string, ranked: DiscoveryMovie[], scope?: string) {
+export function ensureDailyDrop(day: string, ranked: DiscoveryMovie[], scope?: string, catalog: DiscoveryMovie[] = ranked) {
   const previous = getDailyDrop(scope);
-  const next = createDailyDrop(previous, day, ranked);
+  const next = createDailyDrop(previous, day, ranked, catalog);
   if (next !== previous) {
     localStorage.setItem(storageKey(scope), JSON.stringify(next));
     window.dispatchEvent(new Event(EVENT));

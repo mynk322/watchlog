@@ -12,7 +12,7 @@ const MAX_NEIGHBORS = 360;
 const MAX_UNCACHED_TITLES = 24;
 
 type TitleKey = Pick<TrendingDTO, "tmdbId" | "mediaType">;
-type Metadata = Pick<TrendingDTO, "title" | "releaseYear" | "posterUrl" | "backdropUrl" | "genres" | "runtime"> &
+type Metadata = Pick<TrendingDTO, "title" | "releaseYear" | "releaseDate" | "voteCount" | "posterUrl" | "backdropUrl" | "genres" | "runtime"> &
   { overview: string | null; voteAverage: number | null };
 type SwipeLike = TitleKey & { userId: string | null };
 export type Like = SwipeLike & Metadata;
@@ -83,8 +83,8 @@ export function buildCoLikeIndex(rows: Like[], swipes: SwipeLike[] = [], version
         }
         const item = await details;
         if (!item) return null;
-        const { title, releaseYear, posterUrl, backdropUrl, genres, runtime, overview, voteAverage } = item;
-        return { tmdbId, mediaType, title, releaseYear, posterUrl, backdropUrl, genres, runtime,
+        const { title, releaseYear, releaseDate, voteCount, posterUrl, backdropUrl, genres, runtime, overview, voteAverage } = item;
+        return { tmdbId, mediaType, title, releaseYear, releaseDate, voteCount, posterUrl, backdropUrl, genres, runtime,
           overview: overview ?? "", voteAverage: voteAverage ?? 0, popularity: 0, alreadyAdded: null, coLikeScore: score };
       }));
       const items = resolved.filter((item) => item !== null);
