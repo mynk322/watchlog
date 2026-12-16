@@ -1,3 +1,4 @@
+import { getImageProps } from "next/image";
 import type { DiscoveryMovie } from "./discovery-types";
 import { WATCHLOG_SHARE_URL } from "./share-links";
 
@@ -15,7 +16,11 @@ function poster(url: string | null): Promise<HTMLImageElement | null> {
     image.crossOrigin = "anonymous";
     image.onload = () => finish(image.naturalWidth ? image : null);
     image.onerror = () => finish(null);
-    image.src = url;
+    try {
+      // TMDB posters display cross-origin but do not consistently permit canvas reads.
+      // Use Next's configured, same-origin image optimizer rather than tainting the card.
+      image.src = getImageProps({ src: url, alt: "", width: 192, height: 288, quality: 75 }).props.src;
+    } catch { finish(null); }
   });
 }
 
