@@ -8,7 +8,7 @@ import { movieKey, type DiscoveryLibraryItem, type DiscoveryMovie, type TasteAct
 import { rankDiscovery, recommendationReason, tasteGenres } from "@/lib/discovery-ranking";
 import { DEFAULT_DISCOVERY_FILTERS, discoveryShelf, isReleasedDiscoveryFilm, isReleasedDiscoveryTitle, type DiscoveryFilters } from "@/lib/discovery-filters";
 import { DiscoveryFilterControls } from "./discovery-filters";
-import { getTasteServerSnapshot, getTasteSnapshot, mergeTasteEntries, recordTaste, recordWatchLog, restoreTaste, subscribeTaste, writeTaste } from "@/lib/discovery-store";
+import { confirmedGuestImports, getTasteServerSnapshot, getTasteSnapshot, guestTasteImport, mergeTasteEntries, recordTaste, recordWatchLog, restoreTaste, subscribeTaste, writeTaste } from "@/lib/discovery-store";
 import { importLegacyGuest } from "@/lib/discovery-legacy";
 import { parseTasteEntry } from "@/lib/discovery-validation";
 import { MovieArt } from "./movie-art";
@@ -105,9 +105,8 @@ function DiscoveryWorkspaceContent({ initialView, catalog, library, signedIn, au
     const guest = getTasteSnapshot();
     if (!guest.length) return;
     // Existing account titles and feedback win over a pre-signup guest choice.
-    const existing = new Set([...library.map(movieKey), ...initialTaste.map(e => movieKey(e.movie))]);
     const batch = guest.slice(0,500);
-    const incoming = batch.filter(e => !existing.has(movieKey(e.movie)));
+    const incoming = guestTasteImport(batch, library, initialTaste);
     void (async () => {
       const res = await fetch("/api/discovery/feedback", { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({ entries:incoming, expectedUserId:storageScope }), signal:AbortSignal.timeout(10000) }).catch(() => null);
       if (!res?.ok) return; // Keep guest choices intact if the account cannot be reached.
@@ -117,12 +116,14 @@ function DiscoveryWorkspaceContent({ initialView, catalog, library, signedIn, au
       setAccountTaste(current => [...new Map([...merged,...current].map(e => [movieKey(e.movie),e])).values()]);
       try {
         // Remove only the exact imported versions; another tab may have added or edited a title while POST was in flight.
-        const consumed = new Map(batch.map(e => [movieKey(e.movie),e]));
+        const confirmed = confirmedGuestImports(batch, merged);
+        const consumed = new Map(confirmed.map(e => [movieKey(e.movie),e]));
         writeTaste(getTasteSnapshot().filter(e => {
           const old = consumed.get(movieKey(e.movie));
           return !old || old.updatedAt !== e.updatedAt || old.action !== e.action;
         }));
       } catch { /* Replaying is idempotent; keep the original as a retry. */ }
+        if (confirmed.length < batch.length) notify("Some guest diary notes overlap existing account choices. They remain safe in this browser’s guest diary; sign out to review them.");
     })();
   }, [signedIn, libraryUnavailable, storageScope, library, initialTaste]);
 

@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { STARTER_CATALOG } from "./starter-catalog";
-import { getTasteSnapshot, recordTaste, recordWatchLog, restoreTaste } from "./discovery-store";
+import { confirmedGuestImports, getTasteSnapshot, guestTasteImport, recordTaste, recordWatchLog, restoreTaste } from "./discovery-store";
 import { diaryEntries, monthlyTaste, parseWatchLog } from "./watch-log";
 import { parseTasteEntry } from "./discovery-validation";
 import { rankDiscovery } from "./discovery-ranking";
@@ -73,4 +73,15 @@ it("does not report a diary entry when local storage fails", () => {
   vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => { throw new Error("quota"); } });
   expect(() => recordWatchLog(movie, "loved")).toThrow("quota");
   expect(diaryEntries(getTasteSnapshot())).toHaveLength(0);
+});
+
+it("imports a guest diary over a historical Title without discarding overlapping account notes", () => {
+  const { entry } = recordWatchLog(movie, "liked", "Guest watch");
+  expect(guestTasteImport([entry], [movie], [])).toEqual([entry]);
+  expect(confirmedGuestImports([entry], [entry])).toEqual([entry]);
+  const account: TasteEntry = { ...entry, watchLog: { ...entry.watchLog!, note: "Account watch" } };
+  expect(guestTasteImport([entry], [movie], [account])).toEqual([]);
+  expect(confirmedGuestImports([entry], [account])).toEqual([]);
+  // A concurrent insert winning createMany must not consume the guest note either.
+  expect(confirmedGuestImports([entry], [{ movie, action: "save", updatedAt: "" }])).toEqual([]);
 });
