@@ -60,12 +60,12 @@ export function backfillSavedRuntime(saved: TasteEntry, runtime: number, scope?:
   return true;
 }
 
-export function recordWatchLog(movie: DiscoveryMovie, reaction: WatchReaction, note = "", scope?: string) {
+export function recordWatchLog(movie: DiscoveryMovie, reaction: WatchReaction, note = "", scope?: string, accountEntry?: TasteEntry) {
   const entries = getTasteSnapshot(scope);
   const previous = entries.find(e => movieKey(e.movie) === movieKey(movie));
   const updatedAt = new Date().toISOString();
   const entry: TasteEntry = { movie, action: watchAction(reaction), updatedAt,
-    watchLog: { reaction, note: cleanWatchNote(note), loggedAt: previous?.watchLog?.loggedAt ?? updatedAt } };
+    watchLog: { reaction, note: cleanWatchNote(note), loggedAt: accountEntry?.watchLog?.loggedAt ?? previous?.watchLog?.loggedAt ?? updatedAt } };
   writeTaste([entry, ...entries.filter(e => movieKey(e.movie) !== movieKey(movie))], scope);
   return { previous, entry };
 }

@@ -237,7 +237,7 @@ function DiscoveryWorkspaceContent({ initialView, catalog, library, signedIn, au
     if (pending) return false;
     try {
       const previous = explicitChoices.find(e => movieKey(e.movie) === movieKey(movie));
-      const { entry } = recordWatchLog(movie, reaction, note, storageScope);
+      const { entry } = recordWatchLog(movie, reaction, note, storageScope, previous);
       setUndo(history => [...history, { movie, previous }]);
       setShuffle(0);
       notify(reaction === "skip" ? "Skipped, not watched. Your next picks are ready." : `Logged ${movie.title}. Your next picks are ready; today’s daily edit stays put.`);

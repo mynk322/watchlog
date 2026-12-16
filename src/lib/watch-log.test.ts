@@ -54,6 +54,13 @@ it("does not count skips or undated historical ratings as watched this month", (
   expect(summary.genres.some(genre => genre.name === "Horror")).toBe(false);
 });
 
+it("keeps an account-only log date when editing from a second device", () => {
+  const original: TasteEntry = { movie, action: "love", updatedAt: "2026-11-30T12:00:00Z", watchLog: { reaction: "liked", note: "Original", loggedAt: "2026-11-30T12:00:00.000Z" } };
+  expect(getTasteSnapshot("alice")).toHaveLength(0);
+  recordWatchLog(movie, "meh", "Edited on another device", "alice", original);
+  expect(getTasteSnapshot("alice")[0].watchLog).toMatchObject({ note: "Edited on another device", loggedAt: original.watchLog!.loggedAt });
+});
+
 it("round-trips account metadata and ignores malformed or mismatched logs", () => {
   const watchLog = { reaction: "meh", loggedAt: "2026-12-16T12:00:00Z", note: "Not my night" };
   expect(parseTasteEntry({ movie, action: "seen", watchLog })?.watchLog?.reaction).toBe("meh");
