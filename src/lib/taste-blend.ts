@@ -1,5 +1,6 @@
 import { movieKey, type DiscoveryMovie, type TasteEntry } from "./discovery-types";
 import { rankDiscovery } from "./discovery-ranking";
+import { diverseBlendPicks } from "./blend-diversity";
 
 // Only public favourites travel. No account IDs, library history, ratings or artwork URLs.
 type SharedFavourite = [number, "MOVIE" | "TV", string, string[]];
@@ -62,7 +63,9 @@ export function blendTonight(catalog: DiscoveryMovie[], sender: DiscoveryMovie[]
   const senderOrder = rankDiscovery(eligible, favouriteEntries(sender), "For you", day);
   const recipientOrder = rankDiscovery(eligible, recipient, "For you", day);
   const positions = new Map(recipientOrder.map((movie, index) => [movieKey(movie), index]));
-  return senderOrder.map((movie, index) => ({ movie, sender: index, recipient: positions.get(movieKey(movie)) ?? eligible.length }))
+  const balanced = senderOrder.map((movie, index) => ({ movie, sender: index, recipient: positions.get(movieKey(movie)) ?? eligible.length }))
     .sort((a, b) => Math.max(a.sender, a.recipient) - Math.max(b.sender, b.recipient) || a.sender + a.recipient - b.sender - b.recipient || a.movie.tmdbId - b.movie.tmdbId)
-    .slice(0, 6).map(item => item.movie);
+    .map(item => item.movie);
+  // Diversity is an output constraint, never a change to either person’s ranking weights.
+  return diverseBlendPicks(balanced);
 }
