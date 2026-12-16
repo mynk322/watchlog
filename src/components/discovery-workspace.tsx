@@ -17,6 +17,8 @@ import { TasteShareDialog } from "./taste-share-dialog";
 import { movieShareUrl, sharedFilm, WATCHLOG_SHARE_URL } from "@/lib/share-links";
 import { StreamingProvider, StreamingControls, WatchAvailability, ProviderAttribution, TmdbAttribution, useStreaming } from "./streaming-provider";
 import { preferStreaming } from "@/lib/watch-providers";
+import { useDiscoveryDay } from "@/lib/use-discovery-day";
+import { DailyDrop } from "./daily-drop";
 
 export type DiscoveryView = "discover" | "swipe" | "library" | "taste";
 interface Props { initialView: DiscoveryView; catalog: DiscoveryMovie[]; library: DiscoveryLibraryItem[]; signedIn: boolean; authEnabled: boolean; live: boolean; libraryUnavailable: boolean; storageScope?: string; initialTaste: TasteEntry[]; sharedMovie?: DiscoveryMovie | null; rankingDay: string }
@@ -26,12 +28,14 @@ export function DiscoveryWorkspace(props: Props) {
   return <StreamingProvider catalog={props.catalog} scope={props.storageScope}><DiscoveryWorkspaceContent {...props}/></StreamingProvider>;
 }
 
-function DiscoveryWorkspaceContent({ initialView, catalog, library, signedIn, authEnabled, live, libraryUnavailable, storageScope, initialTaste, sharedMovie, rankingDay }: Props) {
+function DiscoveryWorkspaceContent({ initialView, catalog, library, signedIn, authEnabled, live, libraryUnavailable, storageScope, initialTaste, sharedMovie, rankingDay: initialRankingDay }: Props) {
   const { preferences: streaming, availability } = useStreaming();
+  const { day: rankingDay, confirmed: dayConfirmed } = useDiscoveryDay(initialRankingDay);
   const searchParams = useSearchParams();
   const shared = sharedFilm(searchParams);
   const store = useMemo(() => ({ subscribe: (callback: () => void) => subscribeTaste(callback, storageScope), snapshot: () => getTasteSnapshot(storageScope) }), [storageScope]);
   const local = useSyncExternalStore(store.subscribe, store.snapshot, getTasteServerSnapshot);
+  const guest = useSyncExternalStore(subscribeTaste, getTasteSnapshot, getTasteServerSnapshot);
   const [mood, setMood] = useState<Mood>("For you");
   const [selected, setSelected] = useState<DiscoveryMovie | null>(() => initialView === "discover" ? sharedMovie ?? catalog.find(movie => movieKey(movie) === shared?.key) ?? null : null);
   const [query, setQuery] = useState(() => initialView === "discover" && !selected ? shared?.query ?? "" : "");
@@ -54,6 +58,10 @@ function DiscoveryWorkspaceContent({ initialView, catalog, library, signedIn, au
   const saved = entries.filter(e => e.action === "save");
   const genres = tasteGenres(entries);
   const allRanked = useMemo(() => rankDiscovery(catalog, entries, "For you", rankingDay), [catalog, entries, rankingDay]);
+  // Guest import is asynchronous. Include those on-device choices before the
+  // account's first daily edit freezes, with existing account choices winning.
+  const dropEntries = useMemo(() => signedIn && guest.length ? mergeTasteEntries(guest, entries, []) : entries, [signedIn, guest, entries]);
+  const dropRanked = useMemo(() => dropEntries === entries ? allRanked : rankDiscovery(catalog, dropEntries, "For you", rankingDay), [catalog, dropEntries, entries, allRanked, rankingDay]);
   const tasteRanked = useMemo(() => mood === "For you" ? allRanked : rankDiscovery(catalog, entries, mood, rankingDay), [catalog, entries, mood, allRanked, rankingDay]);
   const ranked = useMemo(() => preferStreaming(tasteRanked, availability, streaming.services, streaming.only), [tasteRanked, availability, streaming]);
   const noStreamingMatches = streaming.only && streaming.services.length > 0 && !ranked.length;
@@ -254,6 +262,7 @@ function DiscoveryWorkspaceContent({ initialView, catalog, library, signedIn, au
     {libraryUnavailable && <div className="service-notice" role="status">Your account library couldn’t load. Your existing titles haven’t changed. Please refresh to retry.</div>}
     {initialView === "discover" && <>
       <div className="page-heading"><div><p className="eyebrow"><span className="live-dot"/> Your next good movie night</p><h1>Less scrolling. <em>More cinema.</em></h1><p>Films you’ll love. Not just what everyone’s watching.</p></div><button className="heading-search" onClick={() => { searchRef.current?.focus(); searchRef.current?.scrollIntoView({behavior:"smooth",block:"center"}); }}><Search size={17}/>Find a film <kbd>/</kbd></button></div>
+      <DailyDrop day={rankingDay} confirmed={dayConfirmed} ranked={dropRanked} entries={dropEntries} storageScope={storageScope} ready={!libraryUnavailable} busy={pending} onDetails={setSelected} onSave={movie => { void action(movie,"save"); }}/>
       <TonightPlanner entries={mergeTasteEntries(serverEntries,accountTaste,local)} catalog={catalog} storageScope={storageScope} ready={!libraryUnavailable} onDetails={setSelected}/>
       <StreamingControls onChange={() => setShuffle(0)}/>
       <div className="discovery-top-grid">
