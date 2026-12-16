@@ -67,6 +67,7 @@ export async function GET(request: NextRequest) {
       mediaType,
       title: r.title,
       releaseYear: r.releaseYear,
+      releaseDate: r.releaseDate,
       posterUrl: r.posterUrl,
       backdropUrl: r.backdropUrl,
       overview: r.overview,
