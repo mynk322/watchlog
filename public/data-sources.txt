@@ -2,7 +2,13 @@ Watchlog starter collection — metadata and image attribution
 
 Movie metadata and artwork: The Movie Database (TMDB), https://www.themoviedb.org/
 This product uses the TMDB API but is not endorsed or certified by TMDB.
-Images are served from TMDB; no streaming availability is claimed by the starter collection.
+TMDB logo: the official "Alt short (blue)" SVG, used unmodified from https://www.themoviedb.org/about/logos-attribution
+Images are served from TMDB. The starter collection itself does not contain streaming availability.
+
+When configured, country-specific streaming availability is supplied by JustWatch via TMDB:
+https://www.justwatch.com/ and https://www.themoviedb.org/
+Availability and prices may change; follow the regional TMDB watch link for provider offers.
+Subscription, free and ad-supported offers are distinguished from rental and purchase offers.
 
 Additional film-data snapshot: There's nothing to watch (gnovotny/nothing-to-watch)
 https://github.com/gnovotny/nothing-to-watch/blob/6b0e4f0d143e233434597876b4d3a7ecb69774f3/public/json/0.json
