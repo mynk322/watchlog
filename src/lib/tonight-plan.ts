@@ -48,15 +48,20 @@ export function refreshPlanningMovie(movie: DiscoveryMovie, catalog: DiscoveryMo
   } : movie;
 }
 
-export async function filmForWatchlist(movie: DiscoveryMovie, catalog: DiscoveryMovie[]) {
+export function watchlistMovieWithKnownRuntime(movie: DiscoveryMovie, catalog: DiscoveryMovie[]) {
   if (movie.mediaType !== "MOVIE" || (movie.runtime ?? 0) > 0) return movie;
   const known = catalog.find(candidate => movieKey(candidate) === movieKey(movie))?.runtime;
-  if (known && known > 0) return { ...movie, runtime: known };
+  return known && known > 0 ? { ...movie, runtime: known } : movie;
+}
+
+export async function filmForWatchlist(movie: DiscoveryMovie, catalog: DiscoveryMovie[]) {
+  movie = watchlistMovieWithKnownRuntime(movie, catalog);
+  if (movie.mediaType !== "MOVIE" || (movie.runtime ?? 0) > 0) return movie;
   try {
     const response = await fetch(`/api/discovery/runtime?id=${movie.tmdbId}`, { signal: AbortSignal.timeout(4000) });
     if (response.ok) {
       const { runtime } = await response.json();
-      if (Number.isSafeInteger(runtime) && runtime > 0) return { ...movie, runtime };
+      if (Number.isSafeInteger(runtime) && runtime > 0 && runtime < 1500) return { ...movie, runtime };
     }
   } catch { /* A metadata outage must not prevent saving. */ }
   return movie;

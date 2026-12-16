@@ -8,7 +8,7 @@ import { movieKey, type DiscoveryLibraryItem, type DiscoveryMovie, type TasteAct
 import { rankDiscovery, recommendationReason, tasteGenres } from "@/lib/discovery-ranking";
 import { DEFAULT_DISCOVERY_FILTERS, discoveryShelf, isReleasedDiscoveryFilm, isReleasedDiscoveryTitle, type DiscoveryFilters } from "@/lib/discovery-filters";
 import { DiscoveryFilterControls } from "./discovery-filters";
-import { getTasteServerSnapshot, getTasteSnapshot, mergeTasteEntries, recordTaste, restoreTaste, subscribeTaste, writeTaste } from "@/lib/discovery-store";
+import { backfillSavedRuntime, getTasteServerSnapshot, getTasteSnapshot, mergeTasteEntries, recordTaste, restoreTaste, subscribeTaste, writeTaste } from "@/lib/discovery-store";
 import { importLegacyGuest } from "@/lib/discovery-legacy";
 import { parseTasteEntry } from "@/lib/discovery-validation";
 import { MovieArt } from "./movie-art";
@@ -20,7 +20,7 @@ import { movieShareUrl, sharedFilm, WATCHLOG_SHARE_URL } from "@/lib/share-links
 import { StreamingProvider, StreamingControls, WatchAvailability, ProviderAttribution, TmdbAttribution, useStreaming } from "./streaming-provider";
 import { useDiscoveryDay } from "@/lib/use-discovery-day";
 import { DailyDrop } from "./daily-drop";
-import { filmForWatchlist } from "@/lib/tonight-plan";
+import { filmForWatchlist, watchlistMovieWithKnownRuntime } from "@/lib/tonight-plan";
 
 export type DiscoveryView = "discover" | "swipe" | "library" | "taste";
 interface Props { initialView: DiscoveryView; catalog: DiscoveryMovie[]; library: DiscoveryLibraryItem[]; signedIn: boolean; authEnabled: boolean; live: boolean; libraryUnavailable: boolean; storageScope?: string; initialTaste: TasteEntry[]; sharedMovie?: DiscoveryMovie | null; rankingDay: string }
@@ -157,7 +157,25 @@ function DiscoveryWorkspaceContent({ initialView, catalog, library, signedIn, au
     const data = await res.json().catch(() => null);
     const accepted = parseTasteEntry(data?.entry) ?? entry;
     setAccountTaste(all => [...all.filter(e => movieKey(e.movie) !== movieKey(movie)), ...(accepted ? [accepted] : [])]);
-    return true;
+    return { entry: accepted };
+  }
+
+  async function backfillRuntime(saved: TasteEntry, synced: ReturnType<typeof syncChoice> | null) {
+    const enriched = await filmForWatchlist(saved.movie, catalog);
+    const { runtime } = enriched;
+    if (!runtime || runtime <= 0) return;
+    if (!backfillSavedRuntime(saved, runtime, storageScope)) return;
+    const accepted = await synced;
+    if (!accepted || accepted.entry?.action !== "save" || accepted.entry.movie.runtime) return;
+    const { updatedAt } = accepted.entry;
+    const response = await fetch("/api/discovery/feedback", {
+      method: "PATCH", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ tmdbId: saved.movie.tmdbId, runtime, updatedAt, expectedUserId: storageScope }),
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!response.ok || !(await response.json()).updated) return;
+    setAccountTaste(all => all.map(entry => entry.action === "save" && entry.updatedAt === updatedAt && movieKey(entry.movie) === movieKey(saved.movie)
+      ? { ...entry, movie: { ...entry.movie, runtime } } : entry));
   }
 
   async function action(movie: DiscoveryMovie, type: TasteAction) {
@@ -166,10 +184,7 @@ function DiscoveryWorkspaceContent({ initialView, catalog, library, signedIn, au
     if (type === "save" && existing && ["love", "dislike", "seen"].includes(existing.action)) { notify("Already watched. Your rating stays in your library."); return false; }
     if (type === "save" && existing?.action === "save") { notify("Already in your watchlist. A good night is waiting."); return false; }
     try {
-      if (type === "save" && movie.mediaType === "MOVIE" && !(movie.runtime && movie.runtime > 0)) {
-        setPending(true);
-        movie = await filmForWatchlist(movie, catalog);
-      }
+      if (type === "save") movie = watchlistMovieWithKnownRuntime(movie, catalog);
       const { entry } = recordTaste(movie,type,storageScope);
       if (type === "love" || type === "dislike") {
         const rated = new Set(entries.filter(e => e.action === "love" || e.action === "dislike").map(e => movieKey(e.movie)));
@@ -180,10 +195,12 @@ function DiscoveryWorkspaceContent({ initialView, catalog, library, signedIn, au
       const previous = explicitChoices.find(e => movieKey(e.movie) === movieKey(movie));
       setUndo(h => [...h,{ movie,previous }]);
       notify(type === "love" ? `Noted. More of what you loved about ${movie.title}.` : type === "dislike" ? "Got it. We’ll lean away from similar films." : type === "save" ? `Saved ${movie.title} for a good movie night.` : type === "pass" ? "Hidden from your picks. You can undo this." : "Added to watched.");
-      if (signedIn) {
-        setPending(true);
-        if (!(await syncChoice(movie,entry))) notify("Saved on this device. Account sync is unavailable. Retry with “Sync device choices” in My library.");
+      if (signedIn) setPending(true);
+      const synced = signedIn ? syncChoice(movie, entry) : null;
+      if (entry.action === "save" && movie.mediaType === "MOVIE" && !(movie.runtime && movie.runtime > 0)) {
+        void backfillRuntime(entry, synced).catch(() => {});
       }
+      if (synced && !(await synced)) notify("Saved on this device. Account sync is unavailable. Retry with “Sync device choices” in My library.");
       return true;
     } catch { notify("Couldn’t save. Your browser storage may be full or disabled. Please free some space and try again."); return false; }
     finally { setPending(false); }

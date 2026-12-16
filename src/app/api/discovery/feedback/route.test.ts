@@ -4,7 +4,7 @@ vi.mock("@/lib/prisma", () => ({ prisma: { tasteSignal: { upsert:vi.fn(), update
 import { auth } from "@clerk/nextjs/server";
 import { prisma } from "@/lib/prisma";
 import { STARTER_CATALOG } from "@/lib/starter-catalog";
-import { PUT, POST, DELETE } from "./route";
+import { PUT, POST, PATCH, DELETE } from "./route";
 
 const movie = STARTER_CATALOG[0];
 const request = (body: unknown) => new Request("http://localhost/api/discovery/feedback", { method:"POST", body:JSON.stringify(body), headers:{"Content-Type":"application/json"} });
@@ -17,6 +17,7 @@ beforeEach(() => {
 it("requires authentication on every write", async () => {
   vi.mocked(auth).mockResolvedValue({ userId:null } as Awaited<ReturnType<typeof auth>>);
   for (const handler of [PUT,POST,DELETE]) expect((await handler(request({ movie,action:"love" }))).status).toBe(401);
+  expect((await PATCH(request({}))).status).toBe(401);
   expect(prisma.tasteSignal.upsert).not.toHaveBeenCalled();
 });
 it("rejects a request from a stale account view after an account switch", async () => {
@@ -41,6 +42,20 @@ it("rejects unknown actions and invalid movie identities before writing", async 
   expect((await PUT(request({ movie,action:"skip-as-dislike" }))).status).toBe(400);
   expect((await PUT(request({ movie:{...movie,tmdbId:-1},action:"love" }))).status).toBe(400);
   expect(prisma.tasteSignal.upsert).not.toHaveBeenCalled();
+});
+it("backfills only runtime on the authenticated account's exact saved version", async () => {
+  const unknown = { ...movie, runtime: null };
+  const updatedAt = new Date("2026-12-02T12:00:00Z");
+  vi.mocked(prisma.tasteSignal.findUnique).mockResolvedValue({ movie: unknown, action: "save", updatedAt } as never);
+  vi.mocked(prisma.tasteSignal.updateMany).mockResolvedValue({ count: 1 });
+  const patch = { tmdbId: movie.tmdbId, runtime: 105, updatedAt: updatedAt.toISOString() };
+  expect(await (await PATCH(request(patch))).json()).toEqual({ updated: true });
+  expect(prisma.tasteSignal.updateMany).toHaveBeenCalledWith({
+    where: { userId: "alice", tmdbId: movie.tmdbId, mediaType: "MOVIE", action: "save", updatedAt, movie: { equals: unknown } },
+    data: { movie: { ...unknown, runtime: 105 }, updatedAt },
+  });
+  expect(await (await PATCH(request({ ...patch, updatedAt: "2026-12-01T12:00:00Z" }))).json()).toEqual({ updated: false });
+  expect(prisma.tasteSignal.updateMany).toHaveBeenCalledTimes(1);
 });
 it("merges guest choices without overwriting existing account feedback", async () => {
   expect((await POST(request({ entries:[{movie,action:"save"}] }))).status).toBe(200);
