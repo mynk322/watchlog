@@ -150,21 +150,24 @@ body {
 .planner-feedback { margin-top: 14px; font-size: 12px; line-height: 1.6; }
 .planner-confirmation { margin: 0 0 24px; padding: 16px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); font-size: 12px; line-height: 1.6; }
 
-.taste-share-dialog { position: fixed; inset: 0; margin: auto; width: 520px; max-width: calc(100vw - 24px); max-height: 92dvh; color: var(--foreground); background: var(--surface); border: 1px solid var(--border); border-radius: 18px; padding: 0; overflow: auto; }
+.taste-share-dialog { position: fixed; inset: 0; margin: auto; width: 520px; max-width: calc(100vw - 24px); max-height: 92dvh; color: var(--foreground); background: var(--surface); border: 1px solid var(--border); border-radius: 18px; padding: 0; overflow: hidden; }
+.taste-share-dialog[open] { display: flex; flex-direction: column; }
 .taste-share-dialog::backdrop { background: rgb(0 0 0 / .78); }
-.taste-share-dialog > header { position: sticky; z-index: 1; top: 0; display: flex; justify-content: space-between; align-items: flex-start; gap: 14px; padding: 22px 22px 16px; background: var(--surface); border-bottom: 1px solid var(--border); }
+.taste-share-dialog > header { flex-shrink: 0; display: flex; justify-content: space-between; align-items: flex-start; gap: 14px; padding: 20px 22px 14px; background: var(--surface); border-bottom: 1px solid var(--border); }
 .taste-share-dialog h2 { font-size: 24px; font-weight: 650; line-height: 1.15; letter-spacing: -.6px; margin-top: 7px; }
 .taste-share-dialog .icon-button { flex-shrink: 0; }
-.taste-share-content { padding: 18px 22px max(18px, env(safe-area-inset-bottom)); }
-.taste-share-intro { color: var(--muted); font-size: 13px; line-height: 1.6; margin-bottom: 16px; }
+.taste-share-content { flex: 1 1 auto; min-height: 0; overflow: auto; padding: 16px 22px; }
+.taste-share-intro { color: var(--muted); font-size: 13px; line-height: 1.6; margin-bottom: 14px; }
 .taste-share-preview { display: grid; place-items: center; min-height: 140px; background: #101314; border-radius: 12px; overflow: hidden; }
 .taste-share-preview > p { color: #dce4df; padding: 24px; font-size: 14px; line-height: 1.6; }
 .taste-share-preview a { display: flex; justify-content: center; max-width: 100%; }
-.taste-share-preview img { display: block; max-height: 48dvh; width: auto; max-width: 100%; height: auto; object-fit: contain; }
+.taste-share-preview img { display: block; max-height: min(40dvh, 360px); width: auto; max-width: 100%; height: auto; object-fit: contain; }
 .taste-share-hint, .taste-share-privacy { color: var(--muted); font-size: 11px; line-height: 1.6; margin-top: 10px; }
-.taste-share-actions { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 18px; }
-.taste-share-actions button { flex: 1 1 150px; min-height: 44px; white-space: nowrap; }
-.taste-share-status { min-height: 18px; font-size: 12px; line-height: 1.6; margin-top: 12px; }
+.taste-share-footer { flex-shrink: 0; padding: 14px 22px max(16px, env(safe-area-inset-bottom)); background: var(--surface); border-top: 1px solid var(--border); }
+.taste-share-actions { display: flex; flex-wrap: wrap; gap: 9px; }
+.taste-share-actions button { flex: 1 1 130px; min-height: 44px; white-space: nowrap; }
+.taste-share-status { font-size: 12px; line-height: 1.6; margin-top: 10px; }
+.taste-share-status:empty { margin-top: 0; }
 .dialog-share-status { margin-top: 12px; font-size: 12px; line-height: 1.6; }
 .taste-share-dialog > header .icon-button { min-width: 44px; min-height: 44px; }
 .taste-share-copy { display: block; width: 100%; margin-top: 10px; padding: 12px; color: var(--foreground); background: var(--background); border: 1px solid var(--border); border-radius: 8px; font-size: 16px; line-height: 1.5; }
@@ -271,7 +274,7 @@ button, a { touch-action: manipulation; }
 .taste-invite>p { font-size: 11px; line-height: 1.85; color: var(--muted); margin-bottom: 20px; }
 .taste-invite>.secondary-button { width: 100%; background: transparent; margin-top: auto; justify-content: space-between; font-size: 11px; padding-left: 13px; padding-right: 13px; }
 .invite-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 13px; font-size: 8px; color: var(--muted); }
-.recommendations-section { margin-top: 43px; }
+.recommendations-section { margin-top: 43px; scroll-margin-top: 96px; }
 .section-title { display: flex; align-items: center; justify-content: space-between; gap: 20px; margin-bottom: 21px; }
 .section-title h2 { font-weight: 600; font-size: 25px; letter-spacing: -.8px; margin-top: 5px; }
 .section-dot { color: var(--accent); }
@@ -515,7 +518,7 @@ button, a { touch-action: manipulation; }
   .taste-invite>.secondary-button { grid-column: 1 / -1; min-height: 43px; font-size: 11px; }
   .invite-foot { grid-column: 1 / -1; font-size: 8px; }
   .invite-foot>span:last-child { display: inline; font-size: 7px; }
-  .recommendations-section { margin-top: 32px; }
+  .recommendations-section { margin-top: 32px; scroll-margin-top: 76px; }
   .section-title { gap: 13px; margin-bottom: 17px; }
   .section-title h2 { font-size: 23px; margin-top: 6px; }
   .section-title .text-link { font-size: 9px; white-space: nowrap; gap: 5px; }
@@ -532,13 +535,13 @@ button, a { touch-action: manipulation; }
   .tile-save { width: 35px; height: 35px; top: 7px; right: 7px; }
   .tile-rating { font-size: 9px; }
   .movie-grid { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 25px 14px; }
-  .watchlist-strip { gap: 12px; margin-top: 29px; padding: 19px 16px; flex-wrap: wrap; }
+  .watchlist-strip { display: grid; grid-template-columns: 34px minmax(0,1fr); align-items: start; gap: 10px 12px; margin-top: 29px; padding: 18px 16px; }
   .strip-icon { width: 34px; height: 34px; }
   .strip-icon svg { width: 18px; }
-  .watchlist-strip>div { flex: 1; }
-  .watchlist-strip h3 { font-size: 11px; line-height: 1.6; }
-  .watchlist-strip p { font-size: 10px; line-height: 1.6; }
-  .watchlist-strip>.text-link { margin-left: 46px; min-height: 24px; font-size: 10px; }
+  .watchlist-strip>div { min-width: 0; }
+  .watchlist-strip h3 { font-size: 12px; line-height: 1.5; }
+  .watchlist-strip p { font-size: 11px; line-height: 1.6; }
+  .watchlist-strip>.text-link { grid-column: 2; justify-self: start; margin-left: 0; min-height: 32px; font-size: 11px; }
   .search-section { margin-top: 32px; }
   .search-section .section-title h2 { font-size: 22px; line-height: 1.3; }
   .catalog-search { min-height: 51px; padding: 0 13px; gap: 10px; }
@@ -546,9 +549,20 @@ button, a { touch-action: manipulation; }
   .discovery-footer { flex-wrap: wrap; margin-top: 37px; padding-top: 23px; gap: 10px 17px; }
   .discovery-footer p { font-size: 8px; }
   .discovery-footer>span { margin-left: 0; width: 100%; font-size: 8px; }
-  .toast { bottom: calc(81px + env(safe-area-inset-bottom)); font-size: 11px; padding: 12px; gap: 10px; }
-  .toast>span { max-width: 240px; }
+  .toast { top: calc(70px + env(safe-area-inset-top)); bottom: auto; font-size: 11px; padding: 10px 12px; gap: 8px; }
+  .toast>span { max-width: 210px; }
   .toast button { font-size: 10px; }
+  .taste-share-dialog { max-width: calc(100vw - 16px); max-height: 94dvh; border-radius: 16px; }
+  .taste-share-dialog > header { padding: 14px 16px 12px; gap: 10px; }
+  .taste-share-dialog h2 { font-size: 20px; margin-top: 4px; }
+  .taste-share-content { padding: 12px 16px; }
+  .taste-share-intro { font-size: 12px; margin-bottom: 10px; }
+  .taste-share-preview { min-height: 100px; }
+  .taste-share-preview img { max-height: clamp(140px, 28dvh, 240px); }
+  .taste-share-hint, .taste-share-privacy { font-size: 10px; margin-top: 8px; }
+  .taste-share-footer { padding: 12px 16px max(12px, env(safe-area-inset-bottom)); }
+  .taste-share-actions { gap: 8px; }
+  .taste-share-actions button { flex: 1 1 110px; padding: 10px 10px; font-size: 12px; }
   .movie-dialog { max-width: 100%; width: 100%; max-height: 93dvh; margin: auto 0 0; border-radius: 18px 18px 0 0; padding-bottom: env(safe-area-inset-bottom); }
   .dialog-art { height: 195px; }
   .dialog-copy { padding: 23px; }
@@ -635,7 +649,7 @@ button, a { touch-action: manipulation; }
   .desktop-nav { display: flex; gap: 6px; }
   .desktop-nav a { font-size: 0; min-width: 30px; padding: 6px; }
   .desktop-nav a svg { display: block; width: 19px; height: 19px; }
-  .swipe-toast { top: 55px; }
+  .toast, .swipe-toast { top: 55px; bottom: auto; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
