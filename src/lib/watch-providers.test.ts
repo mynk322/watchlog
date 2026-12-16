@@ -2,7 +2,7 @@ import { expect, it } from "vitest";
 import { movieKey } from "./discovery-types";
 import { STARTER_CATALOG } from "./starter-catalog";
 import { matchesServices, preferStreaming, type WatchAvailability } from "./watch-providers";
-import { parseStreamingPreferences } from "./streaming-preferences";
+import { parseStreamingPreferences, validStreamingPreferences } from "./streaming-preferences";
 
 const offer: WatchAvailability = { status: "available", link: null, subscription: [], free: [], ads: [], rent: [], buy: [] };
 const service = { id: 8, name: "Netflix" };
@@ -32,4 +32,11 @@ it("validates browser-local preferences and defaults explicitly to India", () =>
   expect(parseStreamingPreferences(null)).toEqual({ country: "IN", services: [], only: false });
   expect(parseStreamingPreferences({ country: "US", services: [8, 8, -1, "2", null, 0], only: true })).toEqual({ country: "US", services: [8], only: true });
   expect(parseStreamingPreferences({ country: "__proto__", services: {}, only: "true" })).toEqual({ country: "IN", services: [], only: false });
+});
+
+it("does not apply Only my services from old rental-store preferences", () => {
+  expect(validStreamingPreferences({ country: "IN", services: [2, 10, 192], only: true }, [service]))
+    .toEqual({ country: "IN", services: [], only: false });
+  expect(validStreamingPreferences({ country: "IN", services: [2, 8], only: true }, [service]))
+    .toEqual({ country: "IN", services: [8], only: true });
 });

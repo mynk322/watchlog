@@ -11,6 +11,7 @@ it("allows read-only guest lookups with India as default", async () => {
   expect(getWatchServices).toHaveBeenCalledWith("IN");
   const response = await GET(new Request("https://watchlog.test/api/discovery/providers?country=US&titles=11:MOVIE,22:TV,11:MOVIE"));
   expect(response.status).toBe(200);
+  expect(response.headers.get("Cache-Control")).toContain("s-maxage=900");
   expect(Object.keys((await response.json()).items)).toEqual(["11:MOVIE", "22:TV"]);
   expect(getWatchAvailability).toHaveBeenCalledWith(11, "MOVIE", "US");
   expect(getWatchAvailability).toHaveBeenCalledWith(22, "TV", "US");
@@ -27,12 +28,13 @@ it("rejects unknown countries, invalid title paths, and oversized batches before
 it("throttles public lookups before using upstream capacity", async () => {
   vi.stubEnv("TMDB_API_KEY", "unit-test-placeholder");
   vi.stubEnv("DATABASE_URL", "unused-fixture");
-  vi.mocked(rateLimit).mockResolvedValueOnce({ allowed: false, remaining: 0, resetAt: Date.now() });
+  vi.mocked(rateLimit).mockResolvedValueOnce({ allowed: false, remaining: 0, resetAt: Date.now() + 600_000 });
   const calls = vi.mocked(getWatchAvailability).mock.calls.length;
   try {
     const response = await GET(new Request("https://watchlog.test/api/discovery/providers?titles=99:MOVIE", { headers: { "x-forwarded-for": "192.0.2.2, 192.0.2.3" } }));
     expect(response.status).toBe(429);
     expect(response.headers.get("Retry-After")).toBe("600");
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
     expect(rateLimit).toHaveBeenCalledWith("watch-providers:192.0.2.2", 120, 600000);
     expect(getWatchAvailability).toHaveBeenCalledTimes(calls);
   } finally { vi.unstubAllEnvs(); }

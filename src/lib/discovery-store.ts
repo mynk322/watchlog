@@ -49,6 +49,16 @@ export function restoreTaste(movie: DiscoveryMovie, previous?: TasteEntry, scope
   writeTaste(previous ? [previous, ...entries] : entries, scope);
 }
 
+export function backfillSavedRuntime(saved: TasteEntry, runtime: number, scope?: string) {
+  const entries = getTasteSnapshot(scope);
+  const index = entries.findIndex(entry => movieKey(entry.movie) === movieKey(saved.movie) &&
+    entry.action === "save" && entry.updatedAt === saved.updatedAt && !(entry.movie.runtime && entry.movie.runtime > 0));
+  if (index < 0) return false;
+  const current = entries[index];
+  writeTaste(entries.map((entry, i) => i === index ? { ...current, movie: { ...current.movie, runtime } } : entry), scope);
+  return true;
+}
+
 export function mergeTasteEntries(library: TasteEntry[], account: TasteEntry[], local: TasteEntry[]) {
   const all = new Map([...library,...account].map(e => [movieKey(e.movie),e]));
   for (const entry of local) {

@@ -1,7 +1,13 @@
-import { isWatchCountry, type WatchCountry } from "./watch-providers";
+import { isWatchCountry, type WatchCountry, type WatchProvider } from "./watch-providers";
 
 export interface StreamingPreferences { country: WatchCountry; services: number[]; only: boolean }
 export const DEFAULT_STREAMING: StreamingPreferences = { country: "IN", services: [], only: false };
+
+export function validStreamingPreferences(preferences: StreamingPreferences, available: WatchProvider[]): StreamingPreferences {
+  if (!preferences.services.length) return preferences;
+  const services = preferences.services.filter(id => available.some(provider => provider.id === id));
+  return services.length === preferences.services.length ? preferences : { ...preferences, services, only: preferences.only && services.length > 0 };
+}
 const EVENT = "watchlog:streaming-changed";
 const cache = new Map<string, { raw: string | null; value: StreamingPreferences }>();
 const temporary = new Map<string, StreamingPreferences>();
