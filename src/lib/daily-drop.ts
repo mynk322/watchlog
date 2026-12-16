@@ -39,7 +39,9 @@ export function subscribeDailyDrop(callback: () => void, scope?: string) {
 }
 
 export function createDailyDrop(previous: DailyDrop | null, day: string, ranked: DiscoveryMovie[]): DailyDrop {
-  if (previous?.day === day) return previous;
+  // App Router can remount with yesterday's cached server props before the
+  // clock request completes. An older render must never erase a newer drop.
+  if (previous && previous.day >= day) return previous;
   // A little novelty without touching the shipped ranking: take the best unseen
   // candidates, preferring films outside the last drop. Backfill for small pools.
   const last = new Set(previous?.picks.map(movieKey));

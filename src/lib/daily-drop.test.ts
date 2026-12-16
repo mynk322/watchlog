@@ -41,6 +41,15 @@ describe("daily edit", () => {
     expect(dropStreak(next.days, next.day)).toEqual({ total: 2, best: 2, current: 2 });
   });
 
+  it("does not let stale pre-rollover page props erase the newer confirmed drop", () => {
+    const yesterday = createDailyDrop(null, day, ranked);
+    const today = createDailyDrop(yesterday, "2026-12-17", ranked);
+    const staleRemount = createDailyDrop(today, day, ranked.slice(6));
+    expect(staleRemount).toBe(today);
+    expect(createDailyDrop(staleRemount, "2026-12-17", ranked.slice(6))).toBe(today);
+    expect(dropStreak(staleRemount.days, "2026-12-17")).toEqual({ total: 2, best: 2, current: 2 });
+  });
+
   it("preserves total visits and best streak after a gap; duplicate/future days cannot inflate it", () => {
     const days = ["2026-12-14", "2026-12-15", "2026-12-15", "2026-12-18", "2026-12-20", "garbage"];
     expect(dropStreak(days, "2026-12-18")).toEqual({ total: 3, best: 2, current: 1 });
