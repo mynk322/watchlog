@@ -51,12 +51,14 @@ export function InstallOffer() {
     window.addEventListener("appinstalled", stopOffering);
     window.addEventListener("watchlog:install-engagement", engagement);
     standalone.addEventListener("change", modeChanged);
-    if (isIosSafari(navigator.userAgent, navigator.platform, navigator.maxTouchPoints)) setAvailable("ios");
+    const iosTimer = isIosSafari(navigator.userAgent, navigator.platform, navigator.maxTouchPoints)
+      ? window.setTimeout(() => setAvailable("ios"), 0) : undefined;
     return () => {
       window.removeEventListener("beforeinstallprompt", beforeInstall);
       window.removeEventListener("appinstalled", stopOffering);
       window.removeEventListener("watchlog:install-engagement", engagement);
       standalone.removeEventListener("change", modeChanged);
+      clearTimeout(iosTimer);
     };
   }, []);
 

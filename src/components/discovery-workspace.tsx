@@ -53,10 +53,6 @@ function DiscoveryWorkspaceContent({ initialView, catalog, library, signedIn, au
   const serverEntries = useMemo<TasteEntry[]>(() => library.map(m => ({ movie:m, action:m.status === "WATCHLIST" ? "save" : (m.rating ?? 0) >= 4 ? "love" : m.rating !== null && m.rating <= 2 ? "dislike" : "seen", updatedAt:"" })), [library]);
   const explicitChoices = useMemo(() => mergeTasteEntries([],accountTaste,local),[accountTaste,local]);
   const entries = useMemo(() => mergeTasteEntries(serverEntries,accountTaste,local).map(e => ({...e,movie:catalog.find(m => movieKey(m) === movieKey(e.movie)) ?? e.movie})), [serverEntries, accountTaste, local, catalog]);
-  const ratingCount = entries.filter(e => e.action === "love" || e.action === "dislike").length;
-  useEffect(() => {
-    window.dispatchEvent(new CustomEvent("watchlog:install-engagement", { detail: { ratingCount, interacted: undo.length > 0 } }));
-  }, [ratingCount, undo.length]);
   const skipped = entries.filter(e => e.action === "pass").map(e => movieKey(e.movie));
   const loves = entries.filter(e => e.action === "love");
   const saved = entries.filter(e => e.action === "save");
@@ -161,6 +157,11 @@ function DiscoveryWorkspaceContent({ initialView, catalog, library, signedIn, au
     if (type === "save" && existing?.action === "save") { notify("Already in your watchlist. A good night is waiting."); return false; }
     try {
       const { entry } = recordTaste(movie,type,storageScope);
+      if (type === "love" || type === "dislike") {
+        const rated = new Set(entries.filter(e => e.action === "love" || e.action === "dislike").map(e => movieKey(e.movie)));
+        rated.add(movieKey(movie));
+        window.dispatchEvent(new CustomEvent("watchlog:install-engagement", { detail: { ratingCount: rated.size, interacted: true } }));
+      }
       // Undo removes an override when the old choice came from Title history; it must not create a new override of that history.
       const previous = explicitChoices.find(e => movieKey(e.movie) === movieKey(movie));
       setUndo(h => [...h,{ movie,previous }]);
