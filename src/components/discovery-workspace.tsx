@@ -17,10 +17,10 @@ import { TasteShareDialog } from "./taste-share-dialog";
 import { movieShareUrl, sharedFilm, WATCHLOG_SHARE_URL } from "@/lib/share-links";
 
 export type DiscoveryView = "discover" | "swipe" | "library" | "taste";
-interface Props { initialView: DiscoveryView; catalog: DiscoveryMovie[]; library: DiscoveryLibraryItem[]; signedIn: boolean; authEnabled: boolean; live: boolean; libraryUnavailable: boolean; storageScope?: string; initialTaste: TasteEntry[]; sharedMovie?: DiscoveryMovie | null }
+interface Props { initialView: DiscoveryView; catalog: DiscoveryMovie[]; library: DiscoveryLibraryItem[]; signedIn: boolean; authEnabled: boolean; live: boolean; libraryUnavailable: boolean; storageScope?: string; initialTaste: TasteEntry[]; sharedMovie?: DiscoveryMovie | null; rankingDay: string }
 interface UndoAction { movie: DiscoveryMovie; previous?: TasteEntry }
 
-export function DiscoveryWorkspace({ initialView, catalog, library, signedIn, authEnabled, live, libraryUnavailable, storageScope, initialTaste, sharedMovie }: Props) {
+export function DiscoveryWorkspace({ initialView, catalog, library, signedIn, authEnabled, live, libraryUnavailable, storageScope, initialTaste, sharedMovie, rankingDay }: Props) {
   const searchParams = useSearchParams();
   const shared = sharedFilm(searchParams);
   const store = useMemo(() => ({ subscribe: (callback: () => void) => subscribeTaste(callback, storageScope), snapshot: () => getTasteSnapshot(storageScope) }), [storageScope]);
@@ -46,8 +46,8 @@ export function DiscoveryWorkspace({ initialView, catalog, library, signedIn, au
   const loves = entries.filter(e => e.action === "love");
   const saved = entries.filter(e => e.action === "save");
   const genres = tasteGenres(entries);
-  const allRanked = useMemo(() => rankDiscovery(catalog, entries), [catalog, entries]);
-  const ranked = useMemo(() => mood === "For you" ? allRanked : rankDiscovery(catalog, entries, mood), [catalog, entries, mood, allRanked]);
+  const allRanked = useMemo(() => rankDiscovery(catalog, entries, "For you", rankingDay), [catalog, entries, rankingDay]);
+  const ranked = useMemo(() => mood === "For you" ? allRanked : rankDiscovery(catalog, entries, mood, rankingDay), [catalog, entries, mood, allRanked, rankingDay]);
   const moodHasAlternatives = mood !== "For you" && allRanked.length > 0;
   const hero = ranked[shuffle % Math.max(ranked.length,1)];
   const shelf = ranked.filter(m => !hero || movieKey(m) !== movieKey(hero));
