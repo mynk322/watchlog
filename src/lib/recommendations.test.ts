@@ -215,4 +215,13 @@ describe("getProfileRecommendations", () => {
     vi.mocked(getListItemDetails).mockResolvedValueOnce({ ...rec(1), voteCount: 8 });
     expect((await getProfileRecommendations("owner", null)).map(r => r.titleId)).toEqual(["verified"]);
   });
+
+  it("backfills rejected titles in rank order and stops looking up titles once the shortlist is full", async () => {
+    const candidates = Array.from({ length: 35 }, (_, index) => ownerTitle(`pick-${index}`, 990000 + index, ["Drama"]));
+    titleMock.findMany.mockResolvedValueOnce(candidates);
+    vi.mocked(getListItemDetails).mockResolvedValueOnce({ ...rec(990000), voteCount: 8 });
+    const recommendations = await getProfileRecommendations("owner", null);
+    expect(recommendations.map(r => r.titleId)).toEqual(candidates.slice(1, 31).map(t => t.id));
+    expect(getListItemDetails).toHaveBeenCalledTimes(31);
+  });
 });
