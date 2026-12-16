@@ -1,5 +1,6 @@
 import { diverseBlendPicks } from "./blend-diversity";
 import { movieKey, type DiscoveryMovie } from "./discovery-types";
+import { loadProviderItems } from "./provider-lookup";
 import type { WatchAvailability, WatchCountry } from "./watch-providers";
 
 export function homeWatchOffers(item?: WatchAvailability) {
@@ -25,20 +26,25 @@ export interface WatchableBlend {
   failed: boolean;
 }
 
+export function displayBlendPicks(ranked: DiscoveryMovie[], result: WatchableBlend) {
+  if (result.picks.length || !result.failed) return result.picks;
+  return diverseBlendPicks(ranked.slice(0, 80).filter(movie => result.availability[movieKey(movie)]?.status !== "available"));
+}
+
 export async function loadWatchableBlend(ranked: DiscoveryMovie[], country: WatchCountry, signal: AbortSignal): Promise<WatchableBlend> {
   const result: WatchableBlend = { picks: [], availability: {}, failed: false };
   // Reuse the public, throttled provider API: at most four 20-title batches, only on results.
-  // Never fill missing slots with theatrical, unverified, or unavailable candidates.
   const candidates = ranked.slice(0, 80);
+  let cancel!: () => void;
+  const stopped = new Promise<Record<string, WatchAvailability>>(resolve => { cancel = () => resolve({}); });
+  signal.addEventListener("abort", cancel, { once: true });
   try {
     for (let i = 0; i < candidates.length; i += 20) {
       if (signal.aborted) throw new Error("Lookup cancelled");
       const keys = candidates.slice(i, i + 20).map(movieKey);
-      const response = await fetch(`/api/discovery/providers?country=${country}&titles=${encodeURIComponent(keys.join(","))}`, { signal });
-      if (!response.ok) throw new Error("Availability unavailable");
-      const data = await response.json() as { items?: Record<string, WatchAvailability> };
+      const items = await Promise.race([loadProviderItems(country, keys), stopped]);
       for (const key of keys) {
-        const item = data.items?.[key];
+        const item = items[key];
         if (item) result.availability[key] = item;
         if (!item || item.status === "unavailable") result.failed = true;
       }
@@ -46,5 +52,6 @@ export async function loadWatchableBlend(ranked: DiscoveryMovie[], country: Watc
       if (result.picks.length === 6 || result.failed) break;
     }
   } catch { result.failed = true; }
+  finally { signal.removeEventListener("abort", cancel); }
   return result;
 }

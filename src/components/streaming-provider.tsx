@@ -4,7 +4,8 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { ChevronDown, ExternalLink, Tv } from "lucide-react";
 import Image from "next/image";
 import { movieKey, type DiscoveryMovie } from "@/lib/discovery-types";
-import { DEFAULT_STREAMING, getStreamingPreferences, saveStreamingPreferences, subscribeStreaming, type StreamingPreferences } from "@/lib/streaming-preferences";
+import { loadProviderItems } from "@/lib/provider-lookup";
+import { DEFAULT_STREAMING, getStreamingPreferences, saveStreamingPreferences, subscribeStreaming, validStreamingPreferences, type StreamingPreferences } from "@/lib/streaming-preferences";
 import { WATCH_COUNTRIES, isWatchCountry, matchesServices, type WatchAvailability, type WatchProvider } from "@/lib/watch-providers";
 import "./streaming.css";
 
@@ -17,7 +18,7 @@ interface StreamingContextValue {
   services: WatchProvider[];
   status: "loading" | "available" | "unavailable";
   storageNotice: string;
-  load: (movies: DiscoveryMovie[]) => Promise<void>;
+  load: (movies: DiscoveryMovie[], signal?: AbortSignal) => Promise<void>;
   retry: () => void;
 }
 const StreamingContext = createContext<StreamingContextValue | null>(null);
@@ -29,10 +30,12 @@ export const useStreaming = () => {
 
 export function StreamingProvider({ catalog, scope, children }: { catalog: DiscoveryMovie[]; scope?: string; children: ReactNode }) {
   const store = useMemo(() => ({ subscribe: (callback: () => void) => subscribeStreaming(callback, scope), snapshot: () => getStreamingPreferences(scope) }), [scope]);
-  const preferences = useSyncExternalStore(store.subscribe, store.snapshot, () => DEFAULT_STREAMING);
-  const { country, services: selectedServices } = preferences;
+  const saved = useSyncExternalStore(store.subscribe, store.snapshot, () => DEFAULT_STREAMING);
+  const { country } = saved;
   const [regions, setRegions] = useState<Record<string, Record<string, WatchAvailability>>>({});
   const [serviceLists, setServiceLists] = useState<Record<string, { services: WatchProvider[]; status: "available" | "unavailable" }>>({});
+  const list = serviceLists[country];
+  const preferences = useMemo(() => validStreamingPreferences(saved, list?.services ?? []), [saved, list]);
   const [storageNotice, setStorageNotice] = useState("");
   const [retryCount, setRetryCount] = useState(0);
   const requested = useRef(new Set<string>());
@@ -47,26 +50,31 @@ export function StreamingProvider({ catalog, scope, children }: { catalog: Disco
     return () => controller.abort();
   }, [country, retryCount]);
 
-  const load = useCallback(async (movies: DiscoveryMovie[]) => {
-    const keys = [...new Set(movies.map(movieKey))].filter(key => !requested.current.has(`${retryCount}:${country}:${key}`));
-    for (const key of keys) requested.current.add(`${retryCount}:${country}:${key}`);
+  const load = useCallback(async (movies: DiscoveryMovie[], signal?: AbortSignal) => {
+    const keys = [...new Set(movies.map(movieKey))];
     for (let i = 0; i < keys.length; i += 20) {
-      if (!mounted.current) return;
-      const batch = keys.slice(i, i + 20);
-      const data = await fetch(`/api/discovery/providers?country=${country}&titles=${encodeURIComponent(batch.join(","))}`, { signal: AbortSignal.timeout(40000) })
-        .then(response => { if (!response.ok) throw new Error(); return response.json(); })
-        .catch(() => ({ items: Object.fromEntries(batch.map(key => [key, UNAVAILABLE])) }));
-      if (mounted.current) setRegions(previous => ({ ...previous, [country]: { ...previous[country], ...data.items } }));
+      if (!mounted.current || signal?.aborted) return;
+      const batch = keys.slice(i, i + 20).filter(key => !requested.current.has(`${retryCount}:${country}:${key}`));
+      if (!batch.length) continue;
+      for (const key of batch) requested.current.add(`${retryCount}:${country}:${key}`);
+      const data = await loadProviderItems(country, batch);
+      const items = Object.fromEntries(batch.map(key => [key, data[key] ?? UNAVAILABLE]));
+      if (mounted.current) setRegions(previous => ({ ...previous, [country]: { ...previous[country], ...items } }));
     }
   }, [country, retryCount]);
   // Without a preference, only visible films fetch availability. With a preference,
   // progressively check the full candidate pool so lower-ranked matches can surface too.
-  useEffect(() => { if (selectedServices.length) void load(catalog); }, [catalog, selectedServices.length, load]);
+  const hasServices = preferences.services.length > 0;
+  useEffect(() => {
+    if (!hasServices) return;
+    const controller = new AbortController();
+    void load(catalog, controller.signal);
+    return () => controller.abort();
+  }, [catalog, hasServices, load]);
   function change(value: StreamingPreferences) {
     const persisted = saveStreamingPreferences(value, scope);
     setStorageNotice(persisted ? "" : "Browser storage is unavailable. These preferences will last until you leave this page.");
   }
-  const list = serviceLists[country];
   return <StreamingContext value={{ preferences, change, availability: regions[country] ?? EMPTY, services: list?.services ?? [], status: list?.status ?? "loading", storageNotice, load, retry: () => setRetryCount(value => value + 1) }}>{children}</StreamingContext>;
 }
 
@@ -81,7 +89,7 @@ export function StreamingControls({ onChange }: { onChange?: () => void }) {
       if (isWatchCountry(event.target.value)) { change({ country: event.target.value, services: [], only: false }); setSearch(""); }
     }}>{Object.entries(WATCH_COUNTRIES).map(([code, name]) => <option key={code} value={code}>{name}</option>)}</select></label></div>
     <details className="streaming-picker"><summary><span>{selected.length ? `${selected.length} ${selected.length === 1 ? "service" : "services"} selected` : "Pick your streaming services"}</span><ChevronDown size={16}/></summary>
-      <p>Subscription, free and ad-supported streams come first. Rentals and purchases don’t count as included.</p>
+      <p>Pick your subscription services. Rentals and purchases don’t count as included.</p>
       {status === "loading" && <p role="status">Loading services…</p>}
       {status === "available" && <><input type="search" aria-label="Find a streaming service" placeholder="Find Netflix, Prime Video…" value={search} onChange={event => setSearch(event.target.value)}/><div className="streaming-options" role="group" aria-label="Your streaming services">{services.filter(provider => provider.name.toLowerCase().includes(search.toLowerCase())).map(provider => <button key={provider.id} type="button" aria-pressed={selected.includes(provider.id)} onClick={() => change({ ...preferences, services: selected.includes(provider.id) ? selected.filter(id => id !== provider.id) : [...selected, provider.id] })}>{provider.name}</button>)}</div>{!services.some(provider => provider.name.toLowerCase().includes(search.toLowerCase())) && <p>No services found. Try another name or country.</p>}</>}
       <p>Preferences stay in this browser{preferences.country === "IN" ? ". India is the default country" : ""}. Changing country clears your service selection.</p>

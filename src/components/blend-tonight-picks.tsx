@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { ExternalLink, X } from "lucide-react";
 import { movieKey, type DiscoveryMovie } from "@/lib/discovery-types";
-import { homeWatchOffers, loadWatchableBlend, type WatchableBlend } from "@/lib/blend-watchability";
+import { displayBlendPicks, homeWatchOffers, loadWatchableBlend, type WatchableBlend } from "@/lib/blend-watchability";
 import { WATCH_COUNTRIES, isWatchCountry, type WatchAvailability, type WatchCountry } from "@/lib/watch-providers";
 import { MovieArt } from "./movie-art";
 import { MovieMeta } from "./movie-detail-dialog";
@@ -31,7 +31,7 @@ function WatchableResults({ ranked, country, onRetry }: { ranked: DiscoveryMovie
     const controller = new AbortController();
     let active = true;
     // Safari 16 has AbortController, but not AbortSignal.any. A timeout is still a
-    // completed (failed-closed) lookup, unlike unmounting or changing country.
+    // completed lookup, unlike unmounting or changing country.
     const timeout = setTimeout(() => controller.abort(), 30000);
     void loadWatchableBlend(ranked, country, controller.signal)
       .then(data => { if (active) setResult(data); })
@@ -39,16 +39,17 @@ function WatchableResults({ ranked, country, onRetry }: { ranked: DiscoveryMovie
     return () => { active = false; clearTimeout(timeout); controller.abort(); };
   }, [ranked, country]);
   if (!result) return <p className="blend-availability-status" role="status">Checking at-home offers in {WATCH_COUNTRIES[country]}…</p>;
+  const picks = displayBlendPicks(ranked, result);
   return <>
-    {result.failed && <p className="blend-availability-status" role="status">Some availability checks failed. Only confirmed offers are shown.</p>}
-    {result.picks.length > 0 ? <>
-      <p className="blend-availability-status">{result.picks.length} confirmed {result.picks.length === 1 ? "pick" : "picks"} in {WATCH_COUNTRIES[country]}. Subscriptions or separate rental / purchase charges may apply.</p>
-      <div className="blend-pick-grid">{result.picks.map((item, index) => {
+    {result.failed && <p className="blend-availability-status" role="status">Some availability checks couldn’t finish.{!result.picks.length && " These are taste picks, not confirmed offers."}</p>}
+    {picks.length > 0 ? <>
+      {result.picks.length > 0 && <p className="blend-availability-status">{result.picks.length} confirmed {result.picks.length === 1 ? "pick" : "picks"} in {WATCH_COUNTRIES[country]}. Subscriptions or separate rental / purchase charges may apply.</p>}
+      <div className="blend-pick-grid">{picks.map((item, index) => {
         const offer = homeWatchOffers(result.availability[movieKey(item)])[0];
         return <button key={movieKey(item)} className="blend-pick" onClick={() => setSelected(item)} aria-label={`Details for ${item.title}`}>
           <div className="blend-pick-art"><MovieArt movie={item}/><span>{index === 0 ? "Tonight’s pick" : `0${index + 1}`}</span></div>
           <h3>{item.title}</h3><p>{item.releaseYear} · {item.genres.slice(0, 2).join(" / ") || "Discover"}</p>
-          <p className="blend-offer">{offer.label} · {offer.providers.map(provider => provider.name).join(", ")}</p>
+          <p className="blend-offer">{offer ? `${offer.label} · ${offer.providers.map(provider => provider.name).join(", ")}` : `Availability unknown in ${WATCH_COUNTRIES[country]}`}</p>
         </button>;
       })}</div>
     </> : <div className="blend-empty"><p>We couldn’t confirm any at-home offers in {WATCH_COUNTRIES[country]}. Try another country or check again later. We won’t substitute unavailable films.</p></div>}
@@ -57,7 +58,7 @@ function WatchableResults({ ranked, country, onRetry }: { ranked: DiscoveryMovie
   </>;
 }
 
-function BlendMovieDialog({ movie, availability, country, onClose }: { movie: DiscoveryMovie; availability: WatchAvailability; country: WatchCountry; onClose: () => void }) {
+function BlendMovieDialog({ movie, availability, country, onClose }: { movie: DiscoveryMovie; availability?: WatchAvailability; country: WatchCountry; onClose: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const element = dialog.current;
@@ -72,7 +73,8 @@ function BlendMovieDialog({ movie, availability, country, onClose }: { movie: Di
       <div className="dialog-copy"><p className="eyebrow">Your movie night shortlist</p><h2 id="blend-movie-title">{movie.title}</h2><MovieMeta movie={movie}/><p className="movie-synopsis">{movie.overview || "Open TMDB for the full story and more details about this title."}</p><div className="genre-chips">{movie.genres.map(genre => <span key={genre}>{genre}</span>)}</div>
         <h3>At-home offers in {WATCH_COUNTRIES[country]}</h3>
         {homeWatchOffers(availability).map(group => <p className="blend-detail-offer" key={group.label}><strong>{group.label}</strong> · {group.providers.map(provider => provider.name).join(", ")}</p>)}
-        <a className="watch-link" href={availability.link!} target="_blank" rel="noopener noreferrer">Check offers in {WATCH_COUNTRIES[country]} <ExternalLink size={15}/></a><ProviderAttribution/>
+        {homeWatchOffers(availability).length === 0 && <p>Availability unknown.</p>}
+        <a className="watch-link" href={availability?.link ?? `https://www.themoviedb.org/${movie.mediaType === "TV" ? "tv" : "movie"}/${movie.tmdbId}/watch?locale=${country}`} target="_blank" rel="noopener noreferrer">Check offers in {WATCH_COUNTRIES[country]} <ExternalLink size={15}/></a><ProviderAttribution/>
       </div>
     </div>
   </dialog>;

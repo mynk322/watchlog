@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { STARTER_CATALOG } from "./starter-catalog";
 import { movieKey, type DiscoveryMovie } from "./discovery-types";
-import { homeWatchOffers, loadWatchableBlend, watchableBlendPicks } from "./blend-watchability";
+import { displayBlendPicks, homeWatchOffers, loadWatchableBlend, watchableBlendPicks } from "./blend-watchability";
 import type { WatchAvailability } from "./watch-providers";
 
 const movie = (id: number, title = `Film ${id}`): DiscoveryMovie => ({ ...STARTER_CATALOG[0], tmdbId: id, title });
@@ -64,6 +64,13 @@ describe("bounded country-specific offer lookups", () => {
     const firstBatch = mockBatch(id => id < 3);
     vi.stubGlobal("fetch", vi.fn().mockImplementationOnce(firstBatch).mockResolvedValueOnce(new Response(null, { status: 429 })));
     expect(await loadWatchableBlend(ranked, "IN", new AbortController().signal)).toMatchObject({ picks: ranked.slice(0, 2), failed: true });
+  });
+  it("shows unverified taste picks when the first provider batch is rate limited", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 429 })));
+    const result = await loadWatchableBlend(ranked, "IN", new AbortController().signal);
+    expect(result).toMatchObject({ picks: [], failed: true });
+    expect(displayBlendPicks(ranked, result)).toEqual(ranked.slice(0, 6));
+    expect(displayBlendPicks(ranked, { ...result, failed: false })).toEqual([]);
   });
   it("does not make requests after cancellation and fails closed without configuration", async () => {
     const fetchMock = vi.fn().mockResolvedValue(Response.json({ items: { [movieKey(ranked[0])]: { ...offer(), status: "unavailable" } } }));

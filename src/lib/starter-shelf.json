@@ -508,6 +508,7 @@
   {
     "id": 674,
     "title": "Harry Potter and the Goblet of Fire",
+    "runtime": 157,
     "release_year": "2005",
     "poster_path": "/fECBtHlr0RB3foNHDiCBXeg9Bv9.jpg",
     "backdrop_path": "/5rrGVmRUuCKVbqUu41XIWTXJmNA.jpg",
@@ -728,6 +729,7 @@
   {
     "id": 354912,
     "title": "Coco",
+    "runtime": 105,
     "release_year": "2017",
     "poster_path": "/gGEsBPAijhVUFoiNpgZXqRVWJt2.jpg",
     "backdrop_path": "/askg3SMvhqEl4OL52YuvdtY40Yb.jpg",

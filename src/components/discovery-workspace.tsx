@@ -20,13 +20,15 @@ import { movieShareUrl, sharedFilm, WATCHLOG_SHARE_URL } from "@/lib/share-links
 import { StreamingProvider, StreamingControls, WatchAvailability, ProviderAttribution, TmdbAttribution, useStreaming } from "./streaming-provider";
 import { useDiscoveryDay } from "@/lib/use-discovery-day";
 import { DailyDrop } from "./daily-drop";
+import { filmForWatchlist } from "@/lib/tonight-plan";
 
 export type DiscoveryView = "discover" | "swipe" | "library" | "taste";
 interface Props { initialView: DiscoveryView; catalog: DiscoveryMovie[]; library: DiscoveryLibraryItem[]; signedIn: boolean; authEnabled: boolean; live: boolean; libraryUnavailable: boolean; storageScope?: string; initialTaste: TasteEntry[]; sharedMovie?: DiscoveryMovie | null; rankingDay: string }
 interface UndoAction { movie: DiscoveryMovie; previous?: TasteEntry }
+const EMPTY_CATALOG: DiscoveryMovie[] = [];
 
 export function DiscoveryWorkspace(props: Props) {
-  return <StreamingProvider catalog={props.catalog} scope={props.storageScope}><DiscoveryWorkspaceContent {...props}/></StreamingProvider>;
+  return <StreamingProvider catalog={props.initialView === "discover" ? props.catalog : EMPTY_CATALOG} scope={props.storageScope}><DiscoveryWorkspaceContent {...props}/></StreamingProvider>;
 }
 
 function DiscoveryWorkspaceContent({ initialView, catalog, library, signedIn, authEnabled, live, libraryUnavailable, storageScope, initialTaste, sharedMovie, rankingDay: initialRankingDay }: Props) {
@@ -53,12 +55,17 @@ function DiscoveryWorkspaceContent({ initialView, catalog, library, signedIn, au
   const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const serverEntries = useMemo<TasteEntry[]>(() => library.map(m => ({ movie:m, action:m.status === "WATCHLIST" ? "save" : (m.rating ?? 0) >= 4 ? "love" : m.rating !== null && m.rating <= 2 ? "dislike" : "seen", updatedAt:"" })), [library]);
   const explicitChoices = useMemo(() => mergeTasteEntries([],accountTaste,local),[accountTaste,local]);
-  const entries = useMemo(() => mergeTasteEntries(serverEntries,accountTaste,local).map(e => ({...e,movie:catalog.find(m => movieKey(m) === movieKey(e.movie)) ?? e.movie})), [serverEntries, accountTaste, local, catalog]);
+  const entries = useMemo(() => mergeTasteEntries(serverEntries,accountTaste,local).map(e => {
+    const current = catalog.find(m => movieKey(m) === movieKey(e.movie));
+    return current ? { ...e, movie: { ...current, runtime: (current.runtime ?? 0) > 0 ? current.runtime : e.movie.runtime } } : e;
+  }), [serverEntries, accountTaste, local, catalog]);
   const ratingCount = entries.filter(e => e.action === "love" || e.action === "dislike").length;
   useEffect(() => {
     // Refresh the count after undo/removal and navigation without claiming a new rating.
     window.dispatchEvent(new CustomEvent("watchlog:install-engagement", { detail: { ratingCount } }));
   }, [ratingCount]);
+||||||| parent of 70fc049 (Batch streaming availability and fix Tonight runtime filters)
+  const entries = useMemo(() => mergeTasteEntries(serverEntries,accountTaste,local).map(e => ({...e,movie:catalog.find(m => movieKey(m) === movieKey(e.movie)) ?? e.movie})), [serverEntries, accountTaste, local, catalog]);
   const skipped = entries.filter(e => e.action === "pass").map(e => movieKey(e.movie));
   const loves = entries.filter(e => e.action === "love");
   const saved = entries.filter(e => e.action === "save");
@@ -161,6 +168,10 @@ function DiscoveryWorkspaceContent({ initialView, catalog, library, signedIn, au
     if (type === "save" && existing && ["love", "dislike", "seen"].includes(existing.action)) { notify("Already watched. Your rating stays in your library."); return false; }
     if (type === "save" && existing?.action === "save") { notify("Already in your watchlist. A good night is waiting."); return false; }
     try {
+      if (type === "save" && movie.mediaType === "MOVIE" && !(movie.runtime && movie.runtime > 0)) {
+        setPending(true);
+        movie = await filmForWatchlist(movie, catalog);
+      }
       const { entry } = recordTaste(movie,type,storageScope);
       if (type === "love" || type === "dislike") {
         const rated = new Set(entries.filter(e => e.action === "love" || e.action === "dislike").map(e => movieKey(e.movie)));
