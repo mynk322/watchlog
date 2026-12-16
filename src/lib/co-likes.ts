@@ -83,8 +83,8 @@ export function buildCoLikeIndex(rows: Like[], swipes: SwipeLike[] = [], version
         }
         const item = await details;
         if (!item) return null;
-        const { title, releaseYear, posterUrl, backdropUrl, genres, runtime, overview, voteAverage } = item;
-        return { tmdbId, mediaType, title, releaseYear, posterUrl, backdropUrl, genres, runtime,
+        const { title, releaseYear, releaseDate, voteCount, posterUrl, backdropUrl, genres, runtime, overview, voteAverage } = item;
+        return { tmdbId, mediaType, title, releaseYear, releaseDate, voteCount, posterUrl, backdropUrl, genres, runtime,
           overview: overview ?? "", voteAverage: voteAverage ?? 0, popularity: 0, alreadyAdded: null, coLikeScore: score };
       }));
       const items = resolved.filter((item) => item !== null);

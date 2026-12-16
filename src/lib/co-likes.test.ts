@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { buildCoLikeIndex, type Like } from "./co-likes";
 import { getListItemDetails } from "./tmdb";
+import { isDailyPickEligible } from "./daily-drop";
 
 vi.mock("./prisma", () => ({ prisma: {} }));
 vi.mock("./tmdb", () => ({ getListItemDetails: vi.fn() }));
@@ -26,13 +27,15 @@ describe("co-like candidates", () => {
   it("counts swipe likes without double counting library ratings and resolves swipe-only metadata from TMDB", async () => {
     vi.mocked(getListItemDetails).mockResolvedValue({
       ...like("unused", 2), mediaType: "movie", title: "Canonical title",
-      releaseDate: null, overview: "", voteAverage: 7, popularity: 0,
+      releaseYear: 2020, releaseDate: "2020-01-01", voteCount: 1500, overview: "", voteAverage: 7, popularity: 0,
     });
     const peers = ["a", "b", "c"].flatMap((userId) => [1, 2].map((tmdbId) => ({ userId, tmdbId, mediaType: "MOVIE" as const })));
     const index = buildCoLikeIndex([like("a", 1), like("b", 1)], peers);
     const seeds = [{ tmdbId: 1, mediaType: "MOVIE" as const, rating: 4 }];
     expect(index.peerCount).toBe(3);
-    expect(await index.candidates("viewer", seeds)).toMatchObject([{ tmdbId: 2, title: "Canonical title", coLikeScore: 1 }]);
+    const candidates = await index.candidates("viewer", seeds);
+    expect(candidates).toMatchObject([{ tmdbId: 2, title: "Canonical title", coLikeScore: 1, releaseDate: "2020-01-01", voteCount: 1500 }]);
+    expect(isDailyPickEligible(candidates[0], "2026-12-16")).toBe(true);
     expect(await index.candidates("c", seeds)).toEqual([]);
     expect(getListItemDetails).toHaveBeenCalledExactlyOnceWith(2, "movie");
   });
