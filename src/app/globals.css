@@ -159,7 +159,7 @@ body {
 .taste-share-intro { color: var(--muted); font-size: 13px; line-height: 1.6; margin-bottom: 16px; }
 .taste-share-preview { display: grid; place-items: center; min-height: 140px; background: #101314; border-radius: 12px; overflow: hidden; }
 .taste-share-preview > p { color: #dce4df; padding: 24px; font-size: 14px; line-height: 1.6; }
-.taste-share-preview a { display: block; max-width: 100%; }
+.taste-share-preview a { display: flex; justify-content: center; max-width: 100%; }
 .taste-share-preview img { display: block; max-height: 48dvh; width: auto; max-width: 100%; height: auto; object-fit: contain; }
 .taste-share-hint, .taste-share-privacy { color: var(--muted); font-size: 11px; line-height: 1.6; margin-top: 10px; }
 .taste-share-actions { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 18px; }
