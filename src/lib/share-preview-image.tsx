@@ -43,7 +43,7 @@ function PreviewCard({ preview, poster }: { preview: SharePreview; poster: strin
       <div style={{ display: "flex", flexDirection: "column", width: 700, gap: 20 }}>
         {film && <span style={{ fontSize: 23, color: "#b8f2ce" }}>Worth watching together?</span>}
         <div style={{ display: "flex", flexDirection: "column", fontSize: taste ? 66 : preview.heading.length > 50 ? 51 : 66, lineHeight: 1.06, fontWeight: 700, letterSpacing: -2, wordBreak: "break-word" }}>
-          {taste ? <><span>Your taste.</span><span>Their taste.</span><span style={{ color: "#b8f2ce" }}>Movie night, sorted.</span></> : preview.heading}
+          {taste ? ["Your taste.", "Their taste.", "Movie night, sorted."].map((line, index) => <div key={line} style={{ display: "flex", color: index === 2 ? "#b8f2ce" : "#f3f6ef" }}>{line}</div>) : preview.heading}
         </div>
         <span style={{ fontSize: 24, color: "#b0c1b9", lineHeight: 1.35 }}>{preview.detail}</span>
       </div>
