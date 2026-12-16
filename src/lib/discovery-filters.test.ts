@@ -52,6 +52,7 @@ describe("discovery session filters", () => {
     expect(discoveryShelf([comedy, horror], { ...defaults, tone: "darker" }, day).items[0]).toBe(horror);
     expect(fitsDiscoveryFilters(unknown, { ...defaults, mood: "Hidden gems" })).toBe(false);
     expect(fitsDiscoveryFilters(movie(5, { genres: ["Comedy", "Horror"] }), { ...defaults, mood: "Comfort watch" })).toBe(false);
+    expect(fitsDiscoveryFilters(movie(6, { genres: ["Animation", "Fantasy", "Family"] }), { ...defaults, mood: "Mind-bending" })).toBe(false);
   });
 
   it("layers service constraints after tuning, and labels relaxed mood or service fallbacks", () => {
@@ -60,6 +61,9 @@ describe("discovery session filters", () => {
     expect(discoveryShelf([a, b], { ...defaults, reach: "gems" }, day, availability, [8], false).items).toEqual([a, b]);
     expect(discoveryShelf([a, b], { ...defaults, mood: "Mind-bending" }, day, availability, [8], true)).toMatchObject({ items: [a], fallback: "filters", matchingCount: 0 });
     expect(discoveryShelf([a, b], defaults, day, {}, [8], true)).toMatchObject({ items: [a, b], fallback: "services", matchingCount: 0 });
+    const long = movie(3, { runtime: 150 });
+    expect(discoveryShelf([long, a], { ...defaults, length: "Under 95 minutes" }, day, {}, [8], true)).toMatchObject({ items: [a], fallback: "services" });
+    expect(discoveryShelf([long], { ...defaults, length: "Under 95 minutes" }, day, {}, [8], true)).toMatchObject({ items: [long], fallback: "services-and-filters" });
     expect(discoveryShelf([a], defaults, day).items).toEqual([a]);
     expect(discoveryShelf([], defaults, day).items).toEqual([]);
   });

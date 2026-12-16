@@ -11,6 +11,7 @@ export interface DiscoveryFilters {
   tone: "any" | "lighter" | "darker";
 }
 export const DEFAULT_DISCOVERY_FILTERS: DiscoveryFilters = { mood: "For you", length: "Any length", reach: "balanced", tone: "any" };
+export type DiscoveryFallback = "filters" | "services" | "services-and-filters" | null;
 
 /** Unknown dates in the current year are not evidence that a film is out. */
 export function isReleasedDiscoveryTitle(movie: DiscoveryMovie, day: string) {
@@ -33,7 +34,7 @@ export function fitsDiscoveryFilters(movie: DiscoveryMovie, filters: DiscoveryFi
   }
   switch (filters.mood) {
     case "Comfort watch": return light(movie);
-    case "Mind-bending": return movie.genres.some(genre => ["Science Fiction", "Mystery", "Fantasy"].includes(genre));
+    case "Mind-bending": return !movie.genres.includes("Family") && movie.genres.some(genre => ["Science Fiction", "Mystery"].includes(genre));
     case "On the edge": return dark(movie) || movie.genres.includes("Action");
     case "Hidden gems": return gem(movie);
     default: return true;
@@ -59,10 +60,11 @@ export function discoveryShelf(ranked: DiscoveryMovie[], filters: DiscoveryFilte
   const released = ranked.filter(movie => isReleasedDiscoveryFilm(movie, day));
   const onServices = preferStreaming(released, availability, services, only);
   const matches = onServices.filter(movie => fitsDiscoveryFilters(movie, filters));
-  const fallback = matches.length ? null : onServices.length ? "filters" as const : released.length ? "services" as const : null;
-  const pool = matches.length ? matches : onServices.length ? onServices : released;
+  const elsewhere = released.filter(movie => fitsDiscoveryFilters(movie, filters));
+  const fallback: DiscoveryFallback = matches.length ? null : onServices.length ? "filters" : elsewhere.length ? "services" : released.length ? "services-and-filters" : null;
+  const pool = matches.length ? matches : onServices.length ? onServices : elsewhere.length ? elsewhere : released;
   // Keep service matches first even when tuning reorders the pool. In the explicit
   // no-service fallback these are alternatives, never claimed as included streams.
-  const items = preferStreaming(tune(pool, filters), availability, services, fallback === "services" ? false : only);
+  const items = preferStreaming(tune(pool, filters), availability, services, fallback?.startsWith("services") ? false : only);
   return { items, fallback, matchingCount: matches.length };
 }
