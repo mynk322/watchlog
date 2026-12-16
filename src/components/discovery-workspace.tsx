@@ -4,11 +4,11 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { ArrowRight, ArrowUpRight, Bookmark, Check, Compass, Heart, Layers3, Plus, RotateCcw, Search, Share2, Shuffle, SlidersHorizontal, Sparkles, X } from "lucide-react";
-import { movieKey, type DiscoveryLibraryItem, type DiscoveryMovie, type TasteAction, type TasteEntry } from "@/lib/discovery-types";
+import { movieKey, type DiscoveryLibraryItem, type DiscoveryMovie, type TasteAction, type TasteEntry, type WatchReaction } from "@/lib/discovery-types";
 import { rankDiscovery, recommendationReason, tasteGenres } from "@/lib/discovery-ranking";
 import { DEFAULT_DISCOVERY_FILTERS, discoveryShelf, isReleasedDiscoveryFilm, isReleasedDiscoveryTitle, type DiscoveryFilters } from "@/lib/discovery-filters";
 import { DiscoveryFilterControls } from "./discovery-filters";
-import { getTasteServerSnapshot, getTasteSnapshot, mergeTasteEntries, recordTaste, restoreTaste, subscribeTaste, writeTaste } from "@/lib/discovery-store";
+import { confirmedGuestImports, getTasteServerSnapshot, getTasteSnapshot, guestTasteImport, mergeTasteEntries, recordTaste, recordWatchLog, restoreTaste, subscribeTaste, writeTaste } from "@/lib/discovery-store";
 import { importLegacyGuest } from "@/lib/discovery-legacy";
 import { parseTasteEntry } from "@/lib/discovery-validation";
 import { MovieArt } from "./movie-art";
@@ -20,6 +20,9 @@ import { movieShareUrl, sharedFilm, WATCHLOG_SHARE_URL } from "@/lib/share-links
 import { StreamingProvider, StreamingControls, WatchAvailability, ProviderAttribution, TmdbAttribution, useStreaming } from "./streaming-provider";
 import { useDiscoveryDay } from "@/lib/use-discovery-day";
 import { DailyDrop } from "./daily-drop";
+import { TasteDiary } from "./taste-diary";
+import { diaryEntries } from "@/lib/watch-log";
+import "./taste-diary.css";
 
 export type DiscoveryView = "discover" | "swipe" | "library" | "taste";
 interface Props { initialView: DiscoveryView; catalog: DiscoveryMovie[]; library: DiscoveryLibraryItem[]; signedIn: boolean; authEnabled: boolean; live: boolean; libraryUnavailable: boolean; storageScope?: string; initialTaste: TasteEntry[]; sharedMovie?: DiscoveryMovie | null; rankingDay: string }
@@ -43,7 +46,8 @@ function DiscoveryWorkspaceContent({ initialView, catalog, library, signedIn, au
   const [sharingTaste, setSharingTaste] = useState(false);
   const [searchResults, setSearchResults] = useState<DiscoveryMovie[]>([]);
   const [searchState, setSearchState] = useState("");
-  const [libraryTab, setLibraryTab] = useState(searchParams.get("tab") === "watched" ? "Watched" : "Watchlist");
+  const libraryTab = ({ diary: "Diary", watched: "Watched", loved: "Loved" } as Record<string, string>)[searchParams.get("tab") ?? ""] ?? "Watchlist";
+  const setLibraryTab = (tab: string) => window.history.replaceState(null, "", `/library?tab=${tab.toLowerCase()}`);
   const [notice, setNotice] = useState("");
   const [undo, setUndo] = useState<UndoAction[]>([]);
   const [shuffle, setShuffle] = useState(0);
@@ -101,9 +105,8 @@ function DiscoveryWorkspaceContent({ initialView, catalog, library, signedIn, au
     const guest = getTasteSnapshot();
     if (!guest.length) return;
     // Existing account titles and feedback win over a pre-signup guest choice.
-    const existing = new Set([...library.map(movieKey), ...initialTaste.map(e => movieKey(e.movie))]);
     const batch = guest.slice(0,500);
-    const incoming = batch.filter(e => !existing.has(movieKey(e.movie)));
+    const incoming = guestTasteImport(batch, library, initialTaste);
     void (async () => {
       const res = await fetch("/api/discovery/feedback", { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({ entries:incoming, expectedUserId:storageScope }), signal:AbortSignal.timeout(10000) }).catch(() => null);
       if (!res?.ok) return; // Keep guest choices intact if the account cannot be reached.
@@ -111,14 +114,16 @@ function DiscoveryWorkspaceContent({ initialView, catalog, library, signedIn, au
       if (!data || !Array.isArray(data.entries)) return;
       const merged = data.entries.map(parseTasteEntry).filter((e: TasteEntry | null): e is TasteEntry => e !== null);
       setAccountTaste(current => [...new Map([...merged,...current].map(e => [movieKey(e.movie),e])).values()]);
+      const confirmed = confirmedGuestImports(batch, merged);
       try {
         // Remove only the exact imported versions; another tab may have added or edited a title while POST was in flight.
-        const consumed = new Map(batch.map(e => [movieKey(e.movie),e]));
+        const consumed = new Map(confirmed.map(e => [movieKey(e.movie),e]));
         writeTaste(getTasteSnapshot().filter(e => {
           const old = consumed.get(movieKey(e.movie));
           return !old || old.updatedAt !== e.updatedAt || old.action !== e.action;
         }));
       } catch { /* Replaying is idempotent; keep the original as a retry. */ }
+      if (confirmed.length < batch.length) notify("Some guest diary notes overlap existing account choices. They remain safe in this browser’s guest diary; sign out to review them.");
     })();
   }, [signedIn, libraryUnavailable, storageScope, library, initialTaste]);
 
@@ -145,7 +150,7 @@ function DiscoveryWorkspaceContent({ initialView, catalog, library, signedIn, au
   async function syncChoice(movie: DiscoveryMovie, entry?: TasteEntry, onlyIfNewer = false) {
     const res = await fetch("/api/discovery/feedback", {
       method: entry ? "PUT" : "DELETE", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(entry ? { movie: entry.movie, action: entry.action, updatedAt:entry.updatedAt, onlyIfNewer, expectedUserId:storageScope } : { tmdbId: movie.tmdbId, mediaType: movie.mediaType, expectedUserId:storageScope }),
+      body: JSON.stringify(entry ? { movie: entry.movie, action: entry.action, watchLog:entry.watchLog, updatedAt:entry.updatedAt, onlyIfNewer, expectedUserId:storageScope } : { tmdbId: movie.tmdbId, mediaType: movie.mediaType, expectedUserId:storageScope }),
       signal: AbortSignal.timeout(10000),
     }).catch(() => null);
     if (!res?.ok) return false;
@@ -180,6 +185,23 @@ function DiscoveryWorkspaceContent({ initialView, catalog, library, signedIn, au
     finally { setPending(false); }
   }
 
+  async function logWatch(movie: DiscoveryMovie, reaction: WatchReaction, note: string) {
+    if (pending) return false;
+    try {
+      const previous = explicitChoices.find(e => movieKey(e.movie) === movieKey(movie));
+      const { entry } = recordWatchLog(movie, reaction, note, storageScope, previous);
+      setUndo(history => [...history, { movie, previous }]);
+      setShuffle(0);
+      notify(reaction === "skip" ? "Skipped, not watched. Your next picks are ready." : `Logged ${movie.title}. Your next picks are ready; today’s daily edit stays put.`);
+      if (signedIn) {
+        setPending(true);
+        if (!(await syncChoice(movie, entry))) notify("Logged on this device. Account sync is unavailable. Retry with “Sync device choices” in My library.");
+      }
+      return true;
+    } catch { notify("Couldn’t log this film. Browser storage may be full or disabled."); return false; }
+    finally { setPending(false); }
+  }
+
   async function undoLast() {
     if (pending) return;
     const last = undo.at(-1);
@@ -194,6 +216,7 @@ function DiscoveryWorkspaceContent({ initialView, catalog, library, signedIn, au
   }
 
   async function removeChoice(movie: DiscoveryMovie) {
+    if (entries.some(entry => movieKey(entry.movie) === movieKey(movie) && entry.watchLog)) { setSelected(movie); return; }
     if (signedIn) { await action(movie,"pass"); return; }
     try {
       const previous = entries.find(e => movieKey(e.movie) === movieKey(movie));
@@ -274,6 +297,7 @@ function DiscoveryWorkspaceContent({ initialView, catalog, library, signedIn, au
       <div className="page-heading"><div><p className="eyebrow"><span className="live-dot"/> Your next good movie night</p><h1>Less scrolling. <em>More cinema.</em></h1><p>Films you’ll love. Not just what everyone’s watching.</p></div><button className="heading-search" onClick={() => { searchRef.current?.focus(); searchRef.current?.scrollIntoView({behavior:"smooth",block:"center"}); }}><Search size={17}/>Find a film <kbd>/</kbd></button></div>
       <DailyDrop day={rankingDay} confirmed={dayConfirmed} ranked={dropRanked} catalog={catalog} entries={dropEntries} storageScope={storageScope} ready={!libraryUnavailable} busy={pending} onDetails={setSelected} onSave={movie => { void action(movie,"save"); }}/>
       <TonightPlanner entries={mergeTasteEntries(serverEntries,accountTaste,local)} catalog={catalog} storageScope={storageScope} ready={!libraryUnavailable} onDetails={setSelected}/>
+      <Link className="diary-return" href="/library?tab=diary"><span>After the credits? Log a watch. See how your taste is shifting.</span><strong>My diary →</strong></Link>
       <StreamingControls onChange={() => setShuffle(0)}/>
       <div className="discovery-top-grid">
         {hero ? <section className="tonight-hero" aria-labelledby="tonight-title"><div className="hero-art"><MovieArt movie={hero} backdrop eager/></div><div className="hero-shade"/><div className="hero-topline"><span><Sparkles size={13}/>{loves.length ? "Picked for your taste" : "Tonight’s inspiration"}</span><button className="icon-button" aria-label="Another suggestion" title="Another suggestion" onClick={() => setShuffle(n => n+1)}><Shuffle size={17}/><span>Next</span></button></div><div className="hero-copy"><p className="hero-kicker">Press pause on the search.</p><h2 id="tonight-title">{hero.title}</h2><MovieMeta movie={hero}/><p className="hero-description">{hero.overview}</p><p className="hero-reason"><Sparkles size={13}/>{reason(hero)}</p><WatchAvailability movie={hero}/><div className="hero-buttons"><button className="primary-button" onClick={() => setSelected(hero)}>Meet your next watch <ArrowUpRight size={17}/></button><button className="hero-save" onClick={() => action(hero,"save")} aria-label={`Save ${hero.title}`}><Bookmark size={19}/></button></div></div><span className="hero-number">{String((shuffle % ranked.length)+1).padStart(2,"0")} / {String(ranked.length).padStart(2,"0")}</span></section> : <div className="empty-state"><Compass size={30}/><h2>You’ve explored this collection.</h2><p>{saved.length ? "Your taste is saved, and your watchlist has your next movie night covered." : "Search for more films below, or review your choices. We won’t recycle films you’ve rated."}</p>{<Link className="primary-button" href={saved.length ? "/library" : skipped.length ? "/taste#hidden-films" : "/library?tab=watched"}>{saved.length ? "Choose from my watchlist" : skipped.length ? "Review hidden films" : "Review my watched films"}<ArrowRight size={17}/></Link>}</div>}
@@ -290,12 +314,15 @@ function DiscoveryWorkspaceContent({ initialView, catalog, library, signedIn, au
       {!signedIn && <div className="device-notice"><Bookmark size={17}/><p>Saved on this device.{authEnabled ? <> <Link href="/sign-up">Create a free account</Link> to sync your collection.</> : " Your collection stays in this browser."}</p></div>}
       {signedIn && <div className="device-notice"><Bookmark size={17}/><p>Your discovery collection syncs with your account. Historical ratings and progress stay untouched.</p><button className="text-link" disabled={pending} onClick={syncDeviceChoices}>{pending ? "Syncing…" : "Sync device choices"}</button></div>}
       {libraryTab === "Watchlist" && <TonightPlanner entries={mergeTasteEntries(serverEntries,accountTaste,local)} catalog={catalog} storageScope={storageScope} ready={!libraryUnavailable} onDetails={setSelected}/>}
-      <div className="library-tabs" role="tablist" aria-label="Library status">{["Watchlist","Watched","Loved"].map(t => <button role="tab" aria-selected={libraryTab === t} key={t} onClick={() => setLibraryTab(t)}>{t}<span>{entries.filter(e => t === "Watchlist" ? e.action === "save" : t === "Loved" ? e.action === "love" : ["love","dislike","seen"].includes(e.action)).length}</span></button>)}</div>
-      <div className="movie-grid library-grid">{entries.filter(e => libraryTab === "Watchlist" ? e.action === "save" : libraryTab === "Loved" ? e.action === "love" : ["love","dislike","seen"].includes(e.action)).map(e => <div key={movieKey(e.movie)}>{movieCard(e.movie,false)}<div className="library-item-actions">{e.action === "save" ? <button onClick={() => setSelected(e.movie)}><Check size={14}/>Seen it? Rate it</button> : <span>{e.action === "love" ? "♥ Loved it" : e.action === "dislike" ? "Not for me" : "Watched"}</span>}<button disabled={pending} onClick={() => removeChoice(e.movie)} aria-label={`${signedIn ? "Hide" : "Remove"} ${e.movie.title}`}><X size={15}/></button></div></div>)}</div>
+      <div className="library-tabs" role="tablist" aria-label="Library status">{["Watchlist","Watched","Loved","Diary"].map(t => <button role="tab" aria-selected={libraryTab === t} key={t} onClick={() => setLibraryTab(t)}>{t}<span>{t === "Diary" ? diaryEntries(entries).length : entries.filter(e => t === "Watchlist" ? e.action === "save" : t === "Loved" ? e.action === "love" : ["love","dislike","seen"].includes(e.action)).length}</span></button>)}</div>
+      {libraryTab === "Diary" ? <TasteDiary entries={entries} day={rankingDay} onDetails={setSelected}/> : <>
+      <div className="movie-grid library-grid">{entries.filter(e => libraryTab === "Watchlist" ? e.action === "save" : libraryTab === "Loved" ? e.action === "love" : ["love","dislike","seen"].includes(e.action)).map(e => <div key={movieKey(e.movie)}>{movieCard(e.movie,false)}<div className="library-item-actions">{e.action === "save" ? <button onClick={() => setSelected(e.movie)}><Check size={14}/>Seen it? Rate it</button> : <span>{e.watchLog ? e.watchLog.reaction === "loved" ? "Loved" : e.watchLog.reaction === "liked" ? "Liked" : "Meh" : e.action === "love" ? "♥ Loved it" : e.action === "dislike" ? "Not for me" : "Watched"}</span>}{e.watchLog ? <button onClick={() => setSelected(e.movie)} aria-label={`Edit log for ${e.movie.title}`}>Edit log</button> : <button disabled={pending} onClick={() => removeChoice(e.movie)} aria-label={`${signedIn ? "Hide" : "Remove"} ${e.movie.title}`}><X size={15}/></button>}</div></div>)}</div>
       {!entries.some(e => libraryTab === "Watchlist" ? e.action === "save" : libraryTab === "Loved" ? e.action === "love" : ["love","dislike","seen"].includes(e.action)) && <div className="empty-state"><Bookmark size={34}/><h2>{libraryTab === "Watchlist" ? "Your next great watch goes here." : "Every film has a story. Start yours."}</h2><p>{libraryTab === "Watchlist" ? "Save something that catches your eye. It’ll be waiting right here." : "Tell us which films you’ve seen to build your collection and find your next favourite."}</p><Link className="primary-button" href={libraryTab === "Watchlist" ? "/" : "/swipe"}>{libraryTab === "Watchlist" ? "Discover a film" : "Rate a few films"}<ArrowRight size={17}/></Link></div>}
       {signedIn && <div className="legacy-links"><Link href="/history">Full library with ratings & series progress <ArrowUpRight size={15}/></Link><Link href="/movie-nights">Plan a movie night <ArrowUpRight size={15}/></Link></div>}
+      </>}
     </>}
     {initialView === "taste" && <>
+      <Link className="diary-return" href="/library?tab=diary"><span>Your recent watches. Your changing genre mix.</span><strong>Open taste diary →</strong></Link>
       <div className="page-heading"><div><p className="eyebrow">Nobody watches quite like you</p><h1>Your taste. <em>In focus.</em></h1><p>A portrait of what moves you, one film at a time.</p></div><button className="secondary-button" onClick={() => share()}><Share2 size={17}/>Share my taste</button></div>
       <div className="taste-profile-grid"><section className="taste-profile-card"><span className="taste-orbit"><Heart size={34}/></span><p className="eyebrow">Your cinematic fingerprint</p><h2>{genres.length ? `${genres[0].name} at heart.` : "A story waiting to unfold."}</h2><p>{genres.length ? `With a soft spot for ${genres.slice(1,3).map(g => g.name.toLowerCase()).join(" and ") || "the unexpected"}.` : "Tell us a few films you love. Your taste profile will grow from there."}</p><div className="genre-chips">{genres.slice(0,5).map(g => <span key={g.name}>{g.name}</span>)}</div><div className="taste-stats"><div><strong>{loves.length}</strong><span>films loved</span></div><div><strong>{saved.length}</strong><span>on your watchlist</span></div><div><strong>{genres.length}</strong><span>genres explored</span></div></div><Link className="primary-button" href="/swipe">{loves.length ? "Keep exploring my taste" : "Find my taste"}<ArrowRight size={17}/></Link></section>
       <section className="how-it-works"><p className="eyebrow">No black box. Just good films.</p><h2>Your picks, explained.</h2><div><Heart size={21}/><article><h3>Your favourites lead the way</h3><p>Films you love lift similar genres. “Not for me” helps us lean in a different direction. Skipping a film never means disliking it.</p></article></div><div><Compass size={21}/><article><h3>A little room for the unexpected</h3><p>We mix genres and leave space for discoveries. No made-up match percentages. Every reason comes from a real connection.</p></article></div><div><Bookmark size={21}/><article><h3>Less repetition, more possibility</h3><p>Watched, saved and hidden films leave your recommendations immediately. Your watchlist is always one tap away.</p></article></div><div><Layers3 size={21}/><article><h3>You’re in control</h3><p>{signedIn ? "Your library belongs to your account. New choices are kept on this device if syncing is unavailable." : "Your taste lives in this browser. No account needed to start. Clearing browser data removes this local collection."}</p></article></div></section></div>
@@ -303,7 +330,7 @@ function DiscoveryWorkspaceContent({ initialView, catalog, library, signedIn, au
       {entries.some(e => e.action === "pass") && <section id="hidden-films" className="hidden-films"><h2>Not right now</h2><p>Hidden from your picks. Changed your mind?</p>{entries.filter(e => e.action === "pass").map(e => <div key={movieKey(e.movie)}><span>{e.movie.title}</span><button className="text-link" disabled={pending} onClick={() => showAgain(e.movie)}>Show again <RotateCcw size={14}/></button></div>)}</section>}
     </>}
     <footer className="discovery-footer"><Link href="/" className="footer-wordmark">watchlog.</Link><p>Life’s too short for a film you don’t love.</p><span>{live ? "Movie data by TMDB" : "Curated starter collection"} · <a href="/data-sources.txt" target="_blank" rel="noopener noreferrer">TMDB data & images · Sources</a></span><ProviderAttribution/><TmdbAttribution/></footer>
-    {selected && <MovieDetailDialog key={movieKey(selected)} movie={selected} reason={reason(selected)} saved={saved.some(e => movieKey(e.movie) === movieKey(selected))} onClose={() => setSelected(null)} onAction={action} onShare={share}/>}
+    {selected && <MovieDetailDialog key={movieKey(selected)} movie={selected} reason={reason(selected)} saved={saved.some(e => movieKey(e.movie) === movieKey(selected))} watchLog={entries.find(e => movieKey(e.movie) === movieKey(selected))?.watchLog} onLog={logWatch} onClose={() => setSelected(null)} onAction={action} onShare={share}/>}
     {sharingTaste && <TasteShareDialog movies={loves.map(entry => entry.movie)} genres={genres.map(genre => genre.name)} onClose={() => setSharingTaste(false)}/>}
     {notice && <div className={initialView === "swipe" ? "toast swipe-toast" : "toast"} role="status"><span>{notice}</span>{undo.length > 0 && <button disabled={pending} onClick={undoLast}><RotateCcw size={14}/>Undo</button>}<button onClick={() => setNotice("")} aria-label="Dismiss notification"><X size={16}/></button></div>}
   </div>;

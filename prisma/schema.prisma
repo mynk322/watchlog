@@ -58,6 +58,7 @@ model TasteSignal {
   mediaType MediaType
   action    String
   movie     Json
+  watchLog  Json?
   updatedAt DateTime @default(now()) @updatedAt
 
   @@id([userId, tmdbId, mediaType])

@@ -1,4 +1,5 @@
-import { movieKey, type DiscoveryMovie, type TasteAction, type TasteEntry } from "./discovery-types";
+import { movieKey, type DiscoveryMovie, type TasteAction, type TasteEntry, type WatchReaction } from "./discovery-types";
+import { cleanWatchNote, watchAction } from "./watch-log";
 
 const KEY = "watchlog:taste:v1";
 const EVENT = "watchlog:taste-changed";
@@ -49,6 +50,19 @@ export function restoreTaste(movie: DiscoveryMovie, previous?: TasteEntry, scope
   writeTaste(previous ? [previous, ...entries] : entries, scope);
 }
 
+export function recordWatchLog(movie: DiscoveryMovie, reaction: WatchReaction, note = "", scope?: string, accountEntry?: TasteEntry) {
+  const entries = getTasteSnapshot(scope);
+  const previous = entries.find(e => movieKey(e.movie) === movieKey(movie));
+  const updatedAt = new Date().toISOString();
+  const previousLog = accountEntry?.watchLog ?? previous?.watchLog;
+  const watchedAt = previousLog?.watchedAt ?? (previousLog && previousLog.reaction !== "skip" ? previousLog.loggedAt : reaction !== "skip" ? updatedAt : undefined);
+  const loggedAt = reaction === "skip" ? previousLog?.loggedAt ?? updatedAt : watchedAt ?? updatedAt;
+  const entry: TasteEntry = { movie, action: watchAction(reaction), updatedAt,
+    watchLog: { reaction, note: cleanWatchNote(note), loggedAt, ...(watchedAt ? { watchedAt } : {}) } };
+  writeTaste([entry, ...entries.filter(e => movieKey(e.movie) !== movieKey(movie))], scope);
+  return { previous, entry };
+}
+
 export function mergeTasteEntries(library: TasteEntry[], account: TasteEntry[], local: TasteEntry[]) {
   const all = new Map([...library,...account].map(e => [movieKey(e.movie),e]));
   for (const entry of local) {
@@ -57,4 +71,19 @@ export function mergeTasteEntries(library: TasteEntry[], account: TasteEntry[], 
     if (!current || !current.updatedAt || Date.parse(entry.updatedAt) >= Date.parse(current.updatedAt)) all.set(movieKey(entry.movie),entry);
   }
   return [...all.values()];
+}
+
+export function guestTasteImport(batch: TasteEntry[], library: DiscoveryMovie[], account: TasteEntry[]) {
+  const titles = new Set(library.map(movieKey));
+  const signals = new Set(account.map(entry => movieKey(entry.movie)));
+  // A diary can accompany a historical Title without changing that Title's rating.
+  return batch.filter(entry => !signals.has(movieKey(entry.movie)) && (!titles.has(movieKey(entry.movie)) || !!entry.watchLog && entry.watchLog.reaction !== "skip"));
+}
+
+export function confirmedGuestImports(batch: TasteEntry[], accepted: TasteEntry[]) {
+  return batch.filter(entry => {
+    if (!entry.watchLog) return true; // Preserve the existing account-wins policy for plain choices.
+    const log = accepted.find(item => movieKey(item.movie) === movieKey(entry.movie))?.watchLog;
+    return !!log && log.reaction === entry.watchLog.reaction && log.note === entry.watchLog.note && log.loggedAt === entry.watchLog.loggedAt && log.watchedAt === entry.watchLog.watchedAt;
+  });
 }

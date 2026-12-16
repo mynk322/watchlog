@@ -27,10 +27,19 @@ export interface DiscoveryMovie {
 }
 
 export type TasteAction = "love" | "dislike" | "save" | "pass" | "seen";
+export type WatchReaction = "loved" | "liked" | "meh" | "skip";
+export interface WatchLog {
+  reaction: WatchReaction;
+  note: string;
+  loggedAt: string;
+  /** First actual watch, retained even when the current reaction becomes Skip. */
+  watchedAt?: string;
+}
 export interface TasteEntry {
   movie: DiscoveryMovie;
   action: TasteAction;
   updatedAt: string;
+  watchLog?: WatchLog;
 }
 
 export interface DiscoveryLibraryItem extends DiscoveryMovie {
