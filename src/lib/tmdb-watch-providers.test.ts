@@ -1,7 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { getWatchAvailability, getWatchServices } from "./tmdb-watch-providers";
 
-afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
+afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 it("uses exact country availability, reuses title lookups across countries, and separates rent/buy", async () => {
   vi.stubEnv("TMDB_API_KEY", "unit-test-placeholder");
@@ -47,4 +47,19 @@ it("gets the country-specific service catalog using existing TMDB configuration"
   expect(await getWatchServices("CA")).toEqual({ status: "available", services: [{ id: 8, name: "Netflix" }, { id: 9, name: "TV-only service" }] });
   expect(fetchMock).toHaveBeenCalledTimes(2);
   expect(fetchMock.mock.calls[0][0]).toContain("watch_region=CA");
+});
+
+it("refreshes from upstream after 24 hours without renewing stale Next cache data", async () => {
+  vi.stubEnv("TMDB_API_KEY", "unit-test-placeholder");
+  const clock = vi.spyOn(Date, "now").mockReturnValue(1000);
+  const fetchMock = vi.fn()
+    .mockResolvedValueOnce(Response.json({ results: { IN: { flatrate: [{ provider_id: 8, provider_name: "Netflix" }] } } }))
+    .mockResolvedValueOnce(Response.json({ results: {} }));
+  vi.stubGlobal("fetch", fetchMock);
+  expect((await getWatchAvailability(404, "MOVIE", "IN")).subscription).toHaveLength(1);
+  clock.mockReturnValue(1000 + 86400001);
+  expect((await getWatchAvailability(404, "MOVIE", "IN")).subscription).toEqual([]);
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+  expect(fetchMock.mock.calls[1][1]).toMatchObject({ cache: "no-store" });
+  expect(fetchMock.mock.calls[1][1]).not.toHaveProperty("next");
 });

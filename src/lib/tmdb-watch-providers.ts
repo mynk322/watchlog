@@ -15,7 +15,8 @@ async function request<T>(path: string): Promise<T> {
   const data = (async () => {
     const response = await fetch(`https://api.themoviedb.org/3${path}`, {
       headers: { Authorization: `Bearer ${token}`, accept: "application/json" },
-      next: { revalidate: 86400 }, signal: AbortSignal.timeout(8000),
+      // One freshness clock: a Next data-cache hit must not restart our local TTL.
+      cache: "no-store", signal: AbortSignal.timeout(8000),
     });
     if (!response.ok) throw new Error("Watch availability temporarily unavailable");
     return response.json() as Promise<T>;
