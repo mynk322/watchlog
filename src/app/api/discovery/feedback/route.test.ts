@@ -65,3 +65,25 @@ it("restores only the current user's preference, without deleting a historical T
   expect((await DELETE(request({tmdbId:movie.tmdbId,mediaType:movie.mediaType,userId:"bob"}))).status).toBe(200);
   expect(prisma.tasteSignal.deleteMany).toHaveBeenCalledWith({where:{userId:"alice",tmdbId:movie.tmdbId,mediaType:movie.mediaType}});
 });
+
+it("persists the diary with the existing signal and returns it for reload", async () => {
+  const watchLog = { reaction:"liked", note:"Worth the evening", loggedAt:"2026-12-01T12:00:00.000Z" };
+  vi.mocked(prisma.tasteSignal.upsert).mockResolvedValue({movie,action:"love",watchLog,updatedAt:new Date()} as never);
+  const response = await PUT(request({movie,action:"love",watchLog}));
+  expect(response.status).toBe(200);
+  expect((await response.json()).entry.watchLog).toEqual(watchLog);
+  expect(prisma.tasteSignal.upsert).toHaveBeenCalledWith(expect.objectContaining({update:expect.objectContaining({watchLog})}));
+});
+
+it("rejects invalid diary data and reactions inconsistent with the taste signal", async () => {
+  const watchLog = { reaction:"liked", note:"", loggedAt:"2026-12-01T12:00:00Z" };
+  expect((await PUT(request({movie,action:"pass",watchLog}))).status).toBe(400);
+  expect((await PUT(request({movie,action:"love",watchLog:{...watchLog,note:"x".repeat(181)}}))).status).toBe(400);
+  expect(prisma.tasteSignal.upsert).not.toHaveBeenCalled();
+});
+
+it("retains a guest's original diary date and note on signup", async () => {
+  const watchLog = { reaction:"meh", note:"A quiet watch", loggedAt:"2026-12-01T12:00:00.000Z" };
+  await POST(request({entries:[{movie,action:"seen",watchLog}]}));
+  expect(prisma.tasteSignal.createMany).toHaveBeenCalledWith(expect.objectContaining({data:[expect.objectContaining({watchLog})],skipDuplicates:true}));
+});
