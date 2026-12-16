@@ -17,6 +17,8 @@ export interface DiscoveryMovie {
   tmdbAffinity?: number;
   livePopularity?: true;
   watchUrl?: string | null;
+  /** Optional public TMDB collection identity; used only for blend-list diversity. */
+  collectionId?: number | null;
 }
 
 export type TasteAction = "love" | "dislike" | "save" | "pass" | "seen";

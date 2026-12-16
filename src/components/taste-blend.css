@@ -1,0 +1,83 @@
+.blend-page { max-width: 1040px; margin: auto; padding: 28px 40px 70px; }
+.blend-topline { display: flex; justify-content: space-between; gap: 12px; color: var(--muted); font-size: 12px; padding-bottom: 24px; border-bottom: 1px solid var(--border); }
+.blend-topline > span:first-child { display: flex; align-items: center; gap: 8px; color: var(--positive); }
+.blend-welcome { max-width: 640px; margin: 58px auto 42px; text-align: center; }
+.blend-welcome h1, .blend-result h1 { font-size: clamp(36px, 6vw, 64px); font-weight: 650; letter-spacing: -2.5px; line-height: 1.06; margin: 16px 0 20px; }
+.blend-welcome h1 em { display: block; color: var(--positive); font-family: Georgia, serif; font-weight: 400; }
+.blend-welcome > p:not(.eyebrow) { max-width: 430px; margin: auto; font-size: 15px; line-height: 1.7; color: var(--muted); }
+.blend-welcome .primary-button { margin: 26px auto 14px; min-height: 48px; }
+.blend-welcome small { display: block; font-size: 11px; color: var(--muted); }
+.blend-favourites { max-width: 800px; margin: 32px auto; }
+.blend-favourites h2 { font-size: 14px; font-weight: 600; margin-bottom: 16px; }
+.blend-favourites > div { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 14px; }
+.blend-favourites h3 { font-size: 12px; font-weight: 550; line-height: 1.4; margin-top: 9px; overflow-wrap: anywhere; }
+.blend-mini-art { position: relative; aspect-ratio: 2/3; overflow: hidden; background: var(--surface); border: 1px solid var(--border); border-radius: 9px; }
+.blend-mini-art img, .blend-pick-art img { width: 100%; height: 100%; object-fit: cover; }
+.blend-mini-art .art-fallback { font-size: 9px; gap: 8px; }
+.blend-privacy { max-width: 540px; margin: 30px auto 12px; font-size: 11px; line-height: 1.7; color: var(--muted); text-align: center; }
+.blend-own-taste { justify-content: center; font-size: 12px; }
+.blend-rating { max-width: 390px; margin: 32px auto; }
+.blend-rating-heading h1 { font-size: 32px; font-weight: 650; letter-spacing: -1.2px; margin: 8px 0; }
+.blend-rating-heading > p:not(.eyebrow) { color: var(--muted); font-size: 12px; line-height: 1.6; }
+.blend-progress { display: flex; justify-content: space-between; gap: 8px; font-size: 11px; color: var(--muted); margin: 22px 0 9px; }
+.blend-progress > span:first-child { color: var(--foreground); }
+.blend-rating .progress-track { margin-bottom: 22px; }
+.blend-swipe-card { position: relative; height: 380px; width: 100%; border: 1px solid var(--border); border-radius: 16px; overflow: hidden; background: var(--surface); }
+.blend-swipe-card > img { width: 100%; height: 100%; object-fit: cover; object-position: center 30%; }
+.blend-card-shade { position: absolute; inset: 0; background: linear-gradient(transparent 20%, rgb(0 0 0 / .9)); }
+.blend-card-copy { position: absolute; bottom: 22px; left: 22px; right: 22px; color: #fff; }
+.blend-card-copy > span { color: #c0dec8; font-size: 11px; }
+.blend-card-copy h2 { font-size: 28px; font-weight: 650; letter-spacing: -.8px; line-height: 1.15; margin: 8px 0; }
+.blend-card-copy .movie-meta { flex-wrap: wrap; color: #d1d1d2; font-size: 11px; }
+.blend-controls { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 16px; }
+.blend-controls button { display: flex; align-items: center; justify-content: center; gap: 10px; border: 1px solid var(--border); background: var(--surface); padding: 14px 10px; border-radius: 12px; font-size: 13px; min-height: 52px; }
+.blend-controls button:last-child { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
+.blend-page button { cursor: pointer; }
+.blend-page button:disabled { opacity: .45; cursor: default; }
+.blend-skip { display: flex; align-items: center; justify-content: center; gap: 9px; width: 100%; min-height: 46px; font-size: 12px; color: var(--muted); margin-top: 5px; }
+.blend-rating-footer { display: flex; justify-content: space-between; gap: 12px; }
+.blend-rating-footer button { min-height: 44px; font-size: 12px; }
+.blend-result { text-align: center; max-width: 650px; margin: 48px auto 44px; }
+.blend-result h1 { font-size: clamp(32px, 5vw, 48px); letter-spacing: -1.7px; }
+.blend-result > p:not(.eyebrow) { font-size: 14px; color: var(--muted); line-height: 1.7; }
+.blend-result > small { display: block; max-width: 420px; color: var(--muted); font-size: 11px; line-height: 1.7; margin: 14px auto; }
+.blend-result .text-link { margin: 16px auto 0; min-height: 44px; }
+.blend-score { display: grid; justify-items: center; margin: 26px 0 20px; }
+.blend-score strong { color: var(--positive); font-size: 88px; font-weight: 550; letter-spacing: -5px; line-height: 1.1; }
+.blend-score strong span { font-size: 36px; letter-spacing: -1px; }
+.blend-score > span { color: var(--muted); font-size: 12px; margin-top: 4px; }
+.blend-picks { border-top: 1px solid var(--border); padding-top: 30px; }
+.blend-picks h2 { font-size: clamp(25px, 4vw, 36px); font-weight: 600; line-height: 1.15; letter-spacing: -1px; margin: 10px 0 14px; }
+.blend-picks > p:not(.eyebrow) { max-width: 530px; font-size: 13px; line-height: 1.7; color: var(--muted); }
+.blend-picks .blend-source { margin-top: 12px; font-size: 11px; }
+.blend-pick-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px 20px; margin-top: 24px; }
+.blend-pick { text-align: left; min-width: 0; align-self: start; }
+.blend-pick-art { position: relative; aspect-ratio: 2/3; border-radius: 12px; overflow: hidden; background: var(--surface); }
+.blend-pick-art > span { position: absolute; bottom: 10px; left: 10px; padding: 6px 9px; border-radius: 6px; background: #101113e8; color: #f4f1eb; font-size: 10px; }
+.blend-pick h3 { margin-top: 10px; font-size: 15px; line-height: 1.35; font-weight: 550; overflow-wrap: anywhere; }
+.blend-pick > p { font-size: 11px; color: var(--muted); margin-top: 5px; line-height: 1.5; }
+.blend-empty { max-width: 440px; margin: 60px auto; text-align: center; }
+.blend-empty > svg { margin: auto; color: var(--positive); }
+.blend-empty h1, .blend-empty h2 { font-size: 30px; font-weight: 600; line-height: 1.15; letter-spacing: -1px; margin: 18px 0; }
+.blend-empty p { color: var(--muted); font-size: 14px; line-height: 1.7; margin-bottom: 22px; }
+.blend-empty .primary-button, .blend-empty .secondary-button { margin: auto; }
+@media (max-width: 600px) {
+  .blend-page { padding: 20px 20px 105px; }
+  .blend-topline { font-size: 10px; padding-bottom: 18px; }
+  .blend-welcome { margin-top: 36px; }
+  .blend-welcome h1 { font-size: 48px; letter-spacing: -2px; }
+  .blend-welcome > p:not(.eyebrow) { font-size: 13px; }
+  .blend-favourites > div { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px 12px; }
+  .blend-rating { margin-top: 26px; }
+  .blend-rating-heading h1 { font-size: 29px; }
+  .blend-swipe-card { height: min(360px, 45dvh); min-height: 240px; }
+  .blend-card-copy { bottom: 18px; left: 18px; right: 18px; }
+  .blend-card-copy h2 { font-size: 25px; }
+  .blend-progress { font-size: 10px; }
+  .blend-result { margin-top: 32px; }
+  .blend-score strong { font-size: 76px; }
+  .blend-pick-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 14px; }
+  .blend-pick h3 { font-size: 13px; }
+  .blend-controls { gap: 10px; }
+  .blend-controls button { font-size: 12px; }
+}

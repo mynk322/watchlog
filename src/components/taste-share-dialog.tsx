@@ -5,7 +5,8 @@ import { useEffect, useRef, useState } from "react";
 import { Copy, Download, Share2, X } from "lucide-react";
 import type { DiscoveryMovie } from "@/lib/discovery-types";
 import { createTasteCard } from "@/lib/taste-card";
-import { tasteInvite, WATCHLOG_SHARE_URL } from "@/lib/share-links";
+import { tasteInvite } from "@/lib/share-links";
+import { tasteBlendUrl } from "@/lib/taste-blend";
 
 export function TasteShareDialog({ movies, genres, onClose }: { movies: DiscoveryMovie[]; genres: string[]; onClose: () => void }) {
   // Freeze the visible selection while the dialog is open, even if another tab changes taste.
@@ -17,6 +18,7 @@ export function TasteShareDialog({ movies, genres, onClose }: { movies: Discover
   const dialog = useRef<HTMLDialogElement>(null);
   const copyField = useRef<HTMLTextAreaElement>(null);
   const invite = tasteInvite(snapshot.movies, snapshot.genres);
+  const blendUrl = tasteBlendUrl(snapshot.movies);
   useEffect(() => {
     const el = dialog.current;
     const previous = document.activeElement as HTMLElement | null;
@@ -31,13 +33,13 @@ export function TasteShareDialog({ movies, genres, onClose }: { movies: Discover
     void createTasteCard(snapshot.movies, snapshot.genres).then(file => {
       if (cancelled) return;
       url = URL.createObjectURL(file);
-      const data = { files: [file], title: "My Watchlog taste", text: invite, url: WATCHLOG_SHARE_URL };
+      const data = { files: [file], title: "My Watchlog taste", text: invite, url: blendUrl };
       let canShare = false;
       try { canShare = !!navigator.share && !!navigator.canShare?.(data); } catch { /* Keep download available when native sharing is blocked. */ }
       setAsset({ file, url, canShare });
     }).catch(() => { if (!cancelled) setError("The image couldn’t be made here. You can still copy your invite."); });
     return () => { cancelled = true; if (url) URL.revokeObjectURL(url); };
-  }, [snapshot, invite]);
+  }, [snapshot, invite, blendUrl]);
   useEffect(() => { if (manualCopy) { copyField.current?.focus(); copyField.current?.select(); } }, [manualCopy]);
 
   async function copyInvite() {
@@ -46,7 +48,7 @@ export function TasteShareDialog({ movies, genres, onClose }: { movies: Discover
   }
   async function shareImage() {
     if (!asset) return;
-    try { await navigator.share({ files: [asset.file], title: "My Watchlog taste", text: invite, url: WATCHLOG_SHARE_URL }); setStatus("Your taste card was shared."); }
+    try { await navigator.share({ files: [asset.file], title: "My Watchlog taste", text: invite, url: blendUrl }); setStatus("Your taste card was shared."); }
     catch (error) { if (!(error instanceof DOMException && error.name === "AbortError")) setStatus("Sharing wasn’t available. Download the image or copy your invite instead."); }
   }
   function download() {
@@ -60,10 +62,10 @@ export function TasteShareDialog({ movies, genres, onClose }: { movies: Discover
   return <dialog ref={dialog} className="taste-share-dialog" aria-labelledby="taste-share-title" onCancel={onClose} onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
     <header><div><p className="eyebrow">Good taste travels</p><h2 id="taste-share-title">Made for your film friends.</h2></div><button autoFocus className="icon-button" onClick={onClose} aria-label="Close taste card"><X size={20}/></button></header>
     <div className="taste-share-content">
-      <p className="taste-share-intro">Your favourites. Your vibe. A little invitation to find their next great watch.</p>
+      <p className="taste-share-intro">Send your favourites. They rate a few films. Find your taste match and a pick for both of you tonight — no signup.</p>
       <div className="taste-share-preview">{asset ? <a href={asset.url} target="_blank" rel="noopener noreferrer" aria-label="Open full-size taste card"><Image unoptimized loading="eager" src={asset.url} width={1080} height={1920} alt={`My taste card: ${snapshot.movies.map(movie => movie.title).join(", ")}. ${snapshot.genres.join(", ")}.`}/></a> : <p role="status">{error || "Making your taste card…"}</p>}</div>
       {asset && <p className="taste-share-hint">Tap the image to see it full-size.</p>}
-      <p className="taste-share-privacy">Only these {snapshot.movies.length} favourites and genres are included. No account details. Made on your device.</p>
+      <p className="taste-share-privacy">The invite includes only these {snapshot.movies.length} favourites and their genres. Anyone with the link can compare. No account details or library history; your tastes stay separate.</p>
       <div className="taste-share-actions">{asset?.canShare && <button className="primary-button" onClick={shareImage}><Share2 size={17}/>Share image</button>}<button className={asset?.canShare ? "secondary-button" : "primary-button"} disabled={!asset} onClick={download}><Download size={17}/>Download image</button><button className="secondary-button" onClick={copyInvite}><Copy size={17}/>Copy invite</button></div>
       <p className="taste-share-status" role="status">{status}</p>
       {manualCopy && <textarea ref={copyField} readOnly rows={4} value={invite} aria-label="Taste invite to copy" className="taste-share-copy"/>}
