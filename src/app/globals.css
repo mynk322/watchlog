@@ -274,7 +274,7 @@ button, a { touch-action: manipulation; }
 .taste-invite>p { font-size: 11px; line-height: 1.85; color: var(--muted); margin-bottom: 20px; }
 .taste-invite>.secondary-button { width: 100%; background: transparent; margin-top: auto; justify-content: space-between; font-size: 11px; padding-left: 13px; padding-right: 13px; }
 .invite-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 13px; font-size: 8px; color: var(--muted); }
-.recommendations-section { margin-top: 43px; }
+.recommendations-section { margin-top: 43px; scroll-margin-top: 96px; }
 .section-title { display: flex; align-items: center; justify-content: space-between; gap: 20px; margin-bottom: 21px; }
 .section-title h2 { font-weight: 600; font-size: 25px; letter-spacing: -.8px; margin-top: 5px; }
 .section-dot { color: var(--accent); }
@@ -518,7 +518,7 @@ button, a { touch-action: manipulation; }
   .taste-invite>.secondary-button { grid-column: 1 / -1; min-height: 43px; font-size: 11px; }
   .invite-foot { grid-column: 1 / -1; font-size: 8px; }
   .invite-foot>span:last-child { display: inline; font-size: 7px; }
-  .recommendations-section { margin-top: 32px; }
+  .recommendations-section { margin-top: 32px; scroll-margin-top: 76px; }
   .section-title { gap: 13px; margin-bottom: 17px; }
   .section-title h2 { font-size: 23px; margin-top: 6px; }
   .section-title .text-link { font-size: 9px; white-space: nowrap; gap: 5px; }
