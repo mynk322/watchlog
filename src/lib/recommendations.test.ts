@@ -22,7 +22,8 @@ const rec = (tmdbId: number) => ({
   mediaType: "movie" as const,
   title: `M${tmdbId}`,
   releaseYear: 2020,
-  releaseDate: null,
+  releaseDate: "2020-01-01",
+  voteCount: 1500,
   posterUrl: null,
   backdropUrl: null,
   overview: "",
@@ -75,7 +76,7 @@ describe("getRecommendationsForUser", () => {
     expect(ids).toContain(300);
     expect(ids).not.toContain(11); // owned excluded
     expect(ids).not.toContain(10);
-    expect(res.items[0]).toMatchObject({ mediaType: "MOVIE", alreadyAdded: null, genres: ["Drama"], runtime: 95 });
+    expect(res.items[0]).toMatchObject({ mediaType: "MOVIE", alreadyAdded: null, genres: ["Drama"], runtime: 95, releaseDate: "2020-01-01", voteCount: 1500 });
   });
 
   it("filters a warm candidate cache against newly saved and removed titles without refetching seeds", async () => {

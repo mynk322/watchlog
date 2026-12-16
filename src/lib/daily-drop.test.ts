@@ -30,6 +30,27 @@ describe("daily edit", () => {
     expect(createDailyDrop(null, day, [unsafe, ranked[0]]).picks).toEqual([ranked[0]]);
   });
 
+  it("allows mature, well-regarded non-editorial films and preserves loved-genre personalisation", () => {
+    const scienceFiction = { ...ranked[0], tmdbId: 999981, title: "Established science fiction", genres: ["Science Fiction"], releaseYear: 2026, releaseDate: "2026-01-01", voteAverage: 8, voteCount: 2500, popularity: 50, livePopularity: true as const };
+    const drama = { ...scienceFiction, tmdbId: 999982, title: "Established drama", genres: ["Drama"] };
+    const loved = { ...STARTER_CATALOG[0], genres: ["Science Fiction"] };
+    const taste = [{ movie: loved, action: "love" as const, updatedAt: day }];
+    const candidates = rankDiscovery([drama, scienceFiction], taste, "For you", day);
+    expect(candidates[0]).toBe(scienceFiction);
+    const drop = createDailyDrop(null, day, candidates);
+    expect(drop.picks).toEqual(candidates);
+    expect(STARTER_CATALOG.some(m => movieKey(m) === movieKey(scienceFiction))).toBe(false);
+    // Evidence must survive localStorage; otherwise a reload would repair a valid
+    // personalised edition and silently change the user's picks.
+    const reloaded = parseDailyDrop(JSON.stringify(drop));
+    expect(reloaded?.picks[0]).toMatchObject({ releaseDate: "2026-01-01", voteCount: 2500 });
+    expect(createDailyDrop(reloaded, day, [])).toBe(reloaded);
+    expect(isDailyPickEligible({ ...scienceFiction, voteCount: 499 }, day)).toBe(false);
+    expect(isDailyPickEligible({ ...scienceFiction, releaseDate: "2026-12-15" }, day)).toBe(false);
+    expect(isDailyPickEligible({ ...scienceFiction, releaseDate: "2027-01-01", releaseYear: 2027 }, day)).toBe(false);
+    expect(isDailyPickEligible({ ...scienceFiction, releaseDate: undefined }, day)).toBe(false);
+  });
+
   it("repairs a pre-fix same-day snapshot without resetting history or replacing safe picks", () => {
     const unsafe = { ...ranked[0], tmdbId: 999994, releaseYear: 2026 };
     const previous = { day, picks: [unsafe, ranked[1], ranked[2]], days: ["2026-12-15", day] };

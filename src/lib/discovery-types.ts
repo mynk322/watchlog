@@ -5,6 +5,9 @@ export interface DiscoveryMovie {
   mediaType: MediaType;
   title: string;
   releaseYear: number | null;
+  /** Optional evidence for watch-now shortlists; not used by ranking weights. */
+  releaseDate?: string | null;
+  voteCount?: number;
   posterUrl: string | null;
   backdropUrl: string | null;
   overview: string;

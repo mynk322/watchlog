@@ -11,13 +11,16 @@ const storageKey = (scope?: string) => scope ? `${KEY}:account:${scope}` : KEY;
 const editorial = new Map(STARTER_CATALOG.map(movie => [movieKey(movie), movie]));
 
 // The live discovery pool includes upcoming films and ratings with unknown vote
-// counts. The daily watch-now shortlist uses established editorial films only,
-// not unverified buzz. This is an eligibility rule, not a new ranking weight.
+// counts. Require either an established editorial film or a verified, mature
+// release with a meaningful rating sample. Keep the shipped taste ranking.
 export function isDailyPickEligible(movie: DiscoveryMovie, day: string) {
+  if (movie.mediaType !== "MOVIE" || !Number.isFinite(movie.voteAverage) || movie.voteAverage < 7 || movie.releaseYear === null) return false;
   const trusted = editorial.get(movieKey(movie));
   const year = Number(day.slice(0, 4));
-  return !!trusted && trusted.releaseYear !== null && trusted.releaseYear < year && trusted.voteAverage >= 7 &&
-    movie.releaseYear !== null && movie.releaseYear < year && movie.voteAverage >= 7;
+  if (trusted && trusted.releaseYear !== null && trusted.releaseYear < year && trusted.voteAverage >= 7 && movie.releaseYear < year) return true;
+  return isDiscoveryDay(movie.releaseDate) && Number(movie.releaseDate.slice(0, 4)) === movie.releaseYear &&
+    Date.parse(day) - Date.parse(movie.releaseDate) >= 90 * DAY_MS &&
+    Number.isSafeInteger(movie.voteCount) && (movie.voteCount ?? 0) >= 500;
 }
 
 export function parseDailyDrop(raw: string | null): DailyDrop | null {

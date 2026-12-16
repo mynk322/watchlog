@@ -42,12 +42,12 @@ it("preserves the source flag when a trending title gets its popularity from wid
     const starter = STARTER_CATALOG[0];
     vi.mocked(getTrendingItems).mockResolvedValueOnce([{ ...starter, id: "trend", fetchedAt: new Date() }]);
     vi.mocked(getDiscoveryCandidates).mockResolvedValueOnce([{
-      ...starter, mediaType: "movie", releaseDate: null, popularity: 100, livePopularity: true,
+      ...starter, mediaType: "movie", releaseDate: "2014-01-01", voteCount: 5000, popularity: 100, livePopularity: true,
     }]);
     const page = await DiscoveryPage({});
     const { catalog } = page.props as { catalog: DiscoveryMovie[] };
     expect(catalog.find(({ tmdbId }) => tmdbId === starter.tmdbId)).toMatchObject({
-      popularity: 100, livePopularity: true,
+      popularity: 100, livePopularity: true, releaseDate: "2014-01-01", voteCount: 5000,
     });
   } finally {
     vi.unstubAllEnvs();

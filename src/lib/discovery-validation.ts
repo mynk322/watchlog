@@ -1,4 +1,5 @@
 import type { DiscoveryMovie, TasteAction, TasteEntry } from "./discovery-types";
+import { isDiscoveryDay } from "./discovery-day";
 
 const ACTIONS: TasteAction[] = ["love", "dislike", "save", "seen", "pass"];
 export const isTasteAction = (value: unknown): value is TasteAction => ACTIONS.includes(value as TasteAction);
@@ -11,6 +12,8 @@ export function parseDiscoveryMovie(value: unknown): DiscoveryMovie | null {
   return {
     tmdbId: Number(m.tmdbId), mediaType: m.mediaType as DiscoveryMovie["mediaType"], title: m.title.trim(),
     releaseYear: Number.isInteger(m.releaseYear) && Number(m.releaseYear) > 1800 && Number(m.releaseYear) < 2200 ? Number(m.releaseYear) : null,
+    ...(isDiscoveryDay(m.releaseDate) ? { releaseDate: m.releaseDate } : {}),
+    ...(Number.isSafeInteger(m.voteCount) && Number(m.voteCount) >= 0 ? { voteCount: Number(m.voteCount) } : {}),
     posterUrl: artUrl(m.posterUrl), backdropUrl: artUrl(m.backdropUrl),
     overview: typeof m.overview === "string" ? m.overview.slice(0, 6000) : "",
     genres: Array.isArray(m.genres) ? m.genres.filter((g): g is string => typeof g === "string" && g.length < 60).slice(0, 20) : [],

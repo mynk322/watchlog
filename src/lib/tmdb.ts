@@ -18,6 +18,7 @@ export interface TmdbListItem {
   backdropUrl: string | null;
   overview: string;
   voteAverage: number;
+  voteCount?: number;
   popularity: number;
   genres: string[];
   runtime: number | null;
@@ -83,6 +84,7 @@ interface RawSearchItem {
   backdrop_path: string | null;
   overview?: string;
   vote_average?: number;
+  vote_count?: number;
   popularity?: number;
   genre_ids?: number[];
   runtime?: number;
@@ -112,6 +114,7 @@ function normalizeItem(item: RawSearchItem, mediaType: MediaType): TmdbListItem 
     backdropUrl: backdropUrl(item.backdrop_path),
     overview: item.overview ?? "",
     voteAverage: item.vote_average ?? 0,
+    voteCount: item.vote_count ?? 0,
     popularity: item.popularity ?? 0,
     genres: (item.genre_ids ?? []).flatMap((id) => GENRE_NAMES.get(id) ?? []),
     runtime: item.runtime ?? item.episode_run_time?.[0] ?? null,
@@ -224,6 +227,7 @@ interface RawDetails {
   backdrop_path: string | null;
   overview?: string;
   vote_average?: number;
+  vote_count?: number;
   popularity?: number;
   genres?: { id: number; name: string }[];
   runtime?: number;
@@ -274,6 +278,7 @@ export async function getDetails(tmdbId: number, mediaType: MediaType): Promise<
     backdropUrl: backdropUrl(raw.backdrop_path),
     overview: raw.overview ?? "",
     voteAverage: raw.vote_average ?? 0,
+    voteCount: raw.vote_count ?? 0,
     popularity: raw.popularity ?? 0,
     genres: raw.genres?.map((g) => g.name) ?? [],
     runtime,

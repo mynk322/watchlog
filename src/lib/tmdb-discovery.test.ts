@@ -11,7 +11,7 @@ it("includes deeper Romance pages in the shared discovery pool", async () => {
   const fetchMock = vi.fn(async (url: URL) => {
     const page = Number(url.searchParams.get("page") ?? 1);
     const results = url.searchParams.get("with_genres") === "10749"
-      ? [{ id: page, title: `Romance ${page}`, genre_ids: [10749] }]
+      ? [{ id: page, title: `Romance ${page}`, genre_ids: [10749], release_date: "2024-01-01", vote_count: 750 }]
       : [];
     return Response.json({ results });
   });
@@ -21,6 +21,7 @@ it("includes deeper Romance pages in the shared discovery pool", async () => {
   expect(items.map(({ tmdbId, genres }) => [tmdbId, genres])).toEqual([
     [1, ["Romance"]], [2, ["Romance"]], [3, ["Romance"]],
   ]);
+  expect(items[0]).toMatchObject({ releaseDate: "2024-01-01", voteCount: 750 });
   const requestCount = fetchMock.mock.calls.length;
   await getDiscoveryCandidates();
   expect(fetchMock).toHaveBeenCalledTimes(requestCount);
