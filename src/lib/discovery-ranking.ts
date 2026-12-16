@@ -68,7 +68,30 @@ function concentratedGenre(entries: Iterable<TasteEntry>, eligible: DiscoveryMov
     .sort(([a], [b]) => available.get(a)! - available.get(b)! || a.localeCompare(b))[0]?.[0];
 }
 
-export function rankDiscovery(catalog: DiscoveryMovie[], entries: TasteEntry[], mood: Mood = "For you", day = new Date().toISOString().slice(0,10)): DiscoveryMovie[] {
+export const DISCOVERY_BLEND = {
+  warmPopularity: 0.70,
+  warmQuality: 0.12,
+  warmGenre: 0.38,
+  coLike: 0.95,
+  coldPopularity: 1.10,
+  coldConfidenceDiscount: 0.30,
+  coldQuality: 0.10,
+  coldGenre: 0.30,
+  tmdbAffinity: 0.14,
+  avoid: 0.23,
+  freshness: 0.045,
+  diversity: 0.10,
+  director: 0,
+  cast: 0,
+  keyword: 0,
+  decade: 0,
+  narrowGenre: 0,
+};
+export type DiscoveryBlend = typeof DISCOVERY_BLEND;
+export type DiscoveryExtraSignals = Pick<DiscoveryBlend, "director" | "cast" | "keyword" | "decade">;
+
+export function prepareDiscoveryRanking(catalog: DiscoveryMovie[], entries: TasteEntry[], mood: Mood, day: string,
+  extras?: (movie: DiscoveryMovie) => DiscoveryExtraSignals) {
   const entriesByTitle = new Map(entries.map((entry) => [movieKey(entry.movie), entry]));
   const positive = genreProfile(entries, { love: 1, save: 0.2 });
   const negative = genreProfile(entries, { dislike: 1 });
@@ -86,26 +109,42 @@ export function rankDiscovery(catalog: DiscoveryMovie[], entries: TasteEntry[], 
     return true;
   });
   const hasCoLikes = eligible.some((movie) => (movie.coLikeScore ?? 0) > 0);
-  const ranked = eligible.map(movie => {
-    const popularity = Math.min(1, Math.log1p(Math.max(0, movie.popularity ?? 0)) / Math.log(201));
-    const quality = Math.max(0, Math.min(1, movie.voteAverage / 10));
-    const freshness = dailyVariation(`${day}:${fingerprint}:${movieKey(movie)}`) * 0.045;
-    const coLike = Math.max(0, Math.min(1, movie.coLikeScore ?? 0));
-    const taste = positive(movie);
-    const avoid = negative(movie);
-    if (hasCoLikes) return { movie, score: 0.70 * popularity + 0.12 * quality + 0.38 * taste - 0.23 * avoid + 0.95 * coLike + freshness };
-    const priorValue = Math.min(movie.livePopularity ? Infinity : editorialPriorCap, movie.popularity ?? 0);
-    const prior = Math.log1p(Math.min(350, Math.max(0, priorValue))) / Math.log(201);
-    const itemAffinity = Math.max(0, Math.min(1, movie.tmdbAffinity ?? 0));
-    return { movie, score: (1.10 - 0.30 * confidence) * prior + 0.10 * quality +
-      0.30 * taste + 0.14 * confidence * itemAffinity - 0.23 * avoid + freshness };
-  }).sort((a,b) => b.score - a.score || a.movie.tmdbId - b.movie.tmdbId);
-
   const focus = mood === "For you" ? concentratedGenre(entriesByTitle.values(), eligible) : undefined;
+  const candidates = eligible.map(movie => {
+    const priorValue = Math.min(movie.livePopularity ? Infinity : editorialPriorCap, movie.popularity ?? 0);
+    return {
+      movie,
+      popularity: hasCoLikes ? Math.min(1, Math.log1p(Math.max(0, movie.popularity ?? 0)) / Math.log(201))
+        : Math.log1p(Math.min(350, Math.max(0, priorValue))) / Math.log(201),
+      quality: Math.max(0, Math.min(1, movie.voteAverage / 10)),
+      freshness: dailyVariation(`${day}:${fingerprint}:${movieKey(movie)}`),
+      coLike: Math.max(0, Math.min(1, movie.coLikeScore ?? 0)),
+      taste: positive(movie),
+      avoid: negative(movie),
+      itemAffinity: Math.max(0, Math.min(1, movie.tmdbAffinity ?? 0)),
+      extras: extras?.(movie),
+      narrowGenre: Number(focus !== undefined && movie.genres.includes(focus)),
+    };
+  });
+  return { focus, confidence, hasCoLikes, candidates };
+}
+
+export function rankPreparedDiscovery({ focus, confidence, hasCoLikes, candidates }: ReturnType<typeof prepareDiscoveryRanking>,
+  weights: DiscoveryBlend, limit = Infinity): DiscoveryMovie[] {
+  const ranked = candidates.map(({ movie, popularity, quality, freshness, coLike, taste, avoid, itemAffinity, extras, narrowGenre }) => {
+    const rotation = weights.freshness * freshness;
+    const score = hasCoLikes
+      ? weights.warmPopularity * popularity + weights.warmQuality * quality + weights.warmGenre * taste -
+        weights.avoid * avoid + weights.coLike * coLike + rotation
+      : (weights.coldPopularity - weights.coldConfidenceDiscount * confidence) * popularity + weights.coldQuality * quality +
+        weights.coldGenre * taste + weights.tmdbAffinity * confidence * itemAffinity - weights.avoid * avoid + rotation;
+    return { movie, score: score + weights.narrowGenre * narrowGenre + (extras ? weights.director * extras.director +
+      weights.cast * extras.cast + weights.keyword * extras.keyword + weights.decade * extras.decade : 0) };
+  }).sort((a,b) => b.score - a.score || a.movie.tmdbId - b.movie.tmdbId);
   const result: DiscoveryMovie[] = [];
-  while (ranked.length) {
+  while (ranked.length && result.length < limit) {
     const recent = result.slice(-4);
-    const adjusted = (candidate: typeof ranked[number]) => candidate.score - 0.10 *
+    const adjusted = (candidate: typeof ranked[number]) => candidate.score - weights.diversity *
       recent.reduce((sum, previous) => sum + genreSimilarity(candidate.movie.genres, previous.genres), 0) / (recent.length || 1);
     let band = ranked.slice(0, 8);
     if (focus && result.length === 2 && !result.some((movie) => movie.genres.includes(focus))) {
@@ -117,4 +156,8 @@ export function rankDiscovery(catalog: DiscoveryMovie[], entries: TasteEntry[], 
     ranked.splice(ranked.indexOf(next),1);
   }
   return result;
+}
+
+export function rankDiscovery(catalog: DiscoveryMovie[], entries: TasteEntry[], mood: Mood = "For you", day = new Date().toISOString().slice(0,10)): DiscoveryMovie[] {
+  return rankPreparedDiscovery(prepareDiscoveryRanking(catalog, entries, mood, day), DISCOVERY_BLEND);
 }

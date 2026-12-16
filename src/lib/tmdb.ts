@@ -360,7 +360,7 @@ const DISCOVERY_LISTS: Record<string, string>[] = [
   ...Array.from({ length: 5 }, (_, index) => ({ page: String(index + 1) })),
   { with_genres: "27" },
   { with_genres: "16" },
-  { with_genres: "10749" },
+  ...Array.from({ length: 3 }, (_, index) => ({ with_genres: "10749", page: String(index + 1) })),
   { with_genres: "878|9648|14" },
   { with_genres: "53|80|28" },
   { "with_runtime.lte": "119" },
