@@ -85,6 +85,24 @@ it("does not report a diary entry when local storage fails", () => {
   expect(diaryEntries(getTasteSnapshot())).toHaveLength(0);
 });
 
+it("retains an actual watch through Skip and a later reaction, including on another device", () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date("2026-11-02T12:00:00Z"));
+  recordWatchLog(movie, "liked", "Original");
+  vi.setSystemTime(new Date("2026-12-16T12:00:00Z"));
+  const { entry: skipped } = recordWatchLog(movie, "skip", "Original");
+  const synced = parseTasteEntry(skipped)!;
+  expect(synced.watchLog?.watchedAt).toBe("2026-11-02T12:00:00.000Z");
+  expect(monthlyTaste([synced]).total).toBe(0);
+  recordWatchLog(movie, "liked", "Original", "alice", synced);
+  expect(getTasteSnapshot("alice")[0].watchLog).toMatchObject({ loggedAt: "2026-11-02T12:00:00.000Z", note: "Original" });
+  expect(monthlyTaste(getTasteSnapshot("alice"))).toMatchObject({ current: 0, previous: 1 });
+  recordWatchLog(movie, "liked", "Original");
+  expect(getTasteSnapshot()[0].watchLog?.loggedAt).toBe("2026-11-02T12:00:00.000Z");
+  expect(confirmedGuestImports([skipped], [{ ...skipped, watchLog: { reaction: "skip", note: "Original", loggedAt: skipped.watchLog!.loggedAt } }])).toEqual([]);
+  expect(parseWatchLog({ ...synced.watchLog, watchedAt: "invalid" })).toBeNull();
+});
+
 it("imports a guest diary over a historical Title without discarding overlapping account notes", () => {
   const { entry } = recordWatchLog(movie, "liked", "Guest watch");
   expect(guestTasteImport([entry], [movie], [])).toEqual([entry]);

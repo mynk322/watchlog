@@ -32,6 +32,8 @@ export interface WatchLog {
   reaction: WatchReaction;
   note: string;
   loggedAt: string;
+  /** First actual watch, retained even when the current reaction becomes Skip. */
+  watchedAt?: string;
 }
 export interface TasteEntry {
   movie: DiscoveryMovie;
