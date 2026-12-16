@@ -7,7 +7,7 @@ const MIN_RATING = 6;
 
 type PickEvidence = Pick<DiscoveryMovie, "tmdbId" | "mediaType" | "releaseYear" | "releaseDate" | "voteAverage" | "dailyVoteAverage" | "voteCount">;
 
-export function isRecommendationEligible(movie: PickEvidence, day: string, minimumRating = MIN_RATING, minimumAge = 0) {
+export function isRecommendationEligible(movie: PickEvidence, day: string, minimumRating = MIN_RATING, minimumAge = 0, minimumVotes = 500) {
   const rating = movie.dailyVoteAverage ?? movie.voteAverage;
   if (!Number.isFinite(movie.voteAverage) || movie.voteAverage < MIN_RATING || !Number.isFinite(rating) ||
     rating < minimumRating || movie.releaseYear === null) return false;
@@ -20,5 +20,5 @@ export function isRecommendationEligible(movie: PickEvidence, day: string, minim
   if (!isDiscoveryDay(date) || Number(date.slice(0, 4)) !== movie.releaseYear ||
     !(Date.parse(day) - Date.parse(date) >= minimumAge * DAY_MS)) return false;
 
-  return movie.voteCount === undefined ? trusted : Number.isSafeInteger(movie.voteCount) && movie.voteCount >= 500;
+  return movie.voteCount === undefined ? trusted : Number.isSafeInteger(movie.voteCount) && movie.voteCount >= minimumVotes;
 }

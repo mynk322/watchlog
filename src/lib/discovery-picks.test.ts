@@ -49,6 +49,18 @@ it("uses the current rating rather than the cached rating to prioritize strong m
   expect(rankDiscoveryPicks([staleHigh, currentHigh], loves, "For you", day)).toEqual([currentHigh, staleHigh]);
 });
 
+it("admits released 100-vote hidden gems only when requested, without relaxing evidence for other titles", () => {
+  const gem = { ...film, voteCount: 100 };
+  const candidates = [gem, { ...gem, tmdbId: 1, voteCount: 99 }, { ...gem, tmdbId: 2, popularity: 30 },
+    { ...gem, tmdbId: 3, releaseDate: "2026-12-17" }, { ...gem, tmdbId: 4, voteAverage: 0 }];
+  expect(rankDiscoveryPicks(candidates, [], "For you", day)).toEqual([]);
+  const ranked = rankDiscoveryPicks(candidates, [], "For you", day, true);
+  expect(ranked).toEqual([gem]);
+  expect(discoveryShelf(ranked, { ...DEFAULT_DISCOVERY_FILTERS, mood: "Hidden gems" }, day)).toMatchObject({
+    items: [gem], fallback: null, matchingCount: 1,
+  });
+});
+
 it("opens with the recognizable starter cards both online and offline and skips non-film or genreless cards", () => {
   const niche = { ...film, voteCount: 5000 };
   const tv = { ...film, tmdbId: 1000000, mediaType: "TV" as const, voteCount: 10000 };

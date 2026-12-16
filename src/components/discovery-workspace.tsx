@@ -75,7 +75,8 @@ function DiscoveryWorkspaceContent({ initialView, catalog, library, signedIn, au
   const loves = entries.filter(e => e.action === "love");
   const saved = entries.filter(e => e.action === "save");
   const genres = tasteGenres(entries);
-  const allRanked = useMemo(() => rankDiscoveryPicks(catalog, entries, "For you", rankingDay), [catalog, entries, rankingDay]);
+  const includeGems = filters.mood === "Hidden gems" || filters.reach === "gems";
+  const allRanked = useMemo(() => rankDiscoveryPicks(catalog, entries, "For you", rankingDay, includeGems), [catalog, entries, rankingDay, includeGems]);
   // Guest import is asynchronous. Include those on-device choices before the
   // account's first daily edit freezes, with existing account choices winning.
   const dropEntries = useMemo(() => signedIn && guest.length ? mergeTasteEntries(guest, entries, []) : entries, [signedIn, guest, entries]);

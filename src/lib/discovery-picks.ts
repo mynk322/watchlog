@@ -1,10 +1,12 @@
+import { isDiscoveryGem, MIN_GEM_VOTES } from "./discovery-filters";
 import { rankDiscovery, type Mood } from "./discovery-ranking";
 import { movieKey, type DiscoveryMovie, type TasteEntry } from "./discovery-types";
 import { isRecommendationEligible } from "./pick-eligibility";
 import { STARTER_CATALOG } from "./starter-catalog";
 
-export function rankDiscoveryPicks(catalog: DiscoveryMovie[], entries: TasteEntry[], mood: Mood, day: string) {
-  const ranked = rankDiscovery(catalog.filter(movie => isRecommendationEligible(movie, day)), entries, mood, day);
+export function rankDiscoveryPicks(catalog: DiscoveryMovie[], entries: TasteEntry[], mood: Mood, day: string, includeGems = false) {
+  const ranked = rankDiscovery(catalog.filter(movie => isRecommendationEligible(movie, day, undefined, undefined,
+    includeGems && isDiscoveryGem(movie) ? MIN_GEM_VOTES : undefined)), entries, mood, day);
   const loves = entries.filter(entry => entry.action === "love" && entry.movie.genres.length).map(entry => entry.movie);
   if (!loves.length) return ranked;
 
