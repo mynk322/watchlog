@@ -84,7 +84,7 @@ export function guestTasteImport(batch: TasteEntry[], library: DiscoveryMovie[],
   const titles = new Set(library.map(movieKey));
   const signals = new Set(account.map(entry => movieKey(entry.movie)));
   // A diary can accompany a historical Title without changing that Title's rating.
-  return batch.filter(entry => !signals.has(movieKey(entry.movie)) && (!titles.has(movieKey(entry.movie)) || !!entry.watchLog));
+  return batch.filter(entry => !signals.has(movieKey(entry.movie)) && (!titles.has(movieKey(entry.movie)) || !!entry.watchLog && entry.watchLog.reaction !== "skip"));
 }
 
 export function confirmedGuestImports(batch: TasteEntry[], accepted: TasteEntry[]) {

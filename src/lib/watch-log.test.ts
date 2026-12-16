@@ -84,4 +84,7 @@ it("imports a guest diary over a historical Title without discarding overlapping
   expect(confirmedGuestImports([entry], [account])).toEqual([]);
   // A concurrent insert winning createMany must not consume the guest note either.
   expect(confirmedGuestImports([entry], [{ movie, action: "save", updatedAt: "" }])).toEqual([]);
+  const skip: TasteEntry = { ...entry, action: "pass", watchLog: { ...entry.watchLog!, reaction: "skip" } };
+  expect(guestTasteImport([skip], [movie], [])).toEqual([]);
+  expect(confirmedGuestImports([skip], [])).toEqual([]);
 });
