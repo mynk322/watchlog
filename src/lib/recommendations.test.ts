@@ -100,6 +100,25 @@ describe("getRecommendationsForUser", () => {
     expect(res.items.map((i) => i.tmdbId)).toEqual([5]);
   });
 
+  it("preserves a wider bounded tail of available collaborative candidates through the cache", async () => {
+    titleMock.findMany.mockResolvedValue([owned(10)]);
+    trendingMock.mockResolvedValue([]);
+    const candidates = vi.fn(async () => Array.from({ length: 360 }, (_, i) => ({
+      ...rec(100 + i), mediaType: "MOVIE" as const, alreadyAdded: null, coLikeScore: 1 - i / 360,
+    })));
+    vi.mocked(getCoLikeIndex).mockResolvedValueOnce({ version: 1, peerCount: 3, candidates });
+    vi.mocked(getCoLikeIndex).mockResolvedValueOnce({ version: 1, peerCount: 3, candidates });
+
+    const first = await getRecommendationsForUser("wider-collaborative");
+    expect(first.items).toHaveLength(320);
+    expect(first.items.at(-1)?.tmdbId).toBe(419);
+    titleMock.findMany.mockResolvedValue([owned(10), owned(100, { status: "WATCHLIST" })]);
+    const afterSave = await getRecommendationsForUser("wider-collaborative");
+    expect(afterSave.items.map(({ tmdbId }) => tmdbId)).not.toContain(100);
+    expect(afterSave.items.at(-1)?.tmdbId).toBe(420);
+    expect(candidates).toHaveBeenCalledOnce();
+  });
+
   it("restores a cleared pass to the collaborative candidates without changing seeds", async () => {
     titleMock.findMany.mockResolvedValue([owned(10)]);
     feedbackMock.mockResolvedValue([{ tmdbId: 100, mediaType: "MOVIE", updatedAt: new Date(), action: "pass" }]);
