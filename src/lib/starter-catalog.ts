@@ -1,5 +1,6 @@
 import type { DiscoveryMovie } from "./discovery-types";
 import extraShelf from "./starter-shelf.json";
+import starterGems from "./starter-gems.json";
 
 // An editorial starting collection, not a claim of live availability or trending data.
 // Movie metadata and artwork: TMDB. It also keeps first use useful during an API outage.
@@ -64,7 +65,8 @@ const chosen = new Map<number,DiscoveryMovie>();
 const add = (m: DiscoveryMovie | undefined) => { if (m) chosen.set(m.tmdbId,m); };
 // Recognisable opening cards, then rotate editorial genres rather than 30 dramas in a row.
 core.slice(0,3).forEach(add);
-const all = [...core,...snapshot.filter(m => !core.some(c => c.tmdbId === m.tmdbId))];
+// Verified public TMDB details keep lesser-known picks available without API keys.
+const all = [...core,...starterGems as DiscoveryMovie[],...snapshot.filter(m => !core.some(c => c.tmdbId === m.tmdbId))];
 const genreOrder = ["Horror","Romance","Animation","Comedy","Action","Thriller","Drama","Science Fiction","Crime","Adventure","Fantasy","War","History","Family","Western"];
 while (chosen.size < all.length) {
   const before = chosen.size;

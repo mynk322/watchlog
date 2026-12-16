@@ -1,0 +1,127 @@
+[
+  {
+    "tmdbId": 805627,
+    "mediaType": "MOVIE",
+    "title": "Beyond the Infinite Two Minutes",
+    "releaseYear": 2020,
+    "releaseDate": "2020-06-05",
+    "posterUrl": "https://image.tmdb.org/t/p/w500/kIKcksbl6dbmxTMS1wq15iFkBnB.jpg",
+    "backdropUrl": "https://image.tmdb.org/t/p/w1280/hiZLoo6joFeqkPZRlvG1zEw5q0.jpg",
+    "overview": "A cafe owner discovers that the TV in his cafe suddenly shows images from the future, but only two minutes into the future.",
+    "genres": [
+      "Comedy",
+      "Science Fiction"
+    ],
+    "runtime": 70,
+    "voteAverage": 7.273,
+    "voteCount": 344,
+    "popularity": 1.9091
+  },
+  {
+    "tmdbId": 513434,
+    "mediaType": "MOVIE",
+    "title": "One Cut of the Dead",
+    "releaseYear": 2017,
+    "releaseDate": "2017-11-04",
+    "posterUrl": "https://image.tmdb.org/t/p/w500/rws34k2bqYVo2B5MkhKAbV8925j.jpg",
+    "backdropUrl": "https://image.tmdb.org/t/p/w1280/oslUsPw3PUhDVK7a5soTvCAuaO7.jpg",
+    "overview": "Real zombies arrive and terrorize the crew of a zombie film being shot in an abandoned warehouse, said to be the site of military experiments on humans.",
+    "genres": [
+      "Comedy",
+      "Horror",
+      "Drama"
+    ],
+    "runtime": 96,
+    "voteAverage": 7.597,
+    "voteCount": 1100,
+    "popularity": 3.2628
+  },
+  {
+    "tmdbId": 414453,
+    "mediaType": "MOVIE",
+    "title": "Columbus",
+    "releaseYear": 2017,
+    "releaseDate": "2017-08-04",
+    "posterUrl": "https://image.tmdb.org/t/p/w500/3ZE5Wl3CdfUH4BkWRmyMKPHkWHx.jpg",
+    "backdropUrl": "https://image.tmdb.org/t/p/w1280/xN88RKXxjPAcQsdBz6XavZ00PFh.jpg",
+    "overview": "When a renowned architecture scholar falls suddenly ill during a speaking tour, his son Jin finds himself stranded in Columbus, Indiana - a small Midwestern city celebrated for its many significant modernist buildings. Jin strikes up a friendship with Casey, a young architecture enthusiast who works at the local library.",
+    "genres": [
+      "Drama"
+    ],
+    "runtime": 104,
+    "voteAverage": 7.1,
+    "voteCount": 526,
+    "popularity": 2.7935
+  },
+  {
+    "tmdbId": 2056,
+    "mediaType": "MOVIE",
+    "title": "The Station Agent",
+    "releaseYear": 2003,
+    "releaseDate": "2003-12-05",
+    "posterUrl": "https://image.tmdb.org/t/p/w500/kjJg6eJa9I9flfHaJG67ecEv8YX.jpg",
+    "backdropUrl": "https://image.tmdb.org/t/p/w1280/bX5UVSVDOcuFMJh2zWN6gXbKswM.jpg",
+    "overview": "When his only friend dies, a man born with dwarfism moves to rural New Jersey to live a life of solitude, only to meet a chatty hot dog vendor and a woman dealing with her own personal loss.",
+    "genres": [
+      "Drama",
+      "Comedy"
+    ],
+    "runtime": 88,
+    "voteAverage": 7.345,
+    "voteCount": 877,
+    "popularity": 5.2899
+  },
+  {
+    "tmdbId": 453278,
+    "mediaType": "MOVIE",
+    "title": "The Rider",
+    "releaseYear": 2018,
+    "releaseDate": "2018-03-28",
+    "posterUrl": "https://image.tmdb.org/t/p/w500/cFsrA0Is5xode2INrPj1VJcQ18n.jpg",
+    "backdropUrl": "https://image.tmdb.org/t/p/w1280/oaAyNmnqbB8Ad3O2t9iymZ2gEJa.jpg",
+    "overview": "Once a rising star of the rodeo circuit, and a gifted horse trainer, young cowboy Brady is warned that his riding days are over after a horse crushed his skull at a rodeo. In an attempt to regain control of his own fate, Brady undertakes a search for a new identity and what it means to be a man in the heartland of the United States.",
+    "genres": [
+      "Drama",
+      "Western"
+    ],
+    "runtime": 103,
+    "voteAverage": 7.254,
+    "voteCount": 590,
+    "popularity": 1.7231
+  },
+  {
+    "tmdbId": 653664,
+    "mediaType": "MOVIE",
+    "title": "Dinner in America",
+    "releaseYear": 2022,
+    "releaseDate": "2022-05-27",
+    "posterUrl": "https://image.tmdb.org/t/p/w500/t63UhnHaWQGcuE3pViuW3LSjBJj.jpg",
+    "backdropUrl": "https://image.tmdb.org/t/p/w1280/cOPonfWB5T2jE8eo10OSHQNSRXr.jpg",
+    "overview": "An on-the-lam punk rocker and a young woman obsessed with a local band go on an unexpected and epic journey through the decaying suburbs of the American Midwest.",
+    "genres": [
+      "Romance",
+      "Comedy"
+    ],
+    "runtime": 108,
+    "voteAverage": 7.815,
+    "voteCount": 265,
+    "popularity": 3.1671
+  },
+  {
+    "tmdbId": 916405,
+    "mediaType": "MOVIE",
+    "title": "The Quiet Girl",
+    "releaseYear": 2022,
+    "releaseDate": "2022-05-12",
+    "posterUrl": "https://image.tmdb.org/t/p/w500/6Njyz53N417cgxE0d7cBEWHUEjc.jpg",
+    "backdropUrl": "https://image.tmdb.org/t/p/w1280/23jok5sYloPEBwKd6Bp4V8Y1O9I.jpg",
+    "overview": "A quiet, neglected girl is sent away from her dysfunctional family to live with relatives for the summer. She blossoms in their care, but in this house where there are meant to be no secrets, she discovers one.",
+    "genres": [
+      "Drama"
+    ],
+    "runtime": 95,
+    "voteAverage": 7.455,
+    "voteCount": 624,
+    "popularity": 3.6109
+  }
+]

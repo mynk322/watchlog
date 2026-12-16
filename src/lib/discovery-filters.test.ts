@@ -78,4 +78,18 @@ describe("discovery session filters", () => {
       }
     }
   });
+
+  it("requires a modest, known audience for gems, not merely low current popularity", () => {
+    const filters = { ...defaults, mood: "Hidden gems" as const };
+    expect(fitsDiscoveryFilters(movie(1, { popularity: 3, voteCount: 500, voteAverage: 7.4 }), filters)).toBe(true);
+    for (const voteCount of [undefined, 0, 99, 1501, 12000]) {
+      expect(fitsDiscoveryFilters(movie(2, { popularity: 3, voteCount, voteAverage: 7.4 }), filters)).toBe(false);
+    }
+    expect(fitsDiscoveryFilters(movie(3, { popularity: 20, voteCount: 500, voteAverage: 7.4 }), filters)).toBe(false);
+    const shelf = discoveryShelf(STARTER_CATALOG, filters, day);
+    expect(shelf.fallback).toBeNull();
+    for (const title of ["Zombieland", "A Quiet Place"]) expect(shelf.items.map(m => m.title)).not.toContain(title);
+    expect(shelf.items.length).toBeGreaterThanOrEqual(4);
+    expect(discoveryShelf(STARTER_CATALOG, { ...filters, length: "Under 95 minutes" }, day).fallback).toBeNull();
+  });
 });
