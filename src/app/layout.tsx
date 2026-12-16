@@ -62,7 +62,7 @@ export default async function RootLayout({
     <SkipToContent />
     <DiscoveryHeader signedIn={!!userId} authEnabled={enabled} />
     <main id="main-content" tabIndex={-1} className="flex-1">{children}</main>
-    <InstallOffer authEnabled={enabled} />
+    <InstallOffer authEnabled={enabled} signedIn={!!userId} />
   </>;
 
   return (

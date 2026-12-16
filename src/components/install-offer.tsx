@@ -11,8 +11,9 @@ interface InstallPromptEvent extends Event {
   prompt(): Promise<void>;
   userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
 }
+const RESUME_KEY = "watchlog:install-resume";
 
-export function InstallOffer({ authEnabled }: { authEnabled: boolean }) {
+export function InstallOffer({ authEnabled, signedIn }: { authEnabled: boolean; signedIn: boolean }) {
   const pathname = usePathname();
   const discoveryPage = ["/", "/swipe", "/library", "/taste"].includes(pathname);
   const [{ ratingCount, interacted }, setEngagement] = useState({ ratingCount: 0, interacted: false });
@@ -56,7 +57,13 @@ export function InstallOffer({ authEnabled }: { authEnabled: boolean }) {
     window.addEventListener("watchlog:install-engagement", engagement);
     standalone.addEventListener("change", modeChanged);
     const iosTimer = isIosSafari(navigator.userAgent, navigator.platform, navigator.maxTouchPoints)
-      ? window.setTimeout(() => setAvailable("ios"), 0) : undefined;
+      ? window.setTimeout(() => {
+        setAvailable("ios");
+        // An explicit sign-in-first choice resumes the guide, not a new unsolicited offer.
+        try {
+          if (sessionStorage.getItem(RESUME_KEY) === "1") { setInstructions(true); setVisible(true); }
+        } catch { /* The normal once-only offer still works without session storage. */ }
+      }, 0) : undefined;
     return () => {
       window.removeEventListener("beforeinstallprompt", beforeInstall);
       window.removeEventListener("appinstalled", stopOffering);
@@ -84,6 +91,16 @@ export function InstallOffer({ authEnabled }: { authEnabled: boolean }) {
     return () => clearTimeout(timer);
   }, [available, ratingCount, interacted, discoveryPage]);
 
+  function dismiss() {
+    setVisible(false);
+    try { sessionStorage.removeItem(RESUME_KEY); } catch { /* In-memory dismissal is enough. */ }
+  }
+
+  function signInFirst() {
+    setInstructions(true);
+    try { sessionStorage.setItem(RESUME_KEY, "1"); } catch { /* Client navigation still preserves the guide. */ }
+  }
+
   async function install() {
     if (available === "ios") { setInstructions(true); return; }
     const prompt = deferred.current;
@@ -102,7 +119,7 @@ export function InstallOffer({ authEnabled }: { authEnabled: boolean }) {
 
   if (!visible || !discoveryPage) return null;
   return <aside className="install-offer" aria-labelledby="install-heading">
-    <button className="install-close" aria-label="Dismiss install offer" onClick={() => setVisible(false)}><X size={18}/></button>
+    <button className="install-close" aria-label="Dismiss install offer" onClick={dismiss}><X size={18}/></button>
     <div className="install-heading-row">
       {/* Static, same-origin brand asset; no network movie artwork is required. */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -111,11 +128,11 @@ export function InstallOffer({ authEnabled }: { authEnabled: boolean }) {
     </div>
     {instructions ? <ol className="install-steps"><li>Open Safari’s <strong>Share <Share2 size={14} aria-label="Share icon"/></strong> menu (it may be inside <strong>More ···</strong>).</li><li>Choose <strong>Add to Home Screen</strong>, keep <strong>Open as Web App</strong> on if shown, then tap <strong>Add</strong>.</li></ol>
       : <p>Keep your daily three and watchlist on your home screen. Opens like an app. No notifications.</p>}
-    {available === "ios" && <p className="install-storage-note">Safari’s guest taste and watchlist may not carry into the home-screen app. {authEnabled ? <><Link href="/sign-in" onClick={() => setVisible(false)}>Sign in first</Link> to keep your choices across both.</> : "Your browser choices stay here; the app may start fresh."}</p>}
+    {available === "ios" && <p className="install-storage-note">{signedIn ? "Sign in with the same account in the home-screen app to restore your synced choices." : <>Safari’s guest taste and watchlist may not carry into the home-screen app. {authEnabled ? <><Link href="/sign-in" onClick={signInFirst}>Sign in first</Link> to keep your choices across both.</> : "Your browser choices stay here; the app may start fresh."}</>}</p>}
     {error && <p role="status">{error}</p>}
     <div className="install-actions">
-      <button className="install-primary" disabled={busy} onClick={() => { if (instructions) setVisible(false); else void install(); }}>{instructions ? "Got it" : <><Download size={16}/>{busy ? "Opening…" : "Add Watchlog"}</>}</button>
-      {!instructions && <button className="install-later" onClick={() => setVisible(false)}>Not now</button>}
+      <button className="install-primary" disabled={busy} onClick={() => { if (instructions) dismiss(); else void install(); }}>{instructions ? "Got it" : <><Download size={16}/>{busy ? "Opening…" : "Add Watchlog"}</>}</button>
+      {!instructions && <button className="install-later" onClick={dismiss}>Not now</button>}
     </div>
   </aside>;
 }
