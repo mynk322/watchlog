@@ -13,6 +13,8 @@ import { MovieArt } from "./movie-art";
 import { MovieDetailDialog, MovieMeta } from "./movie-detail-dialog";
 import { TasteDeck } from "./taste-deck";
 import { TonightPlanner } from "./tonight-planner";
+import { TasteShareDialog } from "./taste-share-dialog";
+import { movieShareUrl, sharedFilm, WATCHLOG_SHARE_URL } from "@/lib/share-links";
 
 export type DiscoveryView = "discover" | "swipe" | "library" | "taste";
 interface Props { initialView: DiscoveryView; catalog: DiscoveryMovie[]; library: DiscoveryLibraryItem[]; signedIn: boolean; authEnabled: boolean; live: boolean; libraryUnavailable: boolean; storageScope?: string; initialTaste: TasteEntry[] }
@@ -20,11 +22,14 @@ interface UndoAction { movie: DiscoveryMovie; previous?: TasteEntry }
 
 export function DiscoveryWorkspace({ initialView, catalog, library, signedIn, authEnabled, live, libraryUnavailable, storageScope, initialTaste }: Props) {
   const searchParams = useSearchParams();
+  const shared = sharedFilm(searchParams);
   const store = useMemo(() => ({ subscribe: (callback: () => void) => subscribeTaste(callback, storageScope), snapshot: () => getTasteSnapshot(storageScope) }), [storageScope]);
   const local = useSyncExternalStore(store.subscribe, store.snapshot, getTasteServerSnapshot);
   const [mood, setMood] = useState<Mood>("For you");
-  const [selected, setSelected] = useState<DiscoveryMovie | null>(null);
-  const [query, setQuery] = useState("");
+  const [selected, setSelected] = useState<DiscoveryMovie | null>(() => initialView === "discover" ? catalog.find(movie => movieKey(movie) === shared?.key) ?? null : null);
+  const [query, setQuery] = useState(() => initialView === "discover" ? shared?.query ?? "" : "");
+  const [sharingTaste, setSharingTaste] = useState(false);
+  const sharedOpened = useRef(!!selected);
   const [searchResults, setSearchResults] = useState<DiscoveryMovie[]>([]);
   const [searchState, setSearchState] = useState("");
   const [libraryTab, setLibraryTab] = useState(searchParams.get("tab") === "watched" ? "Watched" : "Watchlist");
@@ -105,15 +110,18 @@ export function DiscoveryWorkspace({ initialView, catalog, library, signedIn, au
         const res = await fetch(`/api/search?q=${encodeURIComponent(query)}`,{ signal:controller.signal });
         const data = await res.json();
         if (!res.ok) throw new Error(data.error ?? "Search is unavailable. Try again shortly.");
-        setSearchResults(data.results.map((m: DiscoveryMovie) => {
+        const results: DiscoveryMovie[] = data.results.map((m: DiscoveryMovie) => {
           const known = catalog.find(c => movieKey(c) === movieKey(m));
           return { ...m, genres:m.genres?.length ? m.genres : known?.genres ?? [], runtime:m.runtime ?? known?.runtime ?? null };
-        }));
+        });
+        setSearchResults(results);
+        const linked = query === shared?.query ? results.find(movie => movieKey(movie) === shared?.key) : undefined;
+        if (linked && !sharedOpened.current && !controller.signal.aborted) { sharedOpened.current = true; setSelected(linked); }
         setSearchState(data.results.length ? "" : "No matches. Try a different title.");
       } catch(e) { if (!controller.signal.aborted) setSearchState(e instanceof Error ? e.message : "Could not search right now."); }
     },400);
     return () => { clearTimeout(timer); controller.abort(); };
-  }, [query, authEnabled, catalog]);
+  }, [query, authEnabled, catalog, shared?.query, shared?.key]);
 
   async function syncChoice(movie: DiscoveryMovie, entry?: TasteEntry, onlyIfNewer = false) {
     const res = await fetch("/api/discovery/feedback", {
@@ -206,11 +214,24 @@ export function DiscoveryWorkspace({ initialView, catalog, library, signedIn, au
   }
 
   async function share(movie?: DiscoveryMovie) {
+    if (!movie && loves.length) { setSharingTaste(true); return; }
     const title = movie ? `${movie.title} — a Watchlog pick` : "My movie taste on Watchlog";
     const text = movie ? `Want to watch ${movie.title}${movie.releaseYear ? ` (${movie.releaseYear})` : ""} with me?` : `My movie taste: ${genres.slice(0,3).map(g => g.name).join(", ") || "still exploring"}. ${loves.slice(0,3).map(e => e.movie.title).join(" · ")}`;
-    const url = movie ? `https://www.themoviedb.org/${movie.mediaType === "TV" ? "tv" : "movie"}/${movie.tmdbId}` : window.location.origin;
-    try { if (navigator.share) await navigator.share({title,text,url}); else { await navigator.clipboard.writeText(`${text}\n${url}`); notify("Copied. Great movies are better with company."); } }
-    catch(e) { if (!(e instanceof DOMException && e.name === "AbortError")) notify("Sharing isn’t available in this browser. You can copy the page link instead."); }
+    const url = movie ? movieShareUrl(movie) : WATCHLOG_SHARE_URL;
+    try {
+      const native = !!navigator.share;
+      if (native) await navigator.share({title,text,url});
+      else await navigator.clipboard.writeText(`${text}\n${url}`);
+      const message = native ? "Opened your share app." : "Film link copied. Send a good watch their way.";
+      if (!movie) notify(message);
+      return { message };
+    } catch(e) {
+      if (!(e instanceof DOMException && e.name === "AbortError")) {
+        const message = "Sharing isn’t available here. Select and copy the link below.";
+        if (!movie) notify("Sharing isn’t available here. You can copy the page link instead.");
+        return { message, manualUrl: url };
+      }
+    }
   }
 
   const localSearch = catalog.filter(m => [m.title,...m.genres,m.overview].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
@@ -254,6 +275,7 @@ export function DiscoveryWorkspace({ initialView, catalog, library, signedIn, au
     </>}
     <footer className="discovery-footer"><Link href="/" className="footer-wordmark">watchlog.</Link><p>Life’s too short for a film you don’t love.</p><span>{live ? "Movie data by TMDB" : "Curated starter collection"} · <a href="/data-sources.txt" target="_blank" rel="noopener noreferrer">TMDB data & images · Sources</a></span></footer>
     {selected && <MovieDetailDialog key={movieKey(selected)} movie={selected} reason={reason(selected)} saved={saved.some(e => movieKey(e.movie) === movieKey(selected))} onClose={() => setSelected(null)} onAction={action} onShare={share}/>}
+    {sharingTaste && <TasteShareDialog movies={loves.map(entry => entry.movie)} genres={genres.map(genre => genre.name)} onClose={() => setSharingTaste(false)}/>}
     {notice && <div className={initialView === "swipe" ? "toast swipe-toast" : "toast"} role="status"><span>{notice}</span>{undo.length > 0 && <button disabled={pending} onClick={undoLast}><RotateCcw size={14}/>Undo</button>}<button onClick={() => setNotice("")} aria-label="Dismiss notification"><X size={16}/></button></div>}
   </div>;
 }
