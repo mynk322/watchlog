@@ -12,7 +12,7 @@ const MAX_NEIGHBORS = 360;
 const MAX_UNCACHED_TITLES = 24;
 
 type TitleKey = Pick<TrendingDTO, "tmdbId" | "mediaType">;
-type Metadata = Pick<TrendingDTO, "title" | "releaseYear" | "posterUrl" | "backdropUrl" | "genres" | "runtime"> &
+type Metadata = Pick<TrendingDTO, "title" | "releaseYear" | "releaseDate" | "voteCount" | "posterUrl" | "backdropUrl" | "genres" | "runtime"> &
   { overview: string | null; voteAverage: number | null };
 type SwipeLike = TitleKey & { userId: string | null };
 export type Like = SwipeLike & Metadata;

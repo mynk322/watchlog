@@ -22,7 +22,7 @@ it("pairs the daily rating with its vote sample without changing the shelf's rat
     const movie = { ...STARTER_CATALOG[0], tmdbId: 999984, releaseYear: 2020, voteAverage: 8.5 };
     vi.mocked(getTrendingItems).mockResolvedValueOnce([{ ...movie, id: "cached", fetchedAt: new Date() }]);
     vi.mocked(getDiscoveryCandidates).mockResolvedValueOnce([{
-      ...movie, mediaType: "movie", releaseDate: "2020-01-01", voteAverage: 6, voteCount: 5000,
+      ...movie, mediaType: "movie", releaseDate: "2020-01-01", voteAverage: 6, voteCount: 5000, popularity: 100,
     }]);
     const page = await DiscoveryPage({});
     const { catalog } = page.props as { catalog: DiscoveryMovie[] };
