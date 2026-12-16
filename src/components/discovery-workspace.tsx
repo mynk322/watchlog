@@ -64,8 +64,6 @@ function DiscoveryWorkspaceContent({ initialView, catalog, library, signedIn, au
     // Refresh the count after undo/removal and navigation without claiming a new rating.
     window.dispatchEvent(new CustomEvent("watchlog:install-engagement", { detail: { ratingCount } }));
   }, [ratingCount]);
-||||||| parent of 70fc049 (Batch streaming availability and fix Tonight runtime filters)
-  const entries = useMemo(() => mergeTasteEntries(serverEntries,accountTaste,local).map(e => ({...e,movie:catalog.find(m => movieKey(m) === movieKey(e.movie)) ?? e.movie})), [serverEntries, accountTaste, local, catalog]);
   const skipped = entries.filter(e => e.action === "pass").map(e => movieKey(e.movie));
   const loves = entries.filter(e => e.action === "love");
   const saved = entries.filter(e => e.action === "save");
