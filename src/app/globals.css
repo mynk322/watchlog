@@ -122,6 +122,52 @@ body {
   animation-play-state: paused;
 }
 
+.tonight-planner { margin: 0 0 28px; padding: 23px; border: 1px solid var(--border); border-radius: 15px; background: linear-gradient(115deg,var(--accent-soft),var(--surface) 65%); }
+.planner-heading { display: grid; grid-template-columns: 44px minmax(0,1fr) auto; gap: 15px; align-items: center; }
+.planner-icon { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 13px; background: var(--surface); color: var(--accent); }
+.planner-heading h2 { font-size: 21px; font-weight: 650; letter-spacing: -.5px; margin: 4px 0; }
+.planner-heading p:not(.eyebrow) { color: var(--muted); font-size: 12px; line-height: 1.5; }
+.planner-heading .eyebrow { font-size: 9px; }
+.tonight-picker { margin-top: 23px; padding-top: 21px; border-top: 1px solid var(--border); }
+.planner-filters { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr) auto; gap: 13px; align-items: end; }
+.tonight-planner label { display: grid; gap: 7px; color: var(--muted); font-size: 11px; min-width: 0; }
+.tonight-planner select, .tonight-planner input { width: 100%; min-width: 0; min-height: 44px; max-width: 100%; padding: 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--foreground); font: inherit; font-size: 12px; }
+.tonight-planner button { min-height: 44px; }
+.tonight-planner button:disabled { opacity: .5; cursor: not-allowed; }
+.tonight-planner .planner-hint { margin-top: 13px; font-size: 10px; line-height: 1.6; color: var(--muted); }
+.planned-film { margin-top: 21px; display: grid; grid-template-columns: 78px minmax(0,1fr) auto; gap: 19px; align-items: center; }
+.planned-poster { position: relative; width: 78px; height: 117px; border-radius: 8px; overflow: hidden; background: var(--surface-elevated); }
+.planned-poster img { width: 100%; height: 100%; object-fit: cover; }
+.planner-missing-art { display: grid; place-items: center; color: var(--muted); }
+.planned-copy { min-width: 0; }
+.planned-copy h3 { font-size: 23px; font-weight: 650; letter-spacing: -.6px; line-height: 1.2; margin: 6px 0 9px; overflow-wrap: anywhere; }
+.planned-copy .eyebrow { font-size: 9px; }
+.planned-copy .movie-meta { font-size: 10px; flex-wrap: wrap; gap: 6px; }
+.planned-time { display: flex; align-items: center; gap: 7px; font-size: 12px; margin-bottom: 9px; }
+.planned-actions { display: grid; justify-items: start; gap: 3px; }
+.planned-actions .text-link { font-size: 11px; }
+.planner-schedule { display: grid; gap: 11px; width: 235px; max-width: 100%; }
+.planner-feedback { margin-top: 14px; font-size: 12px; line-height: 1.6; }
+.planner-confirmation { margin: 0 0 24px; padding: 16px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); font-size: 12px; line-height: 1.6; }
+@media (max-width: 760px) {
+  .planner-heading { grid-template-columns: 35px minmax(0,1fr); gap: 12px; }
+  .planner-heading>.secondary-button { grid-column: 1/-1; justify-self: start; margin-top: 3px; }
+  .planner-icon { width: 35px; height: 35px; }
+  .planner-filters { grid-template-columns: minmax(0,1fr) minmax(0,1fr); }
+  .planner-filters>.primary-button { grid-column: 1/-1; justify-self: start; }
+  .planned-film { grid-template-columns: 68px minmax(0,1fr); gap: 15px; }
+  .planned-poster { width: 68px; height: 102px; }
+  .planned-actions, .planner-schedule { grid-column: 1/-1; width: 100%; }
+  .planner-schedule { grid-template-columns: minmax(0,1fr) auto; align-items: end; }
+}
+@media (max-width: 420px) {
+  .tonight-planner { padding: 18px; }
+  .planner-heading h2 { font-size: 19px; }
+  .planner-schedule { grid-template-columns: minmax(0,1fr); }
+  .planner-schedule>.primary-button { justify-self: start; }
+  .planner-filters { grid-template-columns: minmax(0,1fr); }
+  .planned-copy h3 { font-size: 20px; }
+}
 @media (prefers-reduced-motion: reduce) {
   .hero-marquee-track {
     animation: none;
