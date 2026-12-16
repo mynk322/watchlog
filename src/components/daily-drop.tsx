@@ -34,6 +34,7 @@ export function DailyDrop({ day, confirmed, ranked, catalog, entries, storageSco
   const waiting = !frozen && !unavailable;
   const streak = dropStreak(drop?.days ?? [], day);
   const loves = new Set(entries.filter(e => e.action === "love").map(e => movieKey(e.movie))).size;
+  const rated = new Set(entries.filter(e => e.action === "love" || e.action === "dislike").map(e => movieKey(e.movie))).size;
   const milestone = tasteMilestone(loves);
   const date = new Date(`${day}T00:00:00Z`).toLocaleDateString("en", { month: "short", day: "numeric", timeZone: "UTC" });
   return <section className="daily-drop" aria-labelledby="daily-drop-title" data-day={day}>
@@ -63,7 +64,10 @@ export function DailyDrop({ day, confirmed, ranked, catalog, entries, storageSco
     {!ready ? <p className="quiet-copy">Your library is unavailable. Refresh to make sure your daily picks don’t repeat watched films.</p> : waiting ? <p className="quiet-copy" role="status">Getting your daily edit ready…</p> : picks.length < 3 && <p className="quiet-copy">{picks.length ? "A shorter edit today — you’ve explored most of this collection." : "You’ve explored this collection. Your watchlist has your next good night covered."} <Link href="/library">Visit your library</Link></p>}
     <div className="drop-progress">
       <div className="drop-ritual"><span className="drop-progress-icon"><Sparkles size={18}/></span><div><strong>{streak.current > 1 ? `${streak.current}-day streak. A nice little rhythm.` : streak.total > 1 ? "Good to have you back." : "Your daily ritual starts here."}</strong><p>{unavailable ? "Browser storage is unavailable. Today’s picks work, but visits won’t be remembered." : !ready ? "Your daily history is unchanged." : !confirmed ? "Waiting for the daily clock. Your history is unchanged." : !drop ? "Getting your daily edit ready…" : `${streak.total} ${streak.total === 1 ? "drop" : "drops"} discovered · Best streak: ${streak.best} ${streak.best === 1 ? "day" : "days"}. Skip a day? Your milestones stay.`}</p></div></div>
-      <Link href="/swipe" className="drop-milestone"><span className="drop-progress-icon"><Heart size={18}/></span><div><strong>{milestone.earned?.label ?? "Make it more you"}</strong><p>{milestone.next ? `${loves}/${milestone.next.at} films loved · ${milestone.next.label} ${milestone.earned ? "is next" : "awaits"}` : `${loves} films loved · A taste all your own`}</p><span className="drop-milestone-track" aria-hidden="true">{milestone.steps.map(step => <i key={step.at} className={loves >= step.at ? "earned" : ""}/>)}</span></div><ArrowRight size={16}/></Link>
+      <div className="drop-milestone-group">
+        <Link href="/swipe" className="drop-milestone"><span className="drop-progress-icon"><Heart size={18}/></span><div><strong>{milestone.earned?.label ?? "Make it more you"}</strong><p>{milestone.next ? `${loves}/${milestone.next.at} films loved · ${milestone.next.label} ${milestone.earned ? "is next" : "awaits"}` : `${loves} films loved · A taste all your own`}</p><span className="drop-milestone-track" aria-hidden="true">{milestone.steps.map(step => <i key={step.at} className={loves >= step.at ? "earned" : ""}/>)}</span></div><ArrowRight size={16}/></Link>
+        {rated > 0 && <div className="drop-taste-note"><p>Today’s 3 stay put until tomorrow — your {loves > 0 ? "new favourites" : "ratings"} shape tomorrow’s picks.</p><a href="#more-your-speed" className="text-link">See {loves > 0 ? "“More your speed”" : "updated picks"} now <ArrowRight size={14}/></a></div>}
+      </div>
     </div>
     <p className="drop-footnote">{unavailable ? "Daily history can’t be saved in this browser." : "Daily history stays on this device. Clearing browser data clears it."} Your edit stays put today; new favourites shape tomorrow’s. Availability varies by country and service — open a film for watch options.</p>
   </section>;
