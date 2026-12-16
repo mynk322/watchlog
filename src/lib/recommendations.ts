@@ -37,6 +37,7 @@ function ownedKey(tmdbId: number, mediaType: MediaType): string {
 }
 
 const PROFILE_REC_LIMIT = 30;
+const PROFILE_REC_LOOKUPS_IN_FLIGHT = 8;
 
 /**
  * Recommendations surfaced on someone's profile: titles the owner has RATED (their whole watched
@@ -103,18 +104,24 @@ export async function getProfileRecommendations(
       const score = maxGenre > 0 ? ownerScore * 0.6 + genreBoost * 0.4 : ownerScore;
       return { t, score };
     })
-    .sort((a, b) => b.score - a.score || (b.t.rating ?? 0) - (a.t.rating ?? 0))
-    .slice(0, PROFILE_REC_LIMIT);
+    .sort((a, b) => b.score - a.score || (b.t.rating ?? 0) - (a.t.rating ?? 0));
   const day = discoveryDay().day;
-  const vetted = await Promise.all(ranked.map(async ({ t }) => {
+  const vet = async ({ t }: (typeof ranked)[number]) => {
     const known = STARTER_CATALOG.find(movie => movie.tmdbId === t.tmdbId && movie.mediaType === t.mediaType);
     const saved = { ...t, voteAverage: t.voteAverage ?? known?.voteAverage ?? 0, releaseDate: t.releaseDate?.toISOString().slice(0, 10) };
-    if (isRecommendationEligible(saved, day)) return { t };
+    if (isRecommendationEligible(saved, day)) return t;
     const item = await getListItemDetails(t.tmdbId, toTmdbMediaType(t.mediaType)).catch(() => null);
-    return item && isRecommendationEligible({ ...item, mediaType: t.mediaType }, day) ? { t } : null;
-  }));
-  return vetted.filter((item) => item !== null)
-    .map(({ t }) => ({
+    return item && isRecommendationEligible({ ...item, mediaType: t.mediaType }, day) ? t : null;
+  };
+  const vetted: (typeof candidates)[number][] = [];
+  for (let start = 0; start < ranked.length && vetted.length < PROFILE_REC_LIMIT;) {
+    const size = Math.min(PROFILE_REC_LOOKUPS_IN_FLIGHT, PROFILE_REC_LIMIT - vetted.length);
+    const batch = await Promise.all(ranked.slice(start, start + size).map(vet));
+    for (const item of batch) if (item) vetted.push(item);
+    start += size;
+  }
+  return vetted
+    .map(t => ({
       tmdbId: t.tmdbId,
       mediaType: t.mediaType,
       title: t.title,
