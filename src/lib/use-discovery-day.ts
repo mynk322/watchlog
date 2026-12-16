@@ -12,15 +12,18 @@ export function useDiscoveryDay(initialDay: string) {
     let pending = false;
     let visibilityEpoch = 0;
     let timer: ReturnType<typeof setTimeout>;
-    const controller = new AbortController();
+    let activeRequest: AbortController | undefined;
     async function refresh() {
       if (pending || stopped || document.visibilityState !== "visible") return;
       pending = true;
       const requestEpoch = visibilityEpoch;
       clearTimeout(timer);
+      const controller = new AbortController();
+      activeRequest = controller;
+      const timeout = setTimeout(() => controller.abort(), 10_000);
       let delay = 60_000;
       try {
-        const response = await fetch("/api/discovery/day", { cache: "no-store", signal: AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]) });
+        const response = await fetch("/api/discovery/day", { cache: "no-store", signal: controller.signal });
         const data = response.ok ? await response.json() : null;
         if (!stopped && requestEpoch === visibilityEpoch && document.visibilityState === "visible" && isDiscoveryDay(data?.day) && Number.isFinite(data.nextDropIn) && data.nextDropIn > 0 && data.nextDropIn <= DAY_MS) {
           setClock(current => ({ day: data.day > current.day ? data.day : current.day, confirmed: true }));
@@ -28,6 +31,7 @@ export function useDiscoveryDay(initialDay: string) {
         }
       } catch { /* Keep the last confirmed drop offline; retry without inventing a visit. */ }
       finally {
+        clearTimeout(timeout);
         pending = false;
         if (!stopped) timer = setTimeout(refresh, requestEpoch !== visibilityEpoch && document.visibilityState === "visible" ? 0 : delay);
       }
@@ -45,7 +49,7 @@ export function useDiscoveryDay(initialDay: string) {
     return () => {
       stopped = true;
       clearTimeout(timer);
-      controller.abort();
+      activeRequest?.abort();
       window.removeEventListener("focus", resume);
       document.removeEventListener("visibilitychange", resume);
     };
