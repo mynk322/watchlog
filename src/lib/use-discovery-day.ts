@@ -13,14 +13,14 @@ export function useDiscoveryDay(initialDay: string) {
     let timer: ReturnType<typeof setTimeout>;
     const controller = new AbortController();
     async function refresh() {
-      if (pending || stopped) return;
+      if (pending || stopped || document.visibilityState !== "visible") return;
       pending = true;
       clearTimeout(timer);
       let delay = 60_000;
       try {
         const response = await fetch("/api/discovery/day", { cache: "no-store", signal: AbortSignal.any([controller.signal, AbortSignal.timeout(10_000)]) });
         const data = response.ok ? await response.json() : null;
-        if (!stopped && isDiscoveryDay(data?.day) && Number.isFinite(data.nextDropIn) && data.nextDropIn > 0 && data.nextDropIn <= DAY_MS) {
+        if (!stopped && document.visibilityState === "visible" && isDiscoveryDay(data?.day) && Number.isFinite(data.nextDropIn) && data.nextDropIn > 0 && data.nextDropIn <= DAY_MS) {
           setDay(current => data.day > current ? data.day : current);
           delay = Math.min(60_000, data.nextDropIn + 100);
         }

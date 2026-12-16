@@ -18,11 +18,14 @@ export function DailyDrop({ day, ranked, entries, storageScope, ready, busy, onD
   useEffect(() => {
     if (!ready) return;
     // Wait until browser taste has hydrated before freezing the day's picks.
-    const timer = setTimeout(() => {
+    const remember = () => {
+      if (document.visibilityState !== "visible") return;
       try { ensureDailyDrop(day, ranked, storageScope); setUnavailable(false); }
       catch { setUnavailable(true); }
-    }, 0);
-    return () => clearTimeout(timer);
+    };
+    const timer = setTimeout(remember, 0);
+    document.addEventListener("visibilitychange", remember);
+    return () => { clearTimeout(timer); document.removeEventListener("visibilitychange", remember); };
   }, [day, ranked, storageScope, ready, stored]);
   const drop = stored?.day === day ? stored : null;
   const picks = (drop ?? createDailyDrop(stored, day, ranked)).picks;
