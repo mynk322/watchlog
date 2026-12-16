@@ -1,9 +1,11 @@
 import "server-only";
 import { prisma } from "./prisma";
-import { getRecommendations as tmdbRecommendations, type TmdbListItem } from "./tmdb";
-import { getTrendingItems } from "./trending";
+import { getListItemDetails, getRecommendations as tmdbRecommendations, getTrending, type TmdbListItem } from "./tmdb";
 import { toTmdbMediaType } from "./dto";
 import { getCoLikeIndex } from "./co-likes";
+import { discoveryDay } from "./discovery-day";
+import { isRecommendationEligible } from "./pick-eligibility";
+import { STARTER_CATALOG } from "./starter-catalog";
 import type { MediaType, ProfileRecommendationDTO, TrendingDTO } from "./types";
 
 // Widen the candidate pool for a long, browsable list: more seed titles, several TMDB pages per
@@ -63,6 +65,8 @@ export async function getProfileRecommendations(
       title: true,
       posterUrl: true,
       releaseYear: true,
+      releaseDate: true,
+      voteAverage: true,
       genres: true,
       rating: true,
     },
@@ -91,7 +95,7 @@ export async function getProfileRecommendations(
   const rawGenre = candidates.map((t) => t.genres.reduce((sum, g) => sum + (genreAffinity.get(g) ?? 0), 0));
   const maxGenre = Math.max(0, ...rawGenre);
 
-  return candidates
+  const ranked = candidates
     .map((t, i) => {
       const ownerScore = (t.rating ?? 0) / 5;
       const genreBoost = maxGenre > 0 ? rawGenre[i] / maxGenre : 0;
@@ -100,7 +104,16 @@ export async function getProfileRecommendations(
       return { t, score };
     })
     .sort((a, b) => b.score - a.score || (b.t.rating ?? 0) - (a.t.rating ?? 0))
-    .slice(0, PROFILE_REC_LIMIT)
+    .slice(0, PROFILE_REC_LIMIT);
+  const day = discoveryDay().day;
+  const vetted = await Promise.all(ranked.map(async ({ t }) => {
+    const known = STARTER_CATALOG.find(movie => movie.tmdbId === t.tmdbId && movie.mediaType === t.mediaType);
+    const saved = { ...t, voteAverage: t.voteAverage ?? known?.voteAverage ?? 0, releaseDate: t.releaseDate?.toISOString().slice(0, 10) };
+    if (isRecommendationEligible(saved, day)) return { t };
+    const item = await getListItemDetails(t.tmdbId, toTmdbMediaType(t.mediaType)).catch(() => null);
+    return item && isRecommendationEligible({ ...item, mediaType: t.mediaType }, day) ? { t } : null;
+  }));
+  return vetted.filter((item) => item !== null)
     .map(({ t }) => ({
       tmdbId: t.tmdbId,
       mediaType: t.mediaType,
@@ -131,33 +144,22 @@ function toDTO(item: TmdbListItem): TrendingDTO {
   };
 }
 
-async function trendingFallback(ownedKeys: Set<string>): Promise<TrendingDTO[]> {
-  const items = await getTrendingItems();
-  return items
-    .filter((i) => !ownedKeys.has(ownedKey(i.tmdbId, i.mediaType)))
+async function trendingFallback(ownedKeys: Set<string>, day: string): Promise<TrendingDTO[]> {
+  const items = await getTrending("week", 5).catch(() => []);
+  return items.map(toDTO)
+    .filter((item) => !ownedKeys.has(ownedKey(item.tmdbId, item.mediaType)) && isRecommendationEligible(item, day))
+    .sort((a, b) => b.voteAverage - a.voteAverage)
     .slice(0, MAX_RESULTS)
-    .map((i) => ({
-      tmdbId: i.tmdbId,
-      mediaType: i.mediaType,
-      title: i.title,
-      releaseYear: i.releaseYear,
-      posterUrl: i.posterUrl,
-      backdropUrl: i.backdropUrl,
-      overview: i.overview ?? "",
-      voteAverage: i.voteAverage ?? 0,
-      popularity: 0,
-      genres: i.genres,
-      runtime: i.runtime,
-      alreadyAdded: null,
-    }));
+    .map((item) => ({ ...item, popularity: 0, livePopularity: undefined }));
 }
 
 async function forCurrentLibrary(candidates: TrendingDTO[], ownedKeys: Set<string>): Promise<RecommendationResult> {
-  const items = candidates.filter((item) => !ownedKeys.has(ownedKey(item.tmdbId, item.mediaType))).slice(0, MAX_RESULTS);
+  const day = discoveryDay().day;
+  const items = candidates.filter((item) => !ownedKeys.has(ownedKey(item.tmdbId, item.mediaType)) && isRecommendationEligible(item, day)).slice(0, MAX_RESULTS);
   const personalized = items.length > 0;
   if (items.length < MAX_RESULTS) {
     const seen = new Set(items.map((item) => ownedKey(item.tmdbId, item.mediaType)));
-    for (const item of await trendingFallback(ownedKeys)) {
+    for (const item of await trendingFallback(ownedKeys, day)) {
       if (items.length === MAX_RESULTS) break;
       if (!seen.has(ownedKey(item.tmdbId, item.mediaType))) items.push(item);
     }
@@ -197,7 +199,7 @@ export async function getRecommendationsForUser(userId: string): Promise<Recomme
   const seeds = watched.slice(0, MAX_SEEDS);
 
   if (seeds.length === 0) {
-    return { items: await trendingFallback(ownedKeys), personalized: false };
+    return { items: await trendingFallback(ownedKeys, discoveryDay().day), personalized: false };
   }
 
   const collaborativeSeeds = watched.filter((item) => (item.rating ?? 0) >= 4).slice(0, MAX_COLLABORATIVE_SEEDS);
@@ -211,7 +213,8 @@ export async function getRecommendationsForUser(userId: string): Promise<Recomme
   if (hit?.signature === signature && hit.expiresAt > Date.now()) return forCurrentLibrary(hit.candidates, ownedKeys);
 
   const collaborative = await coLikes?.candidates(userId, collaborativeSeeds, ownedKeys) ?? [];
-  if (collaborative.filter((item) => !ownedKeys.has(ownedKey(item.tmdbId, item.mediaType))).length >= MIN_COLLABORATIVE_RESULTS) {
+  const day = discoveryDay().day;
+  if (collaborative.filter((item) => !ownedKeys.has(ownedKey(item.tmdbId, item.mediaType)) && isRecommendationEligible(item, day)).length >= MIN_COLLABORATIVE_RESULTS) {
     remember(userId, signature, collaborative);
     return forCurrentLibrary(collaborative, ownedKeys);
   }

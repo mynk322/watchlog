@@ -6,6 +6,7 @@ import { motion, useReducedMotion } from "framer-motion";
 import { ArrowRight, Heart, RotateCcw, SkipForward, Sparkles, ThumbsDown, Users } from "lucide-react";
 import { movieKey, type DiscoveryMovie, type TasteEntry } from "@/lib/discovery-types";
 import { rankBlendCandidates, parseTasteBlend, tasteCompatibility } from "@/lib/taste-blend";
+import { isRecommendationEligible } from "@/lib/pick-eligibility";
 import type { WatchCountry } from "@/lib/watch-providers";
 import { BlendTonightPicks } from "./blend-tonight-picks";
 import { MovieArt } from "./movie-art";
@@ -29,7 +30,7 @@ type Choice = { movie: DiscoveryMovie; action: "love" | "dislike" | "skip" };
 function BlendSession({ favourites, catalog, day, live }: { favourites: DiscoveryMovie[]; catalog: DiscoveryMovie[]; day: string; live: boolean }) {
   // Comparison is intentionally ephemeral: never read or write either person’s taste store/account.
   const sender = useMemo(() => favourites.map(movie => catalog.find(item => movieKey(item) === movieKey(movie)) ?? movie), [favourites, catalog]);
-  const deck = useMemo(() => [...new Map([...sender, ...catalog].map(movie => [movieKey(movie), movie])).values()], [sender, catalog]);
+  const deck = useMemo(() => [...new Map([...sender, ...catalog.filter(movie => isRecommendationEligible(movie, day))].map(movie => [movieKey(movie), movie])).values()], [sender, catalog, day]);
   const [started, setStarted] = useState(false);
   const [choices, setChoices] = useState<Choice[]>([]);
   const [finished, setFinished] = useState(false);
