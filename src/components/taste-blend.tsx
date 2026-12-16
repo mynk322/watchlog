@@ -6,6 +6,7 @@ import { motion, useReducedMotion } from "framer-motion";
 import { ArrowRight, Heart, RotateCcw, SkipForward, Sparkles, ThumbsDown, Users } from "lucide-react";
 import { movieKey, type DiscoveryMovie, type TasteEntry } from "@/lib/discovery-types";
 import { rankBlendCandidates, parseTasteBlend, tasteCompatibility } from "@/lib/taste-blend";
+import type { WatchCountry } from "@/lib/watch-providers";
 import { BlendTonightPicks } from "./blend-tonight-picks";
 import { MovieArt } from "./movie-art";
 import { MovieMeta } from "./movie-detail-dialog";
@@ -32,6 +33,7 @@ function BlendSession({ favourites, catalog, day, live }: { favourites: Discover
   const [started, setStarted] = useState(false);
   const [choices, setChoices] = useState<Choice[]>([]);
   const [finished, setFinished] = useState(false);
+  const [country, setCountry] = useState<WatchCountry>("IN");
   const [feedback, setFeedback] = useState("");
   const [locked, setLocked] = useState(false);
   const lock = useRef(false);
@@ -72,7 +74,7 @@ function BlendSession({ favourites, catalog, day, live }: { favourites: Discover
       <div className="blend-rating-footer"><button className="text-link" disabled={!choices.length || locked} onClick={undo}><RotateCcw size={15}/>Undo</button><button className="text-link" disabled={locked} onClick={() => setFinished(true)}>{entries.length >= 3 ? "See our match" : "See picks without a score"}<ArrowRight size={16}/></button></div>
     </section> : <>
       <section className="blend-result" aria-labelledby="blend-result-title"><p className="eyebrow">Different favourites. Shared possibilities.</p><h1 id="blend-result-title">{score === null ? "A place to start, together." : "Here’s your taste match."}</h1>{score !== null ? <><div className="blend-score"><strong>{score}<span>%</span></strong><span>taste compatibility</span></div><p>{score >= 75 ? "Plenty of common ground for a good movie night." : score >= 40 ? "A little overlap. A little discovery. That’s a good mix." : "Different tastes? Meet in the middle for tonight."}</p><small>An early estimate from {entries.length} ratings: agreement on favourites and genre overlap. Not a verdict on your friendship.</small></> : <p>We need at least 3 ratings with shared-film or genre information for a score. Your picks below are a starting point, not a measured match.</p>}<button className="text-link" onClick={() => { setFinished(false); if (!movie) setChoices([]); }}>Keep rating <ArrowRight size={16}/></button></section>
-      <section className="blend-picks" aria-labelledby="blend-picks-title"><p className="eyebrow">Less deciding. More watching.</p><h2 id="blend-picks-title">A pick for both of us tonight.</h2><p>Two tastes, equal say. Only films with confirmed at-home streaming, rental or purchase offers — never theatrical-only picks. Films either of you rated stay out.</p>{!live && <p className="blend-source">From Watchlog’s starter collection · live discovery unavailable</p>}<BlendTonightPicks ranked={ranked}/></section>
+      <section className="blend-picks" aria-labelledby="blend-picks-title"><p className="eyebrow">Less deciding. More watching.</p><h2 id="blend-picks-title">A pick for both of us tonight.</h2><p>Two tastes, equal say. Only films with confirmed at-home streaming, rental or purchase offers — never theatrical-only picks. Films either of you rated stay out.</p>{!live && <p className="blend-source">From Watchlog’s starter collection · live discovery unavailable</p>}<BlendTonightPicks ranked={ranked} country={country} onCountryChange={setCountry}/></section>
     </>}
     <p className="blend-privacy">Just this comparison. Your friend’s favourites and your ratings here never enter your personal profile. Refreshing clears your ratings.</p>
     <Link className="text-link blend-own-taste" href="/taste">Explore my own taste <ArrowRight size={16}/></Link>

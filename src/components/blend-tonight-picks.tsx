@@ -9,13 +9,12 @@ import { MovieArt } from "./movie-art";
 import { MovieMeta } from "./movie-detail-dialog";
 import { ProviderAttribution, TmdbAttribution } from "./streaming-provider";
 
-export function BlendTonightPicks({ ranked }: { ranked: DiscoveryMovie[] }) {
-  // This comparison's country is ephemeral too: no profile/preferences are read or changed.
-  const [country, setCountry] = useState<WatchCountry>("IN");
+export function BlendTonightPicks({ ranked, country, onCountryChange }: { ranked: DiscoveryMovie[]; country: WatchCountry; onCountryChange: (country: WatchCountry) => void }) {
+  // The parent comparison retains country across extra ratings, never in a profile/store.
   const [retry, setRetry] = useState(0);
   return <>
     <label className="blend-country">Watching together in
-      <select value={country} onChange={event => { if (isWatchCountry(event.target.value)) setCountry(event.target.value); }}>
+      <select value={country} onChange={event => { if (isWatchCountry(event.target.value)) onCountryChange(event.target.value); }}>
         {Object.entries(WATCH_COUNTRIES).map(([code, name]) => <option key={code} value={code}>{name}</option>)}
       </select>
     </label>
