@@ -1,0 +1,49 @@
+import { afterEach, expect, it, vi } from "vitest";
+import { getWatchAvailability, getWatchServices } from "./tmdb-watch-providers";
+
+afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
+
+it("uses exact country availability, reuses title lookups across countries, and separates rent/buy", async () => {
+  vi.stubEnv("TMDB_API_KEY", "unit-test-placeholder");
+  const fetchMock = vi.fn().mockResolvedValue(Response.json({ results: {
+    IN: { link: "https://www.themoviedb.org/movie/101/watch?locale=IN", flatrate: [{ provider_id: 8, provider_name: "Netflix" }], rent: [{ provider_id: 2, provider_name: "Apple TV Store" }] },
+    US: { free: [{ provider_id: 9, provider_name: "Free service" }] },
+  } }));
+  vi.stubGlobal("fetch", fetchMock);
+  const india = await getWatchAvailability(101, "MOVIE", "IN");
+  const usa = await getWatchAvailability(101, "MOVIE", "US");
+  const japan = await getWatchAvailability(101, "MOVIE", "JP");
+  expect(india.subscription).toEqual([{ id: 8, name: "Netflix" }]);
+  expect(india.rent).toEqual([{ id: 2, name: "Apple TV Store" }]);
+  expect(usa.subscription).toEqual([]);
+  expect(usa.free).toEqual([{ id: 9, name: "Free service" }]);
+  expect(japan).toMatchObject({ status: "available", subscription: [], free: [], link: null });
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+});
+
+it("degrades without configuration and never makes a request", async () => {
+  vi.stubEnv("TMDB_API_KEY", "");
+  const fetchMock = vi.fn(); vi.stubGlobal("fetch", fetchMock);
+  expect(await getWatchAvailability(202, "MOVIE", "IN")).toMatchObject({ status: "unavailable" });
+  expect(await getWatchServices("IN")).toEqual({ status: "unavailable", services: [] });
+  expect(fetchMock).not.toHaveBeenCalled();
+});
+
+it("does not cache failures, supports TV, and strips non-TMDB links", async () => {
+  vi.stubEnv("TMDB_API_KEY", "unit-test-placeholder");
+  const fetchMock = vi.fn().mockResolvedValueOnce(new Response(null, { status: 503 }))
+    .mockResolvedValueOnce(Response.json({ results: { GB: { link: "https://untrusted.example/", ads: [{ provider_id: 5, provider_name: "Channel 5" }] } } }));
+  vi.stubGlobal("fetch", fetchMock);
+  expect(await getWatchAvailability(303, "TV", "GB")).toMatchObject({ status: "unavailable" });
+  expect(await getWatchAvailability(303, "TV", "GB")).toMatchObject({ status: "available", link: null, ads: [{ id: 5, name: "Channel 5" }] });
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+  expect(fetchMock.mock.calls[1][0]).toContain("/tv/303/watch/providers");
+});
+
+it("gets the country-specific service catalog using existing TMDB configuration", async () => {
+  vi.stubEnv("TMDB_API_KEY", "unit-test-placeholder");
+  const fetchMock = vi.fn().mockResolvedValue(Response.json({ results: [{ provider_id: 8, provider_name: "Netflix" }, { provider_id: 8, provider_name: "Netflix" }] }));
+  vi.stubGlobal("fetch", fetchMock);
+  expect(await getWatchServices("CA")).toEqual({ status: "available", services: [{ id: 8, name: "Netflix" }] });
+  expect(fetchMock.mock.calls[0][0]).toContain("watch_region=CA");
+});
