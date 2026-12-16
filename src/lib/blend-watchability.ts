@@ -32,7 +32,7 @@ export async function loadWatchableBlend(ranked: DiscoveryMovie[], country: Watc
   const candidates = ranked.slice(0, 80);
   try {
     for (let i = 0; i < candidates.length; i += 20) {
-      signal.throwIfAborted();
+      if (signal.aborted) throw new Error("Lookup cancelled");
       const keys = candidates.slice(i, i + 20).map(movieKey);
       const response = await fetch(`/api/discovery/providers?country=${country}&titles=${encodeURIComponent(keys.join(","))}`, { signal });
       if (!response.ok) throw new Error("Availability unavailable");

@@ -30,9 +30,14 @@ function WatchableResults({ ranked, country, onRetry }: { ranked: DiscoveryMovie
   const [selected, setSelected] = useState<DiscoveryMovie | null>(null);
   useEffect(() => {
     const controller = new AbortController();
-    const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(30000)]);
-    void loadWatchableBlend(ranked, country, signal).then(data => { if (!controller.signal.aborted) setResult(data); });
-    return () => controller.abort();
+    let active = true;
+    // Safari 16 has AbortController, but not AbortSignal.any. A timeout is still a
+    // completed (failed-closed) lookup, unlike unmounting or changing country.
+    const timeout = setTimeout(() => controller.abort(), 30000);
+    void loadWatchableBlend(ranked, country, controller.signal)
+      .then(data => { if (active) setResult(data); })
+      .finally(() => clearTimeout(timeout));
+    return () => { active = false; clearTimeout(timeout); controller.abort(); };
   }, [ranked, country]);
   if (!result) return <p className="blend-availability-status" role="status">Checking at-home offers in {WATCH_COUNTRIES[country]}…</p>;
   return <>
