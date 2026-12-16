@@ -5,6 +5,7 @@ import { STARTER_CATALOG } from "./starter-catalog";
 import { rankDiscovery } from "./discovery-ranking";
 import { GET } from "@/app/api/discovery/day/route";
 import { movieKey } from "./discovery-types";
+import { mergeTasteEntries } from "./discovery-store";
 
 const day = "2026-12-16";
 const ranked = rankDiscovery(STARTER_CATALOG, [], "For you", day);
@@ -48,6 +49,17 @@ describe("daily edit", () => {
     expect(staleRemount).toBe(today);
     expect(createDailyDrop(staleRemount, "2026-12-17", ranked.slice(6))).toBe(today);
     expect(dropStreak(staleRemount.days, "2026-12-17")).toEqual({ total: 2, best: 2, current: 2 });
+  });
+
+  it("excludes pending guest feedback from the first account drop while account choices win", () => {
+    const guest = ranked.slice(0, 3).map((movie, index) => ({ movie, action: ["seen", "save", "pass"][index] as "seen" | "save" | "pass", updatedAt: day }));
+    const account = [{ ...guest[0], action: "love" as const }];
+    const pending = mergeTasteEntries(guest, account, []);
+    expect(pending.find(e => movieKey(e.movie) === movieKey(guest[0].movie))?.action).toBe("love");
+    const drop = createDailyDrop(null, day, rankDiscovery(STARTER_CATALOG, pending, "For you", day));
+    expect(drop.picks).toHaveLength(3);
+    expect(drop.picks.some(m => guest.some(e => movieKey(e.movie) === movieKey(m)))).toBe(false);
+    expect(createDailyDrop(drop, day, rankDiscovery(STARTER_CATALOG, pending, "For you", day))).toBe(drop);
   });
 
   it("preserves total visits and best streak after a gap; duplicate/future days cannot inflate it", () => {
