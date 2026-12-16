@@ -41,6 +41,14 @@ it("keeps weak matches below better picks without admitting junk on Netflix or i
   expect(discoveryShelf(ranked, DEFAULT_DISCOVERY_FILTERS, day, availability, [8], true).items).toEqual([film, weak]);
 });
 
+it("uses the current rating rather than the cached rating to prioritize strong matches", () => {
+  const loves = [{ movie: { ...film, tmdbId: 999989 }, action: "love" as const, updatedAt: day }];
+  const staleHigh = { ...film, tmdbId: 999988, voteAverage: 8, dailyVoteAverage: 6.5, popularity: 350 };
+  const currentHigh = { ...film, voteAverage: 6.5, dailyVoteAverage: 8 };
+  expect(rankDiscovery([staleHigh, currentHigh], loves, "For you", day)[0]).toBe(staleHigh);
+  expect(rankDiscoveryPicks([staleHigh, currentHigh], loves, "For you", day)).toEqual([currentHigh, staleHigh]);
+});
+
 it("opens with the recognizable starter cards both online and offline and skips non-film or genreless cards", () => {
   const niche = { ...film, voteCount: 5000 };
   const tv = { ...film, tmdbId: 1000000, mediaType: "TV" as const, voteCount: 10000 };
