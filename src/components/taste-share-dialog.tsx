@@ -66,9 +66,11 @@ export function TasteShareDialog({ movies, genres, onClose }: { movies: Discover
       <div className="taste-share-preview">{asset ? <a href={asset.url} target="_blank" rel="noopener noreferrer" aria-label="Open full-size taste card"><Image unoptimized loading="eager" src={asset.url} width={1080} height={1920} alt={`My taste card: ${snapshot.movies.map(movie => movie.title).join(", ")}. ${snapshot.genres.join(", ")}.`}/></a> : <p role="status">{error || "Making your taste card…"}</p>}</div>
       {asset && <p className="taste-share-hint">Tap the image to see it full-size.</p>}
       <p className="taste-share-privacy">The invite includes only these {snapshot.movies.length} favourites and their genres. Anyone with the link can compare. No account details or library history; your tastes stay separate.</p>
+    </div>
+    <footer className="taste-share-footer">
       <div className="taste-share-actions">{asset?.canShare && <button className="primary-button" onClick={shareImage}><Share2 size={17}/>Share image</button>}<button className={asset?.canShare ? "secondary-button" : "primary-button"} disabled={!asset} onClick={download}><Download size={17}/>Download image</button><button className="secondary-button" onClick={copyInvite}><Copy size={17}/>Copy invite</button></div>
       <p className="taste-share-status" role="status">{status}</p>
       {manualCopy && <textarea ref={copyField} readOnly rows={4} value={invite} aria-label="Taste invite to copy" className="taste-share-copy"/>}
-    </div>
+    </footer>
   </dialog>;
 }

@@ -24,6 +24,10 @@
 .drop-milestone-track { display: flex; gap: 4px; margin-top: 7px; }
 .drop-milestone-track i { width: 26px; height: 3px; border-radius: 2px; background: var(--border); }
 .drop-milestone-track i.earned { background: var(--accent); }
+.drop-milestone-group { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.drop-taste-note { padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); display: flex; flex-direction: column; gap: 6px; }
+.drop-taste-note p { margin: 0; color: var(--muted); font-size: 11px; line-height: 1.5; }
+.drop-taste-note .text-link { align-self: flex-start; font-size: 11px; color: var(--accent); min-height: 32px; }
 .drop-footnote { margin-top: 16px; color: var(--muted); font-size: 10px; line-height: 1.7; }
 @media (max-width: 900px) {
   .drop-pick { display: flex; flex-direction: column; align-items: stretch; gap: 0; }
