@@ -79,3 +79,18 @@ export function mergeTasteEntries(library: TasteEntry[], account: TasteEntry[], 
   }
   return [...all.values()];
 }
+
+export function guestTasteImport(batch: TasteEntry[], library: DiscoveryMovie[], account: TasteEntry[]) {
+  const titles = new Set(library.map(movieKey));
+  const signals = new Set(account.map(entry => movieKey(entry.movie)));
+  // A diary can accompany a historical Title without changing that Title's rating.
+  return batch.filter(entry => !signals.has(movieKey(entry.movie)) && (!titles.has(movieKey(entry.movie)) || !!entry.watchLog));
+}
+
+export function confirmedGuestImports(batch: TasteEntry[], accepted: TasteEntry[]) {
+  return batch.filter(entry => {
+    if (!entry.watchLog) return true; // Preserve the existing account-wins policy for plain choices.
+    const log = accepted.find(item => movieKey(item.movie) === movieKey(entry.movie))?.watchLog;
+    return !!log && log.reaction === entry.watchLog.reaction && log.note === entry.watchLog.note && log.loggedAt === entry.watchLog.loggedAt;
+  });
+}
