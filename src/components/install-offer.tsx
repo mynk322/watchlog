@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
+import Link from "next/link";
 import { Download, Share2, X } from "lucide-react";
 import { canOfferInstall, INSTALL_OFFER_KEY, isIosSafari, readInstallHistory, visitInstallHistory } from "@/lib/install-offer";
 import "./install-offer.css";
@@ -11,7 +12,7 @@ interface InstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
 }
 
-export function InstallOffer() {
+export function InstallOffer({ authEnabled }: { authEnabled: boolean }) {
   const pathname = usePathname();
   const discoveryPage = ["/", "/swipe", "/library", "/taste"].includes(pathname);
   const [{ ratingCount, interacted }, setEngagement] = useState({ ratingCount: 0, interacted: false });
@@ -107,6 +108,7 @@ export function InstallOffer() {
     </div>
     {instructions ? <ol className="install-steps"><li>Open Safari’s <strong>Share <Share2 size={14} aria-label="Share icon"/></strong> menu (it may be inside <strong>More ···</strong>).</li><li>Choose <strong>Add to Home Screen</strong>, keep <strong>Open as Web App</strong> on if shown, then tap <strong>Add</strong>.</li></ol>
       : <p>Keep your daily three and watchlist on your home screen. Opens like an app. No notifications.</p>}
+    {available === "ios" && <p className="install-storage-note">Safari’s guest taste and watchlist may not carry into the home-screen app. {authEnabled ? <><Link href="/sign-in" onClick={() => setVisible(false)}>Sign in first</Link> to keep your choices across both.</> : "Your browser choices stay here; the app may start fresh."}</p>}
     {error && <p role="status">{error}</p>}
     <div className="install-actions">
       <button className="install-primary" disabled={busy} onClick={() => { if (instructions) setVisible(false); else void install(); }}>{instructions ? "Got it" : <><Download size={16}/>{busy ? "Opening…" : "Add Watchlog"}</>}</button>
