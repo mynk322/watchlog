@@ -112,6 +112,8 @@ export function WatchAvailability({ movie, detailed = false }: { movie: Discover
     { label: "Subscription", providers: item.subscription }, { label: "Free", providers: item.free }, { label: "With ads", providers: item.ads },
     ...(detailed ? [{ label: "Rent", providers: item.rent }, { label: "Buy", providers: item.buy }] : []),
   ].filter(group => group.providers.length) : [];
+  // Cards show confirmed offers only; keep unavailable/retry messaging in details.
+  if (!detailed && (!item || item.status !== "available" || !groups.length)) return null;
   return <div className={`watch-availability${detailed ? " watch-availability-detail" : ""}`}>
     {detailed && <h3>Where to watch in {countryName}</h3>}
     {!item ? <p>Checking streams in {countryName}…</p> : item.status === "unavailable" ? <p>Streaming availability unavailable.</p> : groups.length ? <>{groups.map(group => <p key={group.label}><span>{group.label}</span> {group.providers.map(provider => <a className={preferences.services.includes(provider.id) ? "provider-match" : undefined} key={provider.id} href={watchUrl} target="_blank" rel="noopener noreferrer">{provider.name}</a>)}</p>)}</> : <p>{item.rent.length || item.buy.length ? "Rent / buy only" : "No streams listed"} in {countryName}.</p>}

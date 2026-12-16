@@ -1,3 +1,6 @@
+Lesser-known guest picks: public TMDB movie-detail metadata verified 2026-12-16.
+https://developer.themoviedb.org/reference/movie-details
+Movie IDs: 805627, 513434, 414453, 2056, 453278, 653664, 916405.
 Watchlog starter collection — metadata and image attribution
 
 Movie metadata and artwork: The Movie Database (TMDB), https://www.themoviedb.org/
@@ -14,5 +17,8 @@ Additional film-data snapshot: There's nothing to watch (gnovotny/nothing-to-wat
 https://github.com/gnovotny/nothing-to-watch/blob/6b0e4f0d143e233434597876b4d3a7ecb69774f3/public/json/0.json
 Copyright (c) 2025 There's nothing to watch.
 Adapted selection and field projection, with manually maintained runtime for the original starter films.
+Additional exact runtimes verified against TMDB movie detail metadata on 2026-12-16:
+https://developer.themoviedb.org/reference/movie-details
+Movie IDs: 862, 8587, 808, 447332, 425, 19908, 49047, 240832, 863, 809.
 Film data is made available under the Open Data Commons Attribution License (ODC-By) v1.0:
 https://opendatacommons.org/licenses/by/1-0/

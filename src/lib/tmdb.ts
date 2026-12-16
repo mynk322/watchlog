@@ -369,6 +369,10 @@ const DISCOVERY_LISTS: Record<string, string>[] = [
   { with_genres: "878|9648|14" },
   { with_genres: "53|80|28" },
   { "with_runtime.lte": "119" },
+  ...Array.from({ length: 2 }, (_, index) => ({
+    page: String(index + 1), sort_by: "vote_count.desc",
+    "vote_count.gte": "100", "vote_count.lte": "1500", "vote_average.gte": "7", "with_release_type": "3|4|5|6",
+  })),
 ];
 
 let discoveryCache: { until: number; items: Promise<TmdbListItem[]> } | undefined;

@@ -45,6 +45,7 @@ export interface SearchResultDTO {
   mediaType: MediaType;
   title: string;
   releaseYear: number | null;
+  releaseDate?: string | null;
   posterUrl: string | null;
   backdropUrl: string | null;
   overview: string;
