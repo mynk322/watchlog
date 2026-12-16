@@ -1,11 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { motion, useReducedMotion } from "framer-motion";
-import { ArrowRight, ExternalLink, Heart, RotateCcw, SkipForward, Sparkles, ThumbsDown, Users, X } from "lucide-react";
+import { ArrowRight, Heart, RotateCcw, SkipForward, Sparkles, ThumbsDown, Users } from "lucide-react";
 import { movieKey, type DiscoveryMovie, type TasteEntry } from "@/lib/discovery-types";
-import { blendTonight, parseTasteBlend, tasteCompatibility } from "@/lib/taste-blend";
+import { rankBlendCandidates, parseTasteBlend, tasteCompatibility } from "@/lib/taste-blend";
+import type { WatchCountry } from "@/lib/watch-providers";
+import { BlendTonightPicks } from "./blend-tonight-picks";
 import { MovieArt } from "./movie-art";
 import { MovieMeta } from "./movie-detail-dialog";
 import "./taste-blend.css";
@@ -31,7 +33,7 @@ function BlendSession({ favourites, catalog, day, live }: { favourites: Discover
   const [started, setStarted] = useState(false);
   const [choices, setChoices] = useState<Choice[]>([]);
   const [finished, setFinished] = useState(false);
-  const [selected, setSelected] = useState<DiscoveryMovie | null>(null);
+  const [country, setCountry] = useState<WatchCountry>("IN");
   const [feedback, setFeedback] = useState("");
   const [locked, setLocked] = useState(false);
   const lock = useRef(false);
@@ -40,7 +42,7 @@ function BlendSession({ favourites, catalog, day, live }: { favourites: Discover
   const entries: TasteEntry[] = choices.filter(choice => choice.action !== "skip").map(choice => ({ movie: choice.movie, action: choice.action === "love" ? "love" : "dislike", updatedAt: "" }));
   const movie = deck.find(item => !choices.some(choice => movieKey(choice.movie) === movieKey(item)));
   const score = tasteCompatibility(sender, entries);
-  const picks = useMemo(() => blendTonight(catalog, sender, choices.filter(choice => choice.action !== "skip").map(choice => ({ movie: choice.movie, action: choice.action === "love" ? "love" : "dislike", updatedAt: "" })), day), [catalog, sender, choices, day]);
+  const ranked = useMemo(() => rankBlendCandidates(catalog, sender, choices.filter(choice => choice.action !== "skip").map(choice => ({ movie: choice.movie, action: choice.action === "love" ? "love" : "dislike", updatedAt: "" })), day), [catalog, sender, choices, day]);
 
   async function choose(action: Choice["action"]) {
     if (!movie || lock.current) return;
@@ -72,24 +74,10 @@ function BlendSession({ favourites, catalog, day, live }: { favourites: Discover
       <div className="blend-rating-footer"><button className="text-link" disabled={!choices.length || locked} onClick={undo}><RotateCcw size={15}/>Undo</button><button className="text-link" disabled={locked} onClick={() => setFinished(true)}>{entries.length >= 3 ? "See our match" : "See picks without a score"}<ArrowRight size={16}/></button></div>
     </section> : <>
       <section className="blend-result" aria-labelledby="blend-result-title"><p className="eyebrow">Different favourites. Shared possibilities.</p><h1 id="blend-result-title">{score === null ? "A place to start, together." : "Here’s your taste match."}</h1>{score !== null ? <><div className="blend-score"><strong>{score}<span>%</span></strong><span>taste compatibility</span></div><p>{score >= 75 ? "Plenty of common ground for a good movie night." : score >= 40 ? "A little overlap. A little discovery. That’s a good mix." : "Different tastes? Meet in the middle for tonight."}</p><small>An early estimate from {entries.length} ratings: agreement on favourites and genre overlap. Not a verdict on your friendship.</small></> : <p>We need at least 3 ratings with shared-film or genre information for a score. Your picks below are a starting point, not a measured match.</p>}<button className="text-link" onClick={() => { setFinished(false); if (!movie) setChoices([]); }}>Keep rating <ArrowRight size={16}/></button></section>
-      <section className="blend-picks" aria-labelledby="blend-picks-title"><p className="eyebrow">Less deciding. More watching.</p><h2 id="blend-picks-title">A pick for both of us tonight.</h2><p>Two tastes, equal say. We balance each person’s recommendations and leave out films either of you rated.</p>{!live && <p className="blend-source">From Watchlog’s starter collection · live discovery unavailable</p>}<div className="blend-pick-grid">{picks.map((item, index) => <button key={movieKey(item)} className="blend-pick" onClick={() => setSelected(item)} aria-label={`Details for ${item.title}`}><div className="blend-pick-art"><MovieArt movie={item}/><span>{index === 0 ? "Tonight’s pick" : `0${index + 1}`}</span></div><h3>{item.title}</h3><p>{item.releaseYear} · {item.genres.slice(0, 2).join(" / ") || "Discover"}</p></button>)}</div>{!picks.length && <div className="blend-empty"><p>You’ve rated this whole collection. Try again with a few different ratings.</p><button className="secondary-button" onClick={() => { setChoices([]); setFinished(false); }}>Start over</button></div>}</section>
+      <section className="blend-picks" aria-labelledby="blend-picks-title"><p className="eyebrow">Less deciding. More watching.</p><h2 id="blend-picks-title">A pick for both of us tonight.</h2><p>Two tastes, equal say. Only films with confirmed at-home streaming, rental or purchase offers — never theatrical-only picks. Films either of you rated stay out.</p>{!live && <p className="blend-source">From Watchlog’s starter collection · live discovery unavailable</p>}<BlendTonightPicks ranked={ranked} country={country} onCountryChange={setCountry}/></section>
     </>}
     <p className="blend-privacy">Just this comparison. Your friend’s favourites and your ratings here never enter your personal profile. Refreshing clears your ratings.</p>
     <Link className="text-link blend-own-taste" href="/taste">Explore my own taste <ArrowRight size={16}/></Link>
     <p className="sr-only" role="status">{feedback}</p>
-    {selected && <BlendMovieDialog movie={selected} onClose={() => setSelected(null)}/>}
   </div>;
-}
-
-function BlendMovieDialog({ movie, onClose }: { movie: DiscoveryMovie; onClose: () => void }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  useEffect(() => {
-    const element = dialog.current;
-    const previous = document.activeElement as HTMLElement | null;
-    const overflow = document.body.style.overflow;
-    element?.showModal();
-    document.body.style.overflow = "hidden";
-    return () => { document.body.style.overflow = overflow; element?.close(); previous?.focus(); };
-  }, []);
-  return <dialog ref={dialog} className="movie-dialog" aria-labelledby="blend-movie-title" onCancel={onClose} onClick={event => { if (event.target === event.currentTarget) onClose(); }}><div className="dialog-inner"><div className="dialog-art"><MovieArt movie={movie} backdrop eager/><button autoFocus className="icon-button close-dialog" onClick={onClose} aria-label="Close movie details"><X size={20}/></button></div><div className="dialog-copy"><p className="eyebrow">Your movie night shortlist</p><h2 id="blend-movie-title">{movie.title}</h2><MovieMeta movie={movie}/><p className="movie-synopsis">{movie.overview || "Open TMDB for the full story and more details about this title."}</p><div className="genre-chips">{movie.genres.map(genre => <span key={genre}>{genre}</span>)}</div><a className="watch-link" href={`https://www.themoviedb.org/${movie.mediaType === "TV" ? "tv" : "movie"}/${movie.tmdbId}/watch?locale=IN`} target="_blank" rel="noopener noreferrer">Check where to watch in India <ExternalLink size={15}/></a><p className="provider-note">Availability via TMDB / JustWatch. Services and prices may change.</p></div></div></dialog>;
 }

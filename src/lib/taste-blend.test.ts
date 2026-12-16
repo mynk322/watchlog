@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { STARTER_CATALOG } from "./starter-catalog";
 import { movieKey, type DiscoveryMovie, type TasteEntry } from "./discovery-types";
-import { blendTonight, parseTasteBlend, tasteBlendUrl, tasteCompatibility } from "./taste-blend";
+import { rankBlendCandidates, parseTasteBlend, tasteBlendUrl, tasteCompatibility } from "./taste-blend";
 
 const movie = (id: number, genres = ["Drama"]): DiscoveryMovie => ({ ...STARTER_CATALOG[0], tmdbId: id, genres });
 const entry = (movie: DiscoveryMovie, action: TasteEntry["action"] = "love"): TasteEntry => ({ movie, action, updatedAt: "" });
@@ -50,16 +50,16 @@ describe("a balanced shortlist", () => {
     const sender = STARTER_CATALOG.slice(0, 3);
     const recipient = [entry(STARTER_CATALOG[3]), entry(STARTER_CATALOG[4], "dislike"), entry(STARTER_CATALOG[5], "pass")];
     const before = JSON.stringify({ sender, recipient, catalog: STARTER_CATALOG });
-    const picks = blendTonight(STARTER_CATALOG, sender, recipient, "2026-12-16");
+    const picks = rankBlendCandidates(STARTER_CATALOG, sender, recipient, "2026-12-16");
     const excluded = [...sender, ...recipient.slice(0, 2).map(item => item.movie)].map(movieKey);
-    expect(picks).toHaveLength(6);
-    expect(new Set(picks.map(movieKey)).size).toBe(6);
+    expect(picks.length).toBeGreaterThan(6);
+    expect(new Set(picks.map(movieKey)).size).toBe(picks.length);
     expect(picks.every(item => !excluded.includes(movieKey(item)))).toBe(true);
-    expect(blendTonight(STARTER_CATALOG, sender, recipient, "2026-12-16")).toEqual(picks);
+    expect(rankBlendCandidates(STARTER_CATALOG, sender, recipient, "2026-12-16")).toEqual(picks);
     expect(JSON.stringify({ sender, recipient, catalog: STARTER_CATALOG })).toBe(before);
   });
   it("returns no invented films when the collection is exhausted", () => {
     const catalog = [movie(1), movie(2)];
-    expect(blendTonight(catalog, [movie(1)], [entry(movie(2))], "2026-12-16")).toEqual([]);
+    expect(rankBlendCandidates(catalog, [movie(1)], [entry(movie(2))], "2026-12-16")).toEqual([]);
   });
 });
