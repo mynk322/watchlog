@@ -90,7 +90,7 @@ function DiscoveryWorkspaceContent({ initialView, catalog, library, signedIn, au
   useEffect(() => {
     if (!notice) return;
     function dismissOnOutsideTap(event: PointerEvent) {
-      if (event.target instanceof Element && event.target.closest(".toast")) return;
+      if (event.target instanceof Element && (event.target.closest(".toast") || event.target.closest("dialog[open]"))) return;
       if (noticeTimer.current) clearTimeout(noticeTimer.current);
       setNotice("");
     }
