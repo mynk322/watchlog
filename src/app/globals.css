@@ -149,6 +149,25 @@ body {
 .planner-schedule { display: grid; gap: 11px; width: 235px; max-width: 100%; }
 .planner-feedback { margin-top: 14px; font-size: 12px; line-height: 1.6; }
 .planner-confirmation { margin: 0 0 24px; padding: 16px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); font-size: 12px; line-height: 1.6; }
+
+.taste-share-dialog { position: fixed; inset: 0; margin: auto; width: 520px; max-width: calc(100vw - 24px); max-height: 92dvh; color: var(--foreground); background: var(--surface); border: 1px solid var(--border); border-radius: 18px; padding: 0; overflow: auto; }
+.taste-share-dialog::backdrop { background: rgb(0 0 0 / .78); }
+.taste-share-dialog > header { position: sticky; z-index: 1; top: 0; display: flex; justify-content: space-between; align-items: flex-start; gap: 14px; padding: 22px 22px 16px; background: var(--surface); border-bottom: 1px solid var(--border); }
+.taste-share-dialog h2 { font-size: 24px; font-weight: 650; line-height: 1.15; letter-spacing: -.6px; margin-top: 7px; }
+.taste-share-dialog .icon-button { flex-shrink: 0; }
+.taste-share-content { padding: 18px 22px max(18px, env(safe-area-inset-bottom)); }
+.taste-share-intro { color: var(--muted); font-size: 13px; line-height: 1.6; margin-bottom: 16px; }
+.taste-share-preview { display: grid; place-items: center; min-height: 140px; background: #101314; border-radius: 12px; overflow: hidden; }
+.taste-share-preview > p { color: #dce4df; padding: 24px; font-size: 14px; line-height: 1.6; }
+.taste-share-preview a { display: flex; justify-content: center; max-width: 100%; }
+.taste-share-preview img { display: block; max-height: 48dvh; width: auto; max-width: 100%; height: auto; object-fit: contain; }
+.taste-share-hint, .taste-share-privacy { color: var(--muted); font-size: 11px; line-height: 1.6; margin-top: 10px; }
+.taste-share-actions { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 18px; }
+.taste-share-actions button { flex: 1 1 150px; min-height: 44px; white-space: nowrap; }
+.taste-share-status { min-height: 18px; font-size: 12px; line-height: 1.6; margin-top: 12px; }
+.dialog-share-status { margin-top: 12px; font-size: 12px; line-height: 1.6; }
+.taste-share-dialog > header .icon-button { min-width: 44px; min-height: 44px; }
+.taste-share-copy { display: block; width: 100%; margin-top: 10px; padding: 12px; color: var(--foreground); background: var(--background); border: 1px solid var(--border); border-radius: 8px; font-size: 16px; line-height: 1.5; }
 @media (max-width: 760px) {
   .planner-heading { grid-template-columns: 35px minmax(0,1fr); gap: 12px; }
   .planner-heading>.secondary-button { grid-column: 1/-1; justify-self: start; margin-top: 3px; }

@@ -3,9 +3,11 @@ import { authConfigured } from "@/lib/app-mode";
 import { STARTER_CATALOG } from "@/lib/starter-catalog";
 import { movieKey, type DiscoveryLibraryItem, type DiscoveryMovie, type TasteEntry } from "@/lib/discovery-types";
 import { parseTasteEntry } from "@/lib/discovery-validation";
+import { resolveSharedFilm } from "@/lib/shared-film";
 import { DiscoveryWorkspace, type DiscoveryView } from "./discovery-workspace";
 
-export async function DiscoveryPage({ view = "discover" }: { view?: DiscoveryView }) {
+export async function DiscoveryPage({ view = "discover", sharedKey }: { view?: DiscoveryView; sharedKey?: string }) {
+  const rankingDay = new Date().toISOString().slice(0, 10);
   const enabled = authConfigured();
   const { userId } = enabled ? await auth() : { userId: null };
   let library: DiscoveryLibraryItem[] = [];
@@ -69,5 +71,6 @@ export async function DiscoveryPage({ view = "discover" }: { view?: DiscoveryVie
       live = fresh.length > 0 || broad.length > 0;
     } catch { /* An editorial shelf remains useful during an upstream outage. */ }
   }
-  return <DiscoveryWorkspace key={userId ?? "guest"} storageScope={userId ?? undefined} initialTaste={initialTaste} initialView={view} catalog={catalog} library={library} signedIn={!!userId} authEnabled={enabled} live={live} libraryUnavailable={libraryUnavailable} />;
+  const sharedMovie = await resolveSharedFilm(sharedKey, catalog, !!userId);
+  return <DiscoveryWorkspace key={userId ?? "guest"} storageScope={userId ?? undefined} rankingDay={rankingDay} sharedMovie={sharedMovie} initialTaste={initialTaste} initialView={view} catalog={catalog} library={library} signedIn={!!userId} authEnabled={enabled} live={live} libraryUnavailable={libraryUnavailable} />;
 }
