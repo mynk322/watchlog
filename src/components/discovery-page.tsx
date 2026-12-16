@@ -25,11 +25,12 @@ export async function DiscoveryPage({ view = "discover", sharedKey }: { view?: D
       initialTaste = signals.map(s => parseTasteEntry({ movie: s.movie, action: s.action, updatedAt: s.updatedAt.toISOString() })).filter((e): e is TasteEntry => e !== null);
     } catch { libraryUnavailable = true; }
   }
-  if (process.env.DATABASE_URL && process.env.TMDB_API_KEY) {
+  if (process.env.TMDB_API_KEY) {
     try {
       const { getDiscoveryCandidates } = await import("@/lib/tmdb");
       const [primary, wider] = await Promise.all([
         (async () => {
+          if (!process.env.DATABASE_URL) return [];
           try {
             if (userId) return (await (await import("@/lib/recommendations")).getRecommendationsForUser(userId)).items;
             return (await import("@/lib/trending")).getTrendingItems();

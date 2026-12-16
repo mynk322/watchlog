@@ -1,20 +1,18 @@
 import { describe, it, expect, beforeEach, vi, type Mock } from "vitest";
 
 vi.mock("@/lib/prisma", () => ({ prisma: { title: { findMany: vi.fn() }, review: { findMany: vi.fn() }, tasteSignal: { findMany: vi.fn() } } }));
-vi.mock("@/lib/tmdb", () => ({ getRecommendations: vi.fn() }));
-vi.mock("@/lib/trending", () => ({ getTrendingItems: vi.fn() }));
+vi.mock("@/lib/tmdb", () => ({ getRecommendations: vi.fn(), getTrending: vi.fn(), getListItemDetails: vi.fn() }));
 vi.mock("@/lib/co-likes", () => ({ getCoLikeIndex: vi.fn().mockResolvedValue({ version: 1, candidates: () => [] }) }));
 
 import { prisma } from "@/lib/prisma";
-import { getRecommendations } from "@/lib/tmdb";
-import { getTrendingItems } from "@/lib/trending";
+import { getListItemDetails, getRecommendations, getTrending } from "@/lib/tmdb";
 import { getCoLikeIndex } from "@/lib/co-likes";
 import { getRecommendationsForUser, getProfileRecommendations } from "./recommendations";
 
 const titleMock = prisma.title as unknown as Record<string, Mock>;
 const feedbackMock = prisma.tasteSignal.findMany as unknown as Mock;
 const recMock = getRecommendations as unknown as Mock;
-const trendingMock = getTrendingItems as unknown as Mock;
+const trendingMock = getTrending as unknown as Mock;
 
 // A TMDB list item (mediaType is TMDB-style "movie"/"tv").
 const rec = (tmdbId: number) => ({
@@ -45,13 +43,15 @@ const owned = (tmdbId: number, over: Record<string, unknown> = {}) => ({
 beforeEach(() => {
   vi.clearAllMocks();
   feedbackMock.mockResolvedValue([]);
+  vi.mocked(getListItemDetails).mockImplementation(async id => rec(id));
 });
 
 describe("getRecommendationsForUser", () => {
   it("falls back to trending (not personalized) when the user has no watched titles", async () => {
     titleMock.findMany.mockResolvedValue([owned(1, { status: "WATCHLIST" })]);
     trendingMock.mockResolvedValue([
-      { tmdbId: 9, mediaType: "MOVIE", title: "Trend", releaseYear: 2021, posterUrl: null, backdropUrl: null, overview: "", voteAverage: 8 },
+      { ...rec(9), title: "Trend", voteAverage: 8 },
+      { ...rec(8), releaseYear: 2099, releaseDate: "2099-01-01" },
     ]);
 
     const res = await getRecommendationsForUser("new-user");
@@ -93,7 +93,7 @@ describe("getRecommendationsForUser", () => {
     titleMock.findMany.mockResolvedValue([owned(10)]);
     recMock.mockResolvedValue([]);
     trendingMock.mockResolvedValue([
-      { tmdbId: 5, mediaType: "TV", title: "Fallback", releaseYear: 2019, posterUrl: null, backdropUrl: null, overview: "", voteAverage: 6 },
+      { ...rec(5), mediaType: "tv", title: "Fallback", voteAverage: 6 },
     ]);
 
     const res = await getRecommendationsForUser("user-b");
@@ -143,7 +143,7 @@ describe("getRecommendationsForUser", () => {
       { tmdbId: 1, mediaType: "MOVIE", updatedAt: new Date(), action: "love" },
       { tmdbId: 2, mediaType: "MOVIE", updatedAt: new Date(), action: "pass" },
     ]);
-    recMock.mockResolvedValue([rec(1), rec(2), rec(3)]);
+    recMock.mockResolvedValue([rec(1), rec(2), rec(3), { ...rec(4), voteCount: 3 }]);
     trendingMock.mockResolvedValue([]);
     const result = await getRecommendationsForUser("swipe-only");
     expect(result.items.map(({ tmdbId }) => tmdbId)).toEqual([3]);
@@ -208,5 +208,11 @@ describe("getProfileRecommendations", () => {
     const recs = await getProfileRecommendations("owner", null);
     expect(recs.map((r) => r.titleId)).toEqual(["hi", "lo"]);
     expect(titleMock.findMany).toHaveBeenCalledTimes(1); // only the owner query, no viewer query
+  });
+
+  it("filters out rated titles without verified audience evidence", async () => {
+    titleMock.findMany.mockResolvedValueOnce([ownerTitle("undersampled", 1, ["Comedy"]), ownerTitle("verified", 2, ["Drama"])]);
+    vi.mocked(getListItemDetails).mockResolvedValueOnce({ ...rec(1), voteCount: 8 });
+    expect((await getProfileRecommendations("owner", null)).map(r => r.titleId)).toEqual(["verified"]);
   });
 });
