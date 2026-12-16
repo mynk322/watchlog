@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createDailyDrop, dropStreak, ensureDailyDrop, getDailyDrop, parseDailyDrop, tasteMilestone } from "./daily-drop";
+import { createDailyDrop, dropStreak, ensureDailyDrop, getDailyDrop, isDailyPickEligible, parseDailyDrop, tasteMilestone } from "./daily-drop";
 import { discoveryDay, isDiscoveryDay } from "./discovery-day";
 import { STARTER_CATALOG } from "./starter-catalog";
 import { rankDiscovery } from "./discovery-ranking";
@@ -12,6 +12,35 @@ const ranked = rankDiscovery(STARTER_CATALOG, [], "For you", day);
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 
 describe("daily edit", () => {
+  it("keeps unverified live buzz and unreleased films out of a fresh guest's edit", () => {
+    const future = { ...ranked[0], tmdbId: 999991, title: "Unreleased blockbuster", releaseYear: 2027, voteAverage: 10, popularity: 10000, livePopularity: true as const };
+    const unverified = { ...future, tmdbId: 999992, title: "Unknown low-vote sensation", releaseYear: 2020 };
+    const candidates = [future, unverified, ...ranked];
+    expect(createDailyDrop(null, day, candidates).picks).toEqual(ranked.filter(movie => isDailyPickEligible(movie, day)).slice(0, 3));
+    expect(candidates[0]).toBe(future);
+    expect(isDailyPickEligible({ ...ranked[0], releaseYear: 2026 }, day)).toBe(false);
+    expect(isDailyPickEligible({ ...ranked[0], releaseYear: null }, day)).toBe(false);
+    expect(isDailyPickEligible({ ...ranked[0], voteAverage: 6.9 }, day)).toBe(false);
+    expect(isDailyPickEligible({ ...ranked[0], mediaType: "TV" }, day)).toBe(false);
+  });
+
+  it("never backfills from unsafe candidates when the eligible pool is exhausted", () => {
+    const unsafe = { ...ranked[0], tmdbId: 999993, popularity: 99999 };
+    expect(createDailyDrop(null, day, [unsafe]).picks).toEqual([]);
+    expect(createDailyDrop(null, day, [unsafe, ranked[0]]).picks).toEqual([ranked[0]]);
+  });
+
+  it("repairs a pre-fix same-day snapshot without resetting history or replacing safe picks", () => {
+    const unsafe = { ...ranked[0], tmdbId: 999994, releaseYear: 2026 };
+    const previous = { day, picks: [unsafe, ranked[1], ranked[2]], days: ["2026-12-15", day] };
+    const repaired = createDailyDrop(previous, day, ranked.slice(4));
+    expect(repaired.picks).toEqual([ranked[1], ranked[2], ranked[4]]);
+    expect(repaired.days).toEqual(previous.days);
+    expect(dropStreak(repaired.days, day)).toEqual({ total: 2, best: 2, current: 2 });
+    expect(createDailyDrop(repaired, day, ranked.slice(8))).toBe(repaired);
+    expect(createDailyDrop(previous, "2026-12-15", ranked.slice(4)).day).toBe(day);
+  });
+
   it("keeps the same three titles after feedback, a reload or catalogue changes", () => {
     const drop = createDailyDrop(null, day, ranked);
     expect(drop.picks).toHaveLength(3);

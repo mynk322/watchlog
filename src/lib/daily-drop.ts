@@ -1,12 +1,24 @@
 import { DAY_MS, isDiscoveryDay } from "./discovery-day";
 import { movieKey, type DiscoveryMovie } from "./discovery-types";
 import { parseDiscoveryMovie } from "./discovery-validation";
+import { STARTER_CATALOG } from "./starter-catalog";
 
 export interface DailyDrop { day: string; picks: DiscoveryMovie[]; days: string[] }
 const KEY = "watchlog:daily-drop:v1";
 const EVENT = "watchlog:daily-drop-changed";
 const cache = new Map<string, { raw: string | null; value: DailyDrop | null }>();
 const storageKey = (scope?: string) => scope ? `${KEY}:account:${scope}` : KEY;
+const editorial = new Map(STARTER_CATALOG.map(movie => [movieKey(movie), movie]));
+
+// The live discovery pool includes upcoming films and ratings with unknown vote
+// counts. The daily watch-now shortlist uses established editorial films only,
+// not unverified buzz. This is an eligibility rule, not a new ranking weight.
+export function isDailyPickEligible(movie: DiscoveryMovie, day: string) {
+  const trusted = editorial.get(movieKey(movie));
+  const year = Number(day.slice(0, 4));
+  return !!trusted && trusted.releaseYear !== null && trusted.releaseYear < year && trusted.voteAverage >= 7 &&
+    movie.releaseYear !== null && movie.releaseYear < year && movie.voteAverage >= 7;
+}
 
 export function parseDailyDrop(raw: string | null): DailyDrop | null {
   try {
@@ -41,13 +53,18 @@ export function subscribeDailyDrop(callback: () => void, scope?: string) {
 export function createDailyDrop(previous: DailyDrop | null, day: string, ranked: DiscoveryMovie[]): DailyDrop {
   // App Router can remount with yesterday's cached server props before the
   // clock request completes. An older render must never erase a newer drop.
-  if (previous && previous.day >= day) return previous;
+  const sameEdition = previous && previous.day >= day;
+  const editionDay = sameEdition ? previous.day : day;
+  const retained = sameEdition ? previous.picks.filter(movie => isDailyPickEligible(movie, editionDay)) : [];
+  if (sameEdition && retained.length === previous.picks.length) return previous;
   // A little novelty without touching the shipped ranking: take the best unseen
   // candidates, preferring films outside the last drop. Backfill for small pools.
   const last = new Set(previous?.picks.map(movieKey));
-  const candidates = [...ranked.filter(m => !last.has(movieKey(m))), ...ranked];
+  const eligible = ranked.filter(movie => isDailyPickEligible(movie, editionDay));
+  // Repair old unsafe snapshots, but keep their eligible picks and visit history.
+  const candidates = [...retained, ...eligible.filter(m => !last.has(movieKey(m))), ...eligible];
   const picks = [...new Map(candidates.map(m => [movieKey(m), m])).values()].slice(0, 3);
-  return { day, picks, days: [...new Set([...(previous?.days ?? []), day])].sort() };
+  return { day: editionDay, picks, days: [...new Set([...(previous?.days ?? []), editionDay])].sort() };
 }
 
 export function ensureDailyDrop(day: string, ranked: DiscoveryMovie[], scope?: string) {
