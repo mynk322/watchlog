@@ -8,7 +8,7 @@ export interface DiscoveryMovie {
   /** Optional evidence for watch-now shortlists; not used by ranking weights. */
   releaseDate?: string | null;
   voteCount?: number;
-  /** Rating from the same upstream response as voteCount, for daily eligibility only. */
+  /** Rating paired with voteCount for eligibility checks; never changes taste ranking. */
   dailyVoteAverage?: number;
   posterUrl: string | null;
   backdropUrl: string | null;

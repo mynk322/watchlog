@@ -25,7 +25,7 @@ const dark = (movie: DiscoveryMovie) => movie.genres.some(genre => ["Horror", "T
 const light = (movie: DiscoveryMovie) => !dark(movie) && movie.genres.some(genre => ["Comedy", "Family", "Animation", "Romance", "Music"].includes(genre));
 const knownPopularity = (movie: DiscoveryMovie) => typeof movie.popularity === "number" && Number.isFinite(movie.popularity) && movie.popularity >= 0;
 // Popularity changes daily; a low value alone must not turn a blockbuster into a gem.
-const gem = (movie: DiscoveryMovie) => knownPopularity(movie) && movie.popularity! < 15 && movie.voteAverage >= 7
+const gem = (movie: DiscoveryMovie) => knownPopularity(movie) && movie.popularity! < 15 && (movie.dailyVoteAverage ?? movie.voteAverage) >= 7
   && typeof movie.voteCount === "number" && movie.voteCount >= 100 && movie.voteCount <= 1500;
 
 export function fitsDiscoveryFilters(movie: DiscoveryMovie, filters: DiscoveryFilters) {

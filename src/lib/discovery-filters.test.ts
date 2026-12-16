@@ -82,6 +82,9 @@ describe("discovery session filters", () => {
   it("requires a modest, known audience for gems, not merely low current popularity", () => {
     const filters = { ...defaults, mood: "Hidden gems" as const };
     expect(fitsDiscoveryFilters(movie(1, { popularity: 3, voteCount: 500, voteAverage: 7.4 }), filters)).toBe(true);
+    // Merged feeds retain a separate fresh rating paired with the fresh vote count.
+    expect(fitsDiscoveryFilters(movie(1, { popularity: 3, voteCount: 500, voteAverage: 7.4, dailyVoteAverage: 6.8 }), filters)).toBe(false);
+    expect(fitsDiscoveryFilters(movie(1, { popularity: 3, voteCount: 500, voteAverage: 6.8, dailyVoteAverage: 7.4 }), filters)).toBe(true);
     for (const voteCount of [undefined, 0, 99, 1501, 12000]) {
       expect(fitsDiscoveryFilters(movie(2, { popularity: 3, voteCount, voteAverage: 7.4 }), filters)).toBe(false);
     }
