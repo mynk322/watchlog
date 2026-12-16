@@ -70,6 +70,6 @@ export async function DiscoveryPage({ view = "discover", sharedKey }: { view?: D
       live = fresh.length > 0 || broad.length > 0;
     } catch { /* An editorial shelf remains useful during an upstream outage. */ }
   }
-  const sharedMovie = await resolveSharedFilm(sharedKey, catalog);
+  const sharedMovie = await resolveSharedFilm(sharedKey, catalog, !!userId);
   return <DiscoveryWorkspace key={userId ?? "guest"} storageScope={userId ?? undefined} sharedMovie={sharedMovie} initialTaste={initialTaste} initialView={view} catalog={catalog} library={library} signedIn={!!userId} authEnabled={enabled} live={live} libraryUnavailable={libraryUnavailable} />;
 }
