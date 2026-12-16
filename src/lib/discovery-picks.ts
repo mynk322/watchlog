@@ -8,7 +8,7 @@ export function rankDiscoveryPicks(catalog: DiscoveryMovie[], entries: TasteEntr
   const loves = entries.filter(entry => entry.action === "love" && entry.movie.genres.length).map(entry => entry.movie);
   if (!loves.length) return ranked;
 
-  const strong = new Set(ranked.filter(movie => movie.voteAverage >= 7 && loves.some(love => {
+  const strong = new Set(ranked.filter(movie => (movie.dailyVoteAverage ?? movie.voteAverage) >= 7 && loves.some(love => {
     const shared = movie.genres.filter(genre => love.genres.includes(genre)).length;
     return shared >= 2 || (shared === 1 && love.genres.length === 1 && movie.genres.length <= 2);
   })));
