@@ -44,12 +44,15 @@ const originalShelf: DiscoveryMovie[] = movies.map(([tmdbId, title, releaseYear,
 }));
 
 // Public metadata snapshot, pinned and attributed in /data-sources.txt (ODC-By 1.0).
-// Exact runtime is unknown for extra films; never invent one to satisfy a mood filter.
+// Most extra runtimes are unknown; never invent one to satisfy a mood filter.
+// Public TMDB detail metadata verified 2026-12-16. These exact runtimes keep
+// short-film filters useful offline; no runtime is inferred from a genre/flag.
+const verifiedRuntimes: Record<number, number> = { 862: 81, 8587: 89, 808: 90, 447332: 91, 425: 81, 19908: 88, 49047: 91, 240832: 89, 863: 92, 809: 92 };
 const snapshot: DiscoveryMovie[] = extraShelf.map(m => ({
   tmdbId:m.id, mediaType:"MOVIE", title:m.title, releaseYear:Number(m.release_year) || null,
   posterUrl:m.poster_path ? `https://image.tmdb.org/t/p/w500${m.poster_path}` : null,
   backdropUrl:m.backdrop_path ? `https://image.tmdb.org/t/p/w1280${m.backdrop_path}` : null,
-  overview:m.overview, genres:m.genres.split(", "), runtime:null,
+  overview:m.overview, genres:m.genres.split(", "), runtime:verifiedRuntimes[m.id] ?? null,
   voteAverage:Number(m.vote_average), popularity:Number(m.popularity),
 }));
 const canonical = new Map(snapshot.map(m => [m.tmdbId,m]));
