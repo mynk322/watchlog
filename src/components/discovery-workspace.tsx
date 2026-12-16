@@ -219,7 +219,9 @@ export function DiscoveryWorkspace({ initialView, catalog, library, signedIn, au
       const native = !!navigator.share;
       if (native) await navigator.share({title,text,url});
       else await navigator.clipboard.writeText(`${text}\n${url}`);
-      const message = native ? "Opened your share app." : "Film link copied. Send a good watch their way.";
+      const message = native ? "Opened your share app." : movie
+        ? "Film link copied. Send a good watch their way."
+        : "Watchlog invite copied. Send it to a friend.";
       if (!movie) notify(message);
       return { message };
     } catch(e) {

@@ -166,6 +166,7 @@ body {
 .taste-share-actions button { flex: 1 1 150px; min-height: 44px; white-space: nowrap; }
 .taste-share-status { min-height: 18px; font-size: 12px; line-height: 1.6; margin-top: 12px; }
 .dialog-share-status { margin-top: 12px; font-size: 12px; line-height: 1.6; }
+.taste-share-dialog > header .icon-button { min-width: 44px; min-height: 44px; }
 .taste-share-copy { display: block; width: 100%; margin-top: 10px; padding: 12px; color: var(--foreground); background: var(--background); border: 1px solid var(--border); border-radius: 8px; font-size: 16px; line-height: 1.5; }
 @media (max-width: 760px) {
   .planner-heading { grid-template-columns: 35px minmax(0,1fr); gap: 12px; }
