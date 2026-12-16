@@ -15,7 +15,7 @@ import { TasteDeck } from "./taste-deck";
 import { TonightPlanner } from "./tonight-planner";
 import { TasteShareDialog } from "./taste-share-dialog";
 import { movieShareUrl, sharedFilm, WATCHLOG_SHARE_URL } from "@/lib/share-links";
-import { StreamingProvider, StreamingControls, WatchAvailability, ProviderAttribution, useStreaming } from "./streaming-provider";
+import { StreamingProvider, StreamingControls, WatchAvailability, ProviderAttribution, TmdbAttribution, useStreaming } from "./streaming-provider";
 import { preferStreaming } from "@/lib/watch-providers";
 
 export type DiscoveryView = "discover" | "swipe" | "library" | "taste";
@@ -282,7 +282,7 @@ function DiscoveryWorkspaceContent({ initialView, catalog, library, signedIn, au
       {loves.length > 0 && <section className="recommendations-section"><div className="section-title"><h2>The films that make you, you.</h2><Link href="/swipe" className="text-link">Add more <Plus size={16}/></Link></div><div className="movie-shelf">{loves.map(e => movieCard(e.movie,false))}</div></section>}
       {entries.some(e => e.action === "pass") && <section id="hidden-films" className="hidden-films"><h2>Not right now</h2><p>Hidden from your picks. Changed your mind?</p>{entries.filter(e => e.action === "pass").map(e => <div key={movieKey(e.movie)}><span>{e.movie.title}</span><button className="text-link" disabled={pending} onClick={() => showAgain(e.movie)}>Show again <RotateCcw size={14}/></button></div>)}</section>}
     </>}
-    <footer className="discovery-footer"><Link href="/" className="footer-wordmark">watchlog.</Link><p>Life’s too short for a film you don’t love.</p><span>{live ? "Movie data by TMDB" : "Curated starter collection"} · <a href="/data-sources.txt" target="_blank" rel="noopener noreferrer">TMDB data & images · Sources</a></span><ProviderAttribution/></footer>
+    <footer className="discovery-footer"><Link href="/" className="footer-wordmark">watchlog.</Link><p>Life’s too short for a film you don’t love.</p><span>{live ? "Movie data by TMDB" : "Curated starter collection"} · <a href="/data-sources.txt" target="_blank" rel="noopener noreferrer">TMDB data & images · Sources</a></span><ProviderAttribution/><TmdbAttribution/></footer>
     {selected && <MovieDetailDialog key={movieKey(selected)} movie={selected} reason={reason(selected)} saved={saved.some(e => movieKey(e.movie) === movieKey(selected))} onClose={() => setSelected(null)} onAction={action} onShare={share}/>}
     {sharingTaste && <TasteShareDialog movies={loves.map(entry => entry.movie)} genres={genres.map(genre => genre.name)} onClose={() => setSharingTaste(false)}/>}
     {notice && <div className={initialView === "swipe" ? "toast swipe-toast" : "toast"} role="status"><span>{notice}</span>{undo.length > 0 && <button disabled={pending} onClick={undoLast}><RotateCcw size={14}/>Undo</button>}<button onClick={() => setNotice("")} aria-label="Dismiss notification"><X size={16}/></button></div>}

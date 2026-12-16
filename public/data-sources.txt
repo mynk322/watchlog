@@ -2,6 +2,7 @@ Watchlog starter collection — metadata and image attribution
 
 Movie metadata and artwork: The Movie Database (TMDB), https://www.themoviedb.org/
 This product uses the TMDB API but is not endorsed or certified by TMDB.
+TMDB logo: the official "Alt short (blue)" SVG, used unmodified from https://www.themoviedb.org/about/logos-attribution
 Images are served from TMDB. The starter collection itself does not contain streaming availability.
 
 When configured, country-specific streaming availability is supplied by JustWatch via TMDB:

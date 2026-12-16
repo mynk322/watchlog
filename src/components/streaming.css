@@ -20,6 +20,8 @@
 .streaming-selection p { flex-basis: 100%; }
 .streaming-attribution { font-size: 10px; color: var(--muted); line-height: 1.7; margin-top: 8px; }
 .streaming-attribution a { text-decoration: underline; text-underline-offset: 2px; }
+.tmdb-attribution { display: grid; justify-items: center; gap: 8px; margin-top: 12px; }
+.discovery-footer .tmdb-attribution p { font-size: 10px; line-height: 1.7; max-width: 360px; }
 .watch-availability { font-size: 10px; color: var(--muted); line-height: 1.7; margin: 8px 0 0; overflow-wrap: anywhere; }
 .watch-availability p { margin: 3px 0; }
 .watch-availability p>span { font-weight: 600; margin-right: 3px; }

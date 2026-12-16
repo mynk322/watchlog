@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { ChevronDown, ExternalLink, Tv } from "lucide-react";
+import Image from "next/image";
 import { movieKey, type DiscoveryMovie } from "@/lib/discovery-types";
 import { DEFAULT_STREAMING, getStreamingPreferences, saveStreamingPreferences, subscribeStreaming, type StreamingPreferences } from "@/lib/streaming-preferences";
 import { WATCH_COUNTRIES, isWatchCountry, matchesServices, type WatchAvailability, type WatchProvider } from "@/lib/watch-providers";
@@ -94,6 +95,10 @@ export function StreamingControls({ onChange }: { onChange?: () => void }) {
 
 export function ProviderAttribution() {
   return <p className="streaming-attribution">Availability by <a href="https://www.justwatch.com/" target="_blank" rel="noopener noreferrer">JustWatch</a> via <a href="https://www.themoviedb.org/" target="_blank" rel="noopener noreferrer">TMDB</a>. Offers may change.</p>;
+}
+
+export function TmdbAttribution() {
+  return <div className="tmdb-attribution"><a href="https://www.themoviedb.org/" target="_blank" rel="noopener noreferrer"><Image src="/tmdb-logo.svg" width={92} height={12} alt="TMDB"/></a><p>This product uses the TMDB API but is not endorsed or certified by TMDB.</p></div>;
 }
 
 export function WatchAvailability({ movie, detailed = false }: { movie: DiscoveryMovie; detailed?: boolean }) {
