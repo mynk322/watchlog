@@ -114,16 +114,16 @@ function DiscoveryWorkspaceContent({ initialView, catalog, library, signedIn, au
       if (!data || !Array.isArray(data.entries)) return;
       const merged = data.entries.map(parseTasteEntry).filter((e: TasteEntry | null): e is TasteEntry => e !== null);
       setAccountTaste(current => [...new Map([...merged,...current].map(e => [movieKey(e.movie),e])).values()]);
+      const confirmed = confirmedGuestImports(batch, merged);
       try {
         // Remove only the exact imported versions; another tab may have added or edited a title while POST was in flight.
-        const confirmed = confirmedGuestImports(batch, merged);
         const consumed = new Map(confirmed.map(e => [movieKey(e.movie),e]));
         writeTaste(getTasteSnapshot().filter(e => {
           const old = consumed.get(movieKey(e.movie));
           return !old || old.updatedAt !== e.updatedAt || old.action !== e.action;
         }));
       } catch { /* Replaying is idempotent; keep the original as a retry. */ }
-        if (confirmed.length < batch.length) notify("Some guest diary notes overlap existing account choices. They remain safe in this browser’s guest diary; sign out to review them.");
+      if (confirmed.length < batch.length) notify("Some guest diary notes overlap existing account choices. They remain safe in this browser’s guest diary; sign out to review them.");
     })();
   }, [signedIn, libraryUnavailable, storageScope, library, initialTaste]);
 
