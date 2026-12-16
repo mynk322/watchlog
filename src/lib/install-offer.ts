@@ -1,6 +1,11 @@
 // Device-local only: never tied to an account and never sent to the server.
 export const INSTALL_OFFER_KEY = "watchlog:install-offer:v1";
 export interface InstallHistory { lastVisitDay: string; returning: boolean; offered: boolean }
+export interface InstallEngagement { ratingCount: number; interacted: boolean }
+
+export function updateInstallEngagement(current: InstallEngagement, ratingCount: number, rated = false): InstallEngagement {
+  return { ratingCount, interacted: current.interacted || rated };
+}
 
 export function readInstallHistory(raw: string | null): InstallHistory {
   try {

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import Link from "next/link";
 import { Download, Share2, X } from "lucide-react";
-import { canOfferInstall, INSTALL_OFFER_KEY, isIosSafari, readInstallHistory, visitInstallHistory } from "@/lib/install-offer";
+import { canOfferInstall, INSTALL_OFFER_KEY, isIosSafari, readInstallHistory, updateInstallEngagement, visitInstallHistory } from "@/lib/install-offer";
 import "./install-offer.css";
 
 interface InstallPromptEvent extends Event {
@@ -47,7 +47,10 @@ export function InstallOffer({ authEnabled }: { authEnabled: boolean }) {
       } catch { /* This session still stays quiet. */ }
     };
     const modeChanged = () => { if (installed()) stopOffering(); };
-    const engagement = (event: Event) => setEngagement((event as CustomEvent<{ ratingCount: number; interacted: boolean }>).detail);
+    const engagement = (event: Event) => {
+      const { ratingCount, rated } = (event as CustomEvent<{ ratingCount: number; rated?: boolean }>).detail;
+      setEngagement(current => updateInstallEngagement(current, ratingCount, rated));
+    };
     window.addEventListener("beforeinstallprompt", beforeInstall);
     window.addEventListener("appinstalled", stopOffering);
     window.addEventListener("watchlog:install-engagement", engagement);

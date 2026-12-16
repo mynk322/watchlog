@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canOfferInstall, isIosSafari, readInstallHistory, visitInstallHistory } from "./install-offer";
+import { canOfferInstall, isIosSafari, readInstallHistory, updateInstallEngagement, visitInstallHistory } from "./install-offer";
 import manifest from "@/app/manifest";
 import { readFileSync } from "node:fs";
 
@@ -21,6 +21,15 @@ describe("quiet installation eligibility", () => {
     const offered = { ...fresh(), offered: true };
     expect(canOfferInstall(visitInstallHistory(offered, "2026-12-17"), 50, true)).toBe(false);
     expect(readInstallHistory(JSON.stringify(offered)).offered).toBe(true);
+  });
+  it("preserves a real rating across navigation but cancels eligibility after undo", () => {
+    const existing = updateInstallEngagement({ ratingCount: 0, interacted: false }, 3);
+    expect(canOfferInstall(fresh(), existing.ratingCount, existing.interacted)).toBe(false);
+    const rated = updateInstallEngagement(existing, 4, true);
+    const navigated = updateInstallEngagement(rated, 4);
+    expect(canOfferInstall(fresh(), navigated.ratingCount, navigated.interacted)).toBe(true);
+    const undone = updateInstallEngagement(navigated, 2);
+    expect(canOfferInstall(fresh(), undone.ratingCount, undone.interacted)).toBe(false);
   });
   it("recovers safely from corrupt or unexpected browser storage", () => {
     expect(readInstallHistory("oops")).toEqual(fresh());
