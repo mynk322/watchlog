@@ -1,27 +1,15 @@
 import { DAY_MS, isDiscoveryDay } from "./discovery-day";
 import { movieKey, type DiscoveryMovie } from "./discovery-types";
 import { parseDiscoveryMovie } from "./discovery-validation";
-import { STARTER_CATALOG } from "./starter-catalog";
+import { isRecommendationEligible } from "./pick-eligibility";
 
 export interface DailyDrop { day: string; picks: DiscoveryMovie[]; days: string[] }
 const KEY = "watchlog:daily-drop:v1";
 const EVENT = "watchlog:daily-drop-changed";
 const cache = new Map<string, { raw: string | null; value: DailyDrop | null }>();
 const storageKey = (scope?: string) => scope ? `${KEY}:account:${scope}` : KEY;
-const editorial = new Map(STARTER_CATALOG.map(movie => [movieKey(movie), movie]));
-
-// The live discovery pool includes upcoming films and ratings with unknown vote
-// counts. Require either an established editorial film or a verified, mature
-// release with a meaningful rating sample. Keep the shipped taste ranking.
 export function isDailyPickEligible(movie: DiscoveryMovie, day: string) {
-  const rating = movie.dailyVoteAverage ?? movie.voteAverage;
-  if (movie.mediaType !== "MOVIE" || !Number.isFinite(rating) || rating < 7 || movie.releaseYear === null) return false;
-  const trusted = editorial.get(movieKey(movie));
-  const year = Number(day.slice(0, 4));
-  if (trusted && trusted.releaseYear !== null && trusted.releaseYear < year && trusted.voteAverage >= 7 && movie.releaseYear < year) return true;
-  return isDiscoveryDay(movie.releaseDate) && Number(movie.releaseDate.slice(0, 4)) === movie.releaseYear &&
-    Date.parse(day) - Date.parse(movie.releaseDate) >= 90 * DAY_MS &&
-    Number.isSafeInteger(movie.voteCount) && (movie.voteCount ?? 0) >= 500;
+  return movie.mediaType === "MOVIE" && isRecommendationEligible(movie, day, 7, 90);
 }
 
 export function parseDailyDrop(raw: string | null): DailyDrop | null {
