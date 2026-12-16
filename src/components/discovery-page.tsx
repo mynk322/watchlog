@@ -4,10 +4,11 @@ import { STARTER_CATALOG } from "@/lib/starter-catalog";
 import { movieKey, type DiscoveryLibraryItem, type DiscoveryMovie, type TasteEntry } from "@/lib/discovery-types";
 import { parseTasteEntry } from "@/lib/discovery-validation";
 import { resolveSharedFilm } from "@/lib/shared-film";
+import { discoveryDay } from "@/lib/discovery-day";
 import { DiscoveryWorkspace, type DiscoveryView } from "./discovery-workspace";
 
 export async function DiscoveryPage({ view = "discover", sharedKey }: { view?: DiscoveryView; sharedKey?: string }) {
-  const rankingDay = new Date().toISOString().slice(0, 10);
+  const rankingDay = discoveryDay().day;
   const enabled = authConfigured();
   const { userId } = enabled ? await auth() : { userId: null };
   let library: DiscoveryLibraryItem[] = [];

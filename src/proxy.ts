@@ -31,6 +31,7 @@ const isPublicRoute = createRouteMatcher([
   "/people",
   "/api/search",
   "/api/discovery/providers",
+  "/api/discovery/day",
 ]);
 
 const authenticatedProxy = clerkMiddleware(async (auth, req) => {
@@ -44,7 +45,7 @@ export default function proxy(req: NextRequest, event: NextFetchEvent) {
   if (req.nextUrl.pathname === "/list") return NextResponse.redirect(new URL("/library", req.url));
   if (authConfigured()) return authenticatedProxy(req, event);
   // Configuration-free preview is discovery only, never account data or write APIs.
-  const publicPreview = ["/", "/swipe", "/taste", "/taste/blend", "/library", "/icon", "/apple-icon", "/manifest.webmanifest", "/opengraph-image"];
+  const publicPreview = ["/", "/swipe", "/taste", "/taste/blend", "/library", "/icon", "/apple-icon", "/manifest.webmanifest", "/opengraph-image", "/api/discovery/day"];
   if (publicPreview.includes(req.nextUrl.pathname) || req.nextUrl.pathname === "/api/discovery/providers") return NextResponse.next();
   if (req.nextUrl.pathname.startsWith("/api/")) return NextResponse.json({ error: "Account services are not configured in this preview." }, { status: 503 });
   return NextResponse.redirect(new URL("/?preview=account", req.url));
