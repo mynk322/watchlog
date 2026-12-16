@@ -14,6 +14,7 @@ export function parseDiscoveryMovie(value: unknown): DiscoveryMovie | null {
     releaseYear: Number.isInteger(m.releaseYear) && Number(m.releaseYear) > 1800 && Number(m.releaseYear) < 2200 ? Number(m.releaseYear) : null,
     ...(isDiscoveryDay(m.releaseDate) ? { releaseDate: m.releaseDate } : {}),
     ...(Number.isSafeInteger(m.voteCount) && Number(m.voteCount) >= 0 ? { voteCount: Number(m.voteCount) } : {}),
+    ...(typeof m.dailyVoteAverage === "number" && Number.isFinite(m.dailyVoteAverage) && m.dailyVoteAverage >= 0 && m.dailyVoteAverage <= 10 ? { dailyVoteAverage: m.dailyVoteAverage } : {}),
     posterUrl: artUrl(m.posterUrl), backdropUrl: artUrl(m.backdropUrl),
     overview: typeof m.overview === "string" ? m.overview.slice(0, 6000) : "",
     genres: Array.isArray(m.genres) ? m.genres.filter((g): g is string => typeof g === "string" && g.length < 60).slice(0, 20) : [],

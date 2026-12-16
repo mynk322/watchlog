@@ -14,7 +14,8 @@ const editorial = new Map(STARTER_CATALOG.map(movie => [movieKey(movie), movie])
 // counts. Require either an established editorial film or a verified, mature
 // release with a meaningful rating sample. Keep the shipped taste ranking.
 export function isDailyPickEligible(movie: DiscoveryMovie, day: string) {
-  if (movie.mediaType !== "MOVIE" || !Number.isFinite(movie.voteAverage) || movie.voteAverage < 7 || movie.releaseYear === null) return false;
+  const rating = movie.dailyVoteAverage ?? movie.voteAverage;
+  if (movie.mediaType !== "MOVIE" || !Number.isFinite(rating) || rating < 7 || movie.releaseYear === null) return false;
   const trusted = editorial.get(movieKey(movie));
   const year = Number(day.slice(0, 4));
   if (trusted && trusted.releaseYear !== null && trusted.releaseYear < year && trusted.voteAverage >= 7 && movie.releaseYear < year) return true;

@@ -6,12 +6,34 @@ import { getTrendingItems } from "@/lib/trending";
 import type { DiscoveryMovie } from "@/lib/discovery-types";
 import { DiscoveryPage } from "./discovery-page";
 import { createElement } from "react";
+import { isDailyPickEligible } from "@/lib/daily-drop";
 
 vi.mock("@clerk/nextjs/server", () => ({ auth: async () => ({ userId: null }) }));
 vi.mock("@/lib/app-mode", () => ({ authConfigured: () => false }));
 vi.mock("@/lib/tmdb", () => ({ getDiscoveryCandidates: vi.fn() }));
 vi.mock("@/lib/trending", () => ({ getTrendingItems: vi.fn().mockResolvedValue([]) }));
 vi.mock("./discovery-workspace", () => ({ DiscoveryWorkspace: () => null }));
+
+it("pairs the daily rating with its vote sample without changing the shelf's rating", async () => {
+  vi.stubEnv("DATABASE_URL", "unused-fixture");
+  vi.stubEnv("TMDB_API_KEY", "unused-fixture");
+  vi.stubGlobal("React", { createElement });
+  try {
+    const movie = { ...STARTER_CATALOG[0], tmdbId: 999984, releaseYear: 2020, voteAverage: 8.5 };
+    vi.mocked(getTrendingItems).mockResolvedValueOnce([{ ...movie, id: "cached", fetchedAt: new Date() }]);
+    vi.mocked(getDiscoveryCandidates).mockResolvedValueOnce([{
+      ...movie, mediaType: "movie", releaseDate: "2020-01-01", voteAverage: 6, voteCount: 5000,
+    }]);
+    const page = await DiscoveryPage({});
+    const { catalog } = page.props as { catalog: DiscoveryMovie[] };
+    const merged = catalog.find(({ tmdbId }) => tmdbId === movie.tmdbId)!;
+    expect(merged).toMatchObject({ voteAverage: 8.5, dailyVoteAverage: 6, voteCount: 5000 });
+    expect(isDailyPickEligible(merged, "2026-12-16")).toBe(false);
+  } finally {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  }
+});
 
 it("preserves starter genres and runtime when the same film only appears in wider results", async () => {
   vi.stubEnv("DATABASE_URL", "unused-fixture");
