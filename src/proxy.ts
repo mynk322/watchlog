@@ -14,6 +14,7 @@ const isPublicRoute = createRouteMatcher([
   "/api/admin/claim-legacy-titles",
   "/api/admin/migrate-user",
   "/opengraph-image",
+  "/share/preview",
   "/t/(.*)/opengraph-image",
   // Generated metadata icons have no file extension, so the matcher below doesn't exclude them —
   // list them here or a logged-out tab/PWA can't load the app icon.
@@ -45,7 +46,7 @@ export default function proxy(req: NextRequest, event: NextFetchEvent) {
   if (req.nextUrl.pathname === "/list") return NextResponse.redirect(new URL("/library", req.url));
   if (authConfigured()) return authenticatedProxy(req, event);
   // Configuration-free preview is discovery only, never account data or write APIs.
-  const publicPreview = ["/", "/swipe", "/taste", "/taste/blend", "/library", "/icon", "/apple-icon", "/manifest.webmanifest", "/opengraph-image", "/api/discovery/day"];
+  const publicPreview = ["/", "/swipe", "/taste", "/taste/blend", "/library", "/icon", "/apple-icon", "/manifest.webmanifest", "/opengraph-image", "/share/preview", "/api/discovery/day"];
   if (publicPreview.includes(req.nextUrl.pathname) || req.nextUrl.pathname === "/api/discovery/providers") return NextResponse.next();
   if (req.nextUrl.pathname.startsWith("/api/")) return NextResponse.json({ error: "Account services are not configured in this preview." }, { status: 503 });
   return NextResponse.redirect(new URL("/?preview=account", req.url));
