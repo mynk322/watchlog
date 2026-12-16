@@ -1,7 +1,8 @@
 import { auth } from "@clerk/nextjs/server";
 import { prisma } from "@/lib/prisma";
-import type { Prisma } from "@/generated/prisma/client";
+import { Prisma } from "@/generated/prisma/client";
 import { isTasteAction, parseDiscoveryMovie, parseTasteEntry } from "@/lib/discovery-validation";
+import { parseWatchLog, watchAction } from "@/lib/watch-log";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -15,23 +16,26 @@ export async function PUT(request: Request) {
   if (body?.expectedUserId && body.expectedUserId !== userId) return Response.json({ error:"Account changed. Refresh and retry." }, { status:409 });
   const movie = parseDiscoveryMovie(body?.movie);
   if (!movie || !isTasteAction(body?.action)) return Response.json({ error: "A valid movie and taste action are required." }, { status: 400 });
+  const log = parseWatchLog(body.watchLog);
+  if (body.watchLog != null && (!log || watchAction(log.reaction) !== body.action || Date.parse(log.loggedAt) > Date.now() + 60_000)) return Response.json({ error: "A valid watched reaction and note (up to 180 characters) are required." }, { status: 400 });
+  const watchLog = log ? jsonMovie(log) : Prisma.DbNull;
   const { tmdbId, mediaType } = movie;
   let signal;
   if (body.onlyIfNewer === true) {
     const time = typeof body.updatedAt === "string" ? Date.parse(body.updatedAt) : NaN;
     if (!Number.isFinite(time) || time > Date.now() + 60_000) return Response.json({ error:"A valid choice timestamp is required for device sync." },{status:400});
     const updatedAt = new Date(time);
-    const data = {userId,tmdbId,mediaType,action:body.action,movie:jsonMovie(movie),updatedAt};
+    const data = {userId,tmdbId,mediaType,action:body.action,movie:jsonMovie(movie),watchLog,updatedAt};
     // Both operations are conditional in the database: concurrent device edits cannot be overwritten by a stale retry.
     await prisma.tasteSignal.createMany({data:[data],skipDuplicates:true});
     await prisma.tasteSignal.updateMany({where:{userId,tmdbId,mediaType,updatedAt:{lt:updatedAt}},data});
     signal = await prisma.tasteSignal.findUnique({where:{userId_tmdbId_mediaType:{userId,tmdbId,mediaType}}});
   } else signal = await prisma.tasteSignal.upsert({
     where: { userId_tmdbId_mediaType: { userId, tmdbId, mediaType } },
-    create: { userId, tmdbId, mediaType, action: body.action, movie: jsonMovie(movie) },
-    update: { action: body.action, movie: jsonMovie(movie) },
+    create: { userId, tmdbId, mediaType, action: body.action, movie: jsonMovie(movie), watchLog },
+    update: { action: body.action, movie: jsonMovie(movie), watchLog },
   });
-  return Response.json({ ok: true, entry:signal ? {movie:signal.movie,action:signal.action,updatedAt:signal.updatedAt.toISOString()} : undefined });
+  return Response.json({ ok: true, entry:signal ? {movie:signal.movie,action:signal.action,watchLog:signal.watchLog,updatedAt:signal.updatedAt.toISOString()} : undefined });
 }
 
 export async function DELETE(request: Request) {
@@ -54,9 +58,9 @@ export async function POST(request: Request) {
   const entries = body.entries.map(parseTasteEntry);
   if (entries.some((e: unknown) => !e)) return Response.json({ error: "Invalid guest choices." }, { status: 400 });
   await prisma.tasteSignal.createMany({
-    data: entries.map((e: NonNullable<ReturnType<typeof parseTasteEntry>>) => ({ userId, tmdbId: e.movie.tmdbId, mediaType: e.movie.mediaType, action: e.action, movie: jsonMovie(e.movie) })),
+    data: entries.map((e: NonNullable<ReturnType<typeof parseTasteEntry>>) => ({ userId, tmdbId: e.movie.tmdbId, mediaType: e.movie.mediaType, action: e.action, movie: jsonMovie(e.movie), ...(e.watchLog ? { watchLog: jsonMovie(e.watchLog) } : {}) })),
     skipDuplicates: true,
   });
   const signals = await prisma.tasteSignal.findMany({ where: { userId }, orderBy: { updatedAt: "desc" } });
-  return Response.json({ entries: signals.map(s => ({ movie: s.movie, action: s.action, updatedAt: s.updatedAt.toISOString() })) });
+  return Response.json({ entries: signals.map(s => ({ movie: s.movie, action: s.action, watchLog: s.watchLog, updatedAt: s.updatedAt.toISOString() })) });
 }

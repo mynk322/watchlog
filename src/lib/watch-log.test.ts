@@ -1,0 +1,69 @@
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { STARTER_CATALOG } from "./starter-catalog";
+import { getTasteSnapshot, recordTaste, recordWatchLog, restoreTaste } from "./discovery-store";
+import { diaryEntries, monthlyTaste, parseWatchLog } from "./watch-log";
+import { parseTasteEntry } from "./discovery-validation";
+import { rankDiscovery } from "./discovery-ranking";
+import type { TasteEntry } from "./discovery-types";
+
+const movie = STARTER_CATALOG[0];
+beforeEach(() => {
+  const values = new Map<string, string>();
+  vi.stubGlobal("localStorage", { getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => values.set(key, value) });
+  vi.stubGlobal("window", new EventTarget());
+});
+afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
+
+it("logs over a watchlist entry in the same guest store and updates picks immediately", () => {
+  recordTaste(movie, "save");
+  recordWatchLog(movie, "liked", "A good night.\nWould watch again.");
+  const entries = getTasteSnapshot();
+  expect(entries).toHaveLength(1);
+  expect(entries[0]).toMatchObject({ action: "love", watchLog: { reaction: "liked", note: "A good night. Would watch again." } });
+  expect(diaryEntries(entries)).toHaveLength(1);
+  expect(rankDiscovery(STARTER_CATALOG, entries)).not.toContainEqual(movie);
+  expect(getTasteSnapshot("alice")).toHaveLength(0);
+});
+
+it("keeps a single log date when editing and can undo to the watchlist", () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date("2026-11-30T12:00:00Z"));
+  recordTaste(movie, "save");
+  const { previous } = recordWatchLog(movie, "loved", "First note");
+  vi.setSystemTime(new Date("2026-12-02T12:00:00Z"));
+  recordWatchLog(movie, "meh", "On reflection…");
+  expect(getTasteSnapshot()[0]).toMatchObject({ action: "seen", watchLog: { loggedAt: "2026-11-30T12:00:00.000Z", note: "On reflection…" } });
+  restoreTaste(movie, previous);
+  expect(getTasteSnapshot()[0].action).toBe("save");
+  expect(diaryEntries(getTasteSnapshot())).toHaveLength(0);
+});
+
+it("does not count skips or undated historical ratings as watched this month", () => {
+  const entry = (id: number, reaction: "loved" | "skip", loggedAt: string, genres: string[]): TasteEntry => ({ movie: { ...movie, tmdbId: id, genres }, action: reaction === "skip" ? "pass" : "love", updatedAt: loggedAt, watchLog: { reaction, loggedAt, note: "" } });
+  const entries: TasteEntry[] = [
+    entry(1, "loved", "2026-12-04T12:00:00Z", ["Drama", "Drama"]),
+    entry(2, "loved", "2026-12-05T12:00:00Z", ["Comedy"]),
+    entry(3, "loved", "2026-11-04T12:00:00Z", ["Drama"]),
+    entry(4, "skip", "2026-12-06T12:00:00Z", ["Horror"]),
+    { movie, action: "love", updatedAt: "2026-12-07T12:00:00Z" },
+  ];
+  const summary = monthlyTaste(entries, new Date("2026-12-16T12:00:00Z"));
+  expect(summary).toMatchObject({ total: 3, current: 2, previous: 1 });
+  expect(summary.genres).toContainEqual({ name: "Drama", count: 1, change: -50 });
+  expect(summary.genres).toContainEqual({ name: "Comedy", count: 1, change: 50 });
+  expect(summary.genres.some(genre => genre.name === "Horror")).toBe(false);
+});
+
+it("round-trips account metadata and ignores malformed or mismatched logs", () => {
+  const watchLog = { reaction: "meh", loggedAt: "2026-12-16T12:00:00Z", note: "Not my night" };
+  expect(parseTasteEntry({ movie, action: "seen", watchLog })?.watchLog?.reaction).toBe("meh");
+  expect(parseTasteEntry({ movie, action: "save", watchLog })?.watchLog).toBeUndefined();
+  expect(parseWatchLog({ ...watchLog, loggedAt: "bad date" })).toBeNull();
+  expect(parseWatchLog({ ...watchLog, note: "x".repeat(181) })).toBeNull();
+});
+
+it("does not report a diary entry when local storage fails", () => {
+  vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => { throw new Error("quota"); } });
+  expect(() => recordWatchLog(movie, "loved")).toThrow("quota");
+  expect(diaryEntries(getTasteSnapshot())).toHaveLength(0);
+});

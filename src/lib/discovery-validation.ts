@@ -1,5 +1,6 @@
 import type { DiscoveryMovie, TasteAction, TasteEntry } from "./discovery-types";
 import { isDiscoveryDay } from "./discovery-day";
+import { parseWatchLog, watchAction } from "./watch-log";
 
 const ACTIONS: TasteAction[] = ["love", "dislike", "save", "seen", "pass"];
 export const isTasteAction = (value: unknown): value is TasteAction => ACTIONS.includes(value as TasteAction);
@@ -27,5 +28,6 @@ export function parseTasteEntry(value: unknown): TasteEntry | null {
   if (!value || typeof value !== "object") return null;
   const e = value as Record<string, unknown>;
   const movie = parseDiscoveryMovie(e.movie);
-  return movie && isTasteAction(e.action) ? { movie, action: e.action, updatedAt: typeof e.updatedAt === "string" ? e.updatedAt : "" } : null;
+  const watchLog = parseWatchLog(e.watchLog);
+  return movie && isTasteAction(e.action) ? { movie, action: e.action, updatedAt: typeof e.updatedAt === "string" ? e.updatedAt : "", ...(watchLog && watchAction(watchLog.reaction) === e.action ? { watchLog } : {}) } : null;
 }
