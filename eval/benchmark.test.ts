@@ -11,10 +11,15 @@ import { GET } from "@/app/api/recommendations/route";
 import { DiscoveryPage } from "@/components/discovery-page";
 import { rankDiscovery, MOODS } from "@/lib/discovery-ranking";
 import { STARTER_CATALOG } from "@/lib/starter-catalog";
-import type { DiscoveryLibraryItem, DiscoveryMovie, TasteEntry } from "@/lib/discovery-types";
+import { movieKey, type DiscoveryLibraryItem, type DiscoveryMovie, type TasteEntry } from "@/lib/discovery-types";
 import type { TrendingDTO } from "@/lib/types";
-import { loadMovieLens, summarize, type TasteUser } from "./movielens";
+import { loadMovieLens, splitTasteUser, summarize, type TasteUser } from "./movielens";
+import { blendListResponses, budgetedTmdb } from "./live-tmdb";
+import { observeLiveQuality, summarizeLiveQuality } from "./live-quality";
 import { mockTmdb } from "./tmdb-fixture";
+import { blendSplit, writeBlendSnapshots } from "./blend-snapshot";
+import { paired, pairedInterval, scoreIndependentCohort, tuneBlend, validateBlend } from "./blend-tuning";
+import { auditBlendCohort, cohortHash, independentAccounts, readIndependentCohort, selectIndependentCohort } from "./blend-cohort";
 
 const identity = new AsyncLocalStorage<string | null>();
 vi.mock("@clerk/nextjs/server", () => ({
@@ -29,6 +34,12 @@ const DAY = "2026-07-16";
 const ACCOUNT_COUNT = 200;
 const SEED = 1797371400;
 const MODE = process.env.REC_EVAL_MODE ?? "warm";
+const TMDB_SOURCE = process.env.REC_EVAL_TMDB_SOURCE ?? "fixture";
+const MATCHED_TMDB_SAMPLE = TMDB_SOURCE !== "fixture";
+const MATCHED_ACCOUNT_COUNT = 50;
+const LIVE_QUALITY = process.env.REC_EVAL_LIVE_QUALITY === "1";
+const CAPTURE_BLEND = process.env.REC_EVAL_CAPTURE_BLEND === "1";
+const INDEPENDENT_COHORT = process.env.REC_EVAL_INDEPENDENT_COHORT === "1";
 const SHARED_CUTOFF = process.env.REC_EVAL_TEMPORAL_SHARED === "1";
 const TEMPORAL_CUTOFF = Date.parse(SHARED_CUTOFF ? "2017-01-01T00:00:00Z" : "2011-01-01T00:00:00Z") / 1000;
 
@@ -103,18 +114,38 @@ function expectDisposableDatabase() {
     dbUrl.username === "watchlog_eval" && dbUrl.pathname === "/watchlog_rec_eval").toBe(true);
 }
 
-test("evaluates 200 taste accounts against held-out MovieLens likes", async () => {
+test("evaluates taste accounts against held-out MovieLens likes", async () => {
   expect(["cold", "warm", "temporal", "temporal-cold"]).toContain(MODE);
+  expect(["fixture", "matched-fixture", "live"]).toContain(TMDB_SOURCE);
+  if (MATCHED_TMDB_SAMPLE) expect(MODE).toBe("cold");
+  if (LIVE_QUALITY) expect(TMDB_SOURCE).toBe("live");
+  if (CAPTURE_BLEND || INDEPENDENT_COHORT) expect(TMDB_SOURCE === "fixture" && !SHARED_CUTOFF).toBe(true);
+  expect(CAPTURE_BLEND && INDEPENDENT_COHORT).toBe(false);
   expectDisposableDatabase();
   const { prisma } = await import("@/lib/prisma");
   const { getCoLikeIndex } = await import("@/lib/co-likes");
   const temporal = MODE.startsWith("temporal");
   const usePeers = MODE === "warm" || MODE === "temporal";
-  const dataset = loadMovieLens(ACCOUNT_COUNT, SEED, temporal ? {
+  const chronological = CAPTURE_BLEND || INDEPENDENT_COHORT ? loadMovieLens(ACCOUNT_COUNT, SEED, {
+    peerCutoff: TEMPORAL_CUTOFF, chronologicalUsers: true,
+  }) : null;
+  const dataset = (temporal && chronological) || loadMovieLens(ACCOUNT_COUNT, SEED, temporal ? {
     peerCutoff: TEMPORAL_CUTOFF,
     chronologicalUsers: !SHARED_CUTOFF,
-  } : undefined);
-  const { users, movies, popular, peerLikes } = dataset;
+  } : undefined, chronological?.users.map(({ id }) => id));
+  const { movies, popular, peerLikes } = dataset;
+  const cohort = INDEPENDENT_COHORT ? await readIndependentCohort() : null;
+  const users = cohort ? cohort.map(({ id, ratings }) => {
+    const user = splitTasteUser(id.slice("ml32m-".length), ratings, movies, SEED,
+      temporal ? { peerCutoff: TEMPORAL_CUTOFF, chronologicalUsers: true } : undefined);
+    if (!user) throw new Error(`Frozen cohort account ${id} is not eligible`);
+    expect(dataset.accountIds).not.toContain(id);
+    return { ...user, id };
+  }) : MATCHED_TMDB_SAMPLE ? dataset.users.slice(0, MATCHED_ACCOUNT_COUNT) : dataset.users;
+  const selectedSeeds = MATCHED_TMDB_SAMPLE ? new Map(users.map((user) => [
+    `rec-eval-${user.id}`, new Set(user.train.toSorted((a, b) => b.rating - a.rating ||
+      b.timestamp - a.timestamp || b.id - a.id).slice(0, 2).map(({ id }) => id)),
+  ])) : null;
   const historicalIds = new Set(popular);
   const freeze = (catalog: DiscoveryMovie[]) => !temporal ? catalog : catalog
     .filter((movie) => movie.mediaType === "MOVIE" && historicalIds.has(movie.tmdbId))
@@ -128,13 +159,30 @@ test("evaluates 200 taste accounts against held-out MovieLens likes", async () =
     });
   const upstream = mockTmdb(dataset);
   const nativeFetch = globalThis.fetch;
+  const live = TMDB_SOURCE === "live" ? await budgetedTmdb(nativeFetch) : null;
   const server = await localRoutes();
   vi.stubEnv("TMDB_API_KEY", "offline-fixture");
   vi.stubEnv("CLERK_SECRET_KEY", "offline-fixture");
   vi.stubEnv("NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY", "offline-fixture");
   vi.stubGlobal("fetch", (input: URL | string, init?: RequestInit) => {
     const url = new URL(input);
-    if (url.hostname === "api.themoviedb.org") return Promise.resolve(upstream.respond(url));
+    if (url.hostname === "api.themoviedb.org") {
+      const seed = selectedSeeds && /^\/3\/movie\/(\d+)\/recommendations$/.exec(url.pathname);
+      if (seed) {
+        const seeds = selectedSeeds.get(identity.getStore() ?? "");
+        if (!seeds?.has(Number(seed[1])) || url.searchParams.get("page") !== "1") {
+          return Promise.resolve(Response.json({ results: [] }));
+        }
+        if (live) {
+          const similar = new URL(url);
+          similar.pathname = similar.pathname.replace(/recommendations$/, "similar");
+          return Promise.all([live.respond(url), live.respond(similar)])
+            .then(([recommendations, similarTitles]) => blendListResponses(recommendations, similarTitles));
+        }
+      }
+      if (live && (url.pathname === "/3/discover/movie" || url.pathname === "/3/trending/all/week")) return live.respond(url);
+      return Promise.resolve(upstream.respond(url));
+    }
     if (url.origin === server.base) return nativeFetch(input, init);
     throw new Error(`Unexpected network destination: ${url.origin}`);
   });
@@ -149,7 +197,8 @@ test("evaluates 200 taste accounts against held-out MovieLens likes", async () =
     request<{ title: DiscoveryLibraryItem }>("POST", "/api/titles", userId, { tmdbId, mediaType: "MOVIE", status });
   const recommend = (userId: string) =>
     request<{ items: TrendingDTO[]; personalized: boolean }>("GET", "/api/recommendations", userId);
-  const ids = (items: { tmdbId: number }[]) => items.map((item) => item.tmdbId);
+  const ids = (items: Pick<DiscoveryMovie, "tmdbId" | "mediaType">[]) =>
+    items.map(({ tmdbId, mediaType }) => mediaType === "MOVIE" ? tmdbId : -tmdbId);
   const starters = new Set(ids(STARTER_CATALOG));
   const scoredStarterCatalog = freeze(STARTER_CATALOG);
   const starterPopular = popular.filter((id) => starters.has(id));
@@ -159,13 +208,16 @@ test("evaluates 200 taste accounts against held-out MovieLens likes", async () =
   };
   async function runUser(user: TasteUser) {
     const userId = `rec-eval-${user.id}`;
-    for (const { id, rating } of user.train) {
+    for (const [order, { id, rating, timestamp }] of user.train.entries()) {
       const { title } = await add(userId, id, "WATCHED");
       const updated = await request<{ title: DiscoveryLibraryItem }>("PATCH", `/api/titles/${title.id}`, userId, { rating });
       expect(updated.title.rating).toBe(rating);
+      if (MATCHED_TMDB_SAMPLE) {
+        await prisma.title.update({ where: { id: title.id }, data: { watchedAt: new Date(timestamp * 1000 + order) } });
+      }
     }
     const result = await recommend(userId);
-    expect(result.personalized).toBe(true);
+    if (!MATCHED_TMDB_SAMPLE) expect(result.personalized).toBe(true);
     expect(new Set(ids(result.items)).size).toBe(result.items.length);
     expect(ids(result.items).filter((id) => user.train.some((r) => r.id === id))).toEqual([]);
     const page = await identity.run(userId, () => DiscoveryPage({}));
@@ -173,11 +225,16 @@ test("evaluates 200 taste accounts against held-out MovieLens likes", async () =
     expect(library.length).toBe(user.train.length);
     const entries: TasteEntry[] = library.map((movie) => ({ movie, action: "love", updatedAt: DAY }));
     const scoredCatalog = freeze(catalog);
-    const full = ids(rankDiscovery(scoredCatalog, entries, "For you", DAY));
+    const ranked = rankDiscovery(scoredCatalog, entries, "For you", DAY);
+    const full = ids(ranked);
     const unfiltered = temporal ? ids(rankDiscovery(catalog, entries, "For you", DAY)) : full;
     const nextDay = new Set(ids(rankDiscovery(scoredCatalog, entries, "For you", "2026-07-17")).slice(0, 10));
+    const top10 = MATCHED_TMDB_SAMPLE ? ranked.slice(0, 10) : [];
     return {
-      user, api: ids(result.items), full, unfiltered, dayChange: full.slice(0, 10).filter((id) => !nextDay.has(id)).length / 10,
+      user, api: ids(result.items), full, unfiltered, candidates: ids(scoredCatalog), top10, entries: LIVE_QUALITY ? entries : [],
+      blend: CAPTURE_BLEND || INDEPENDENT_COHORT ? { catalog: scoredCatalog, entries } : null,
+      personalized: result.personalized,
+      dayChange: full.slice(0, 10).filter((id) => !nextDay.has(id)).length / 10,
       usedCoLikes: result.items.some((item) => item.coLikeScore !== undefined),
       starter: ids(rankDiscovery(scoredStarterCatalog, entries, "For you", DAY)),
       popular: unseen(popular, user), starterPopular: unseen(starterPopular, user),
@@ -190,7 +247,7 @@ test("evaluates 200 taste accounts against held-out MovieLens likes", async () =
     expect(await prisma.profile.count()).toBe(0);
     expect((await fetch(server.base + "/api/recommendations")).status).toBe(401);
     if (temporal) {
-      if (!SHARED_CUTOFF) expect(users).toHaveLength(ACCOUNT_COUNT);
+      if (!SHARED_CUTOFF && !cohort) expect(users).toHaveLength(ACCOUNT_COUNT);
       expect(users.every(({ train, holdoutStart }) => holdoutStart !== undefined &&
         holdoutStart >= TEMPORAL_CUTOFF && train.every(({ timestamp }) => timestamp < holdoutStart))).toBe(true);
     }
@@ -245,6 +302,25 @@ test("evaluates 200 taste accounts against held-out MovieLens likes", async () =
     expect(await getCoLikeIndex()).toBe(trained);
     const usingCoLikes = results.filter((row) => row.usedCoLikes).length;
     expect(usePeers ? usingCoLikes > 0 : usingCoLikes === 0).toBe(true);
+    if (chronological) {
+      const snapshot = {
+        day: DAY,
+        keywords: dataset.keywords(),
+        rows: results.map(({ user, blend, full, popular }) => ({
+          ...blend!, id: user.id, dominantGenre: user.genres[0] ?? "Unknown",
+          heldOut: [...user.heldOut], shipped: full.slice(0, 10), popular: popular.slice(0, 10),
+        })),
+      };
+      if (cohort) {
+        const scores = scoreIndependentCohort(snapshot, new Map(cohort.map(({ id, genres }) => [id, genres])));
+        console.log("Independent blend cohort:", JSON.stringify({
+          mode: MODE, cohortHash: cohortHash(cohort), peers: trained.peerCount, scores,
+        }));
+      } else {
+        await writeBlendSnapshots(MODE, blendSplit(chronological.users), snapshot);
+      }
+      return;
+    }
     const columns = ["api", "full", "popular", "starter", "starterPopular"] as const;
     console.log("Baseline dataset:", JSON.stringify({
       mode: MODE, accounts: users.length, peers: trained.peerCount, coLikeAccounts: usingCoLikes,
@@ -267,6 +343,7 @@ test("evaluates 200 taste accounts against held-out MovieLens likes", async () =
         cohortHash: hash, snapshot: new Date(TEMPORAL_CUTOFF * 1000).toISOString().slice(0, 10),
         split: SHARED_CUTOFF ? "shared" : "per-user",
         lateHoldoutLikes: users.reduce((sum, { heldOut }) => sum + [...heldOut].filter((id) => !historicalIds.has(id)).length, 0),
+        heldOutInCandidates: results.reduce((sum, { user, candidates }) => sum + candidates.filter((id) => user.heldOut.has(id)).length, 0),
         preFilterUnavailableTop10: results.reduce((sum, { unfiltered }) => sum + unfiltered.slice(0, 10).filter((id) => !historicalIds.has(id)).length, 0),
         unfiltered: summarize(results.map((row) => ({ user: row.user, recommendations: row.unfiltered, popular: row.popular })), movies, popularity),
         hitMask: results.map(({ user, full }) => Number(full.slice(0, 10).some((id) => user.heldOut.has(id)))).join(""),
@@ -285,6 +362,81 @@ test("evaluates 200 taste accounts against held-out MovieLens likes", async () =
         return [genre, { accounts: group.length, discover: score("full"), popularity: score("popular") }];
       }),
     )));
+    const romance = (id: number) => movies.get(id)?.genres.includes("Romance") ?? false;
+    const romanceCohort = results.filter(({ user }) => {
+      const count = user.train.filter(({ id }) => romance(id)).length;
+      return count >= 5 && count / user.train.length >= 0.30;
+    });
+    if (romanceCohort.length > 0) {
+      const report = (column: "full" | "popular") => summarize(
+        romanceCohort.map((row) => ({ user: row.user, recommendations: row[column], popular: row.popular })), movies, popularity);
+      console.log("Romance-affinity audit:", JSON.stringify({
+        accounts: romanceCohort.length,
+        romanceHeldOut: romanceCohort.reduce((sum, { user }) => sum + [...user.heldOut].filter(romance).length, 0),
+        availableRomanceHeldOut: romanceCohort.reduce((sum, { user }) =>
+          sum + [...user.heldOut].filter((id) => historicalIds.has(id) && romance(id)).length, 0),
+        candidateRomanceHits: romanceCohort.reduce((sum, { user, candidates }) =>
+          sum + candidates.filter((id) => user.heldOut.has(id) && romance(id)).length, 0),
+        top10RomanceHits: romanceCohort.reduce((sum, { user, full }) =>
+          sum + full.slice(0, 10).filter((id) => user.heldOut.has(id) && romance(id)).length, 0),
+        discover: report("full"),
+        popularity: report("popular"),
+      }));
+    }
+    if (MATCHED_TMDB_SAMPLE) {
+      const exposures = results.flatMap(({ top10 }) => top10);
+      const mapped = exposures.filter((movie) => movie.mediaType === "MOVIE" && movies.has(movie.tmdbId));
+      const jaccards = mapped.map((movie) => {
+        const reference = movies.get(movie.tmdbId)!.genres;
+        const genres = new Set(movie.genres);
+        return reference.filter((genre) => genres.has(genre)).length / (new Set([...genres, ...reference]).size || 1);
+      });
+      const diagnostics = live?.summary();
+      console.log("TMDB source audit:", JSON.stringify({
+        source: TMDB_SOURCE,
+        cohortHash: createHash("sha256").update(JSON.stringify(users.map(({ id, train, heldOut }) =>
+          [id, train, [...heldOut]]))).digest("hex"),
+        personalized: results.filter((row) => row.personalized).length,
+        exposures: exposures.length,
+        exposuresWithGenres: exposures.filter((movie) => movie.genres.length > 0).length,
+        mappedExposures: mapped.length,
+        meanMappedGenreJaccard: jaccards.reduce((sum, value) => sum + value, 0) / (jaccards.length || 1),
+        top10: results.map(({ top10 }) => top10.map(({ tmdbId, mediaType }) => `${mediaType}:${tmdbId}`)),
+        transport: diagnostics,
+      }));
+      if (diagnostics) {
+        expect(diagnostics.transportErrors, "Live TMDB needs a readable cache or an injected test token within the request budget").toBe(0);
+        expect(Object.keys(diagnostics.failures).filter((status) => status !== "404")).toEqual([]);
+        expect(diagnostics.unique).toBeGreaterThan(0);
+      }
+      if (LIVE_QUALITY && live) {
+        const { getTrending } = await import("@/lib/tmdb");
+        const trending = (await getTrending("week", 5)).map((movie): DiscoveryMovie => ({
+          ...movie, mediaType: movie.mediaType === "tv" ? "TV" : "MOVIE",
+        }));
+        const trends = new Set(trending.map(movieKey));
+        const mappedIds = new Set(movies.keys());
+        const snapshot = await live.snapshot();
+        const observations = (column: "watchlog" | "trending") => results.map(({ user, entries, top10 }) => {
+          const seen = new Set(entries.map(({ movie }) => movieKey(movie)));
+          const picks = column === "watchlog" ? top10 : trending.filter((movie) => !seen.has(movieKey(movie))).slice(0, 10);
+          const recommendations = new Map([...selectedSeeds!.get(`rec-eval-${user.id}`)!].flatMap((id) => {
+            const key = `${id}:MOVIE`;
+            const neighbors = snapshot.recommendations.get(key);
+            return neighbors ? [[key, neighbors] as const] : [];
+          }));
+          expect(picks).toHaveLength(10);
+          return observeLiveQuality({ ...snapshot, recommendations, date: DAY, entries, profile: user, mappedIds, picks, trends });
+        });
+        expect(live.summary()).toEqual(diagnostics);
+        console.log("Live quality audit:", JSON.stringify({
+          watchlog: summarizeLiveQuality(observations("watchlog")),
+          trending: summarizeLiveQuality(observations("trending")),
+        }));
+      }
+      expect(exposures.length).toBeGreaterThan(0);
+      return;
+    }
     const { user, api } = results[0];
     const inspectUser = `rec-eval-${user.id}`;
     const originalTop = api.find((id) => movies.has(id))!;
@@ -311,6 +463,70 @@ test("evaluates 200 taste accounts against held-out MovieLens likes", async () =
     await prisma.$disconnect();
   }
 }, 180_000);
+
+test("blend tuning aligns deterministic disjoint splits and counts paired outcomes", () => {
+  const accounts = Array.from({ length: 200 }, (_, index) => ({
+    id: String(index), genres: [index < 7 ? "Romance" : "Horror"],
+  }));
+  const { tune, validation } = blendSplit(accounts);
+  expect(blendSplit(accounts.toReversed())).toEqual({ tune, validation });
+  expect(tune).toHaveLength(100);
+  expect(validation).toHaveLength(100);
+  expect(new Set([...tune, ...validation]).size).toBe(200);
+  expect(paired([1, 0, 0.5, 0.3], [0, 1, 0.25, 0.1 + 0.2])).toEqual({ wins: 2, losses: 1, ties: 1 });
+});
+
+test.skipIf(process.env.REC_EVAL_BLEND_PHASE !== "tune")("searches the tune-only blend", async () => {
+  console.log("Blend tune:", JSON.stringify(await tuneBlend()));
+}, 240_000);
+
+test.skipIf(process.env.REC_EVAL_BLEND_PHASE !== "validate")("scores the locked blend on validation", async () => {
+  console.log("Blend validation:", JSON.stringify(await validateBlend()));
+}, 60_000);
+
+test("excludes anyone in the original benchmark or either peer pool from the extended cohort", () => {
+  expect(independentAccounts(["bench", "standard", "temporal", "both", "new"],
+    new Set(["bench"]), new Set(["standard", "both"]), new Set(["temporal", "both"]))).toEqual(["new"]);
+});
+
+test.skipIf(process.env.REC_EVAL_BLEND_PHASE !== "cohort-preflight")("audits independent genre cohort feasibility before scoring", () => {
+  console.log("Blend cohort preflight:", JSON.stringify(auditBlendCohort(ACCOUNT_COUNT, SEED)));
+});
+
+test("bootstraps aligned account deltas, not unrelated scores", () => {
+  expect(pairedInterval([1, 0.5, 0], [1, 0.5, 0])).toEqual([0, 0]);
+  expect(pairedInterval([1, 1, 1], [0, 0, 0])).toEqual([1, 1]);
+  expect(() => pairedInterval([1], [])).toThrow("Invalid paired cohort");
+});
+
+test.skipIf(process.env.REC_EVAL_BLEND_PHASE !== "cohort-select")("freezes the independent 32M genre cohort before scoring", async () => {
+  console.log("Independent cohort selection:", JSON.stringify(await selectIndependentCohort(SEED, TEMPORAL_CUTOFF)));
+}, 120_000);
+
+test("scores an unmapped live movie using fit and consensus without counting it as a labeled miss", () => {
+  const film = (tmdbId: number, releaseYear: number): DiscoveryMovie => ({
+    tmdbId, mediaType: "MOVIE", title: `Movie ${tmdbId}`, releaseYear, genres: ["Romance"],
+    overview: "", posterUrl: null, backdropUrl: null, runtime: null, voteAverage: 7,
+  });
+  const old = film(1, 2020);
+  const second = film(2, 2022);
+  const pick = film(3, 2025);
+  const score = observeLiveQuality({
+    date: DAY,
+    entries: [old, second].map((movie) => ({ movie, action: "love", updatedAt: DAY })),
+    profile: { id: "test", train: [], heldOut: new Set(), dislikes: new Set(), genres: ["Romance"] },
+    mappedIds: new Set([1, 2]),
+    picks: [pick],
+    trends: new Set(),
+    recommendations: new Map([[movieKey(old), new Set([movieKey(pick)])], [movieKey(second), new Set([movieKey(pick)])]]),
+    metadata: new Map([[movieKey(pick), { vote_average: 7, vote_count: 101 }]]),
+  });
+  expect(score).toMatchObject({
+    mappedHeldOutPrecision: { yes: 0, known: 0 }, genreFit: { yes: 1, known: 1 },
+    eraFit: { yes: 1, known: 1 }, moodFit: { yes: 1, known: 1 }, recent: { yes: 1, known: 1 },
+    consensus: { yes: 1, known: 1 }, reasonValidity: { yes: 1, known: 1 }, voteCount: { yes: 101, known: 1 },
+  });
+});
 
 test("collaborative peers cannot contribute a historical rating overridden by a dislike", async () => {
   expectDisposableDatabase();

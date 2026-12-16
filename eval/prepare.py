@@ -37,6 +37,12 @@ with ZipFile(archive_path) as archive:
             "genres": [genres.get(genre, genre) for genre in row["genres"].split("|")
                        if genre != "(no genres listed)"],
         })
+    tags = {}
+    for row in rows(archive, "tags"):
+        tmdb_id = links.get(row["movieId"])
+        tag = row["tag"].strip().lower()
+        if tmdb_id in movies and tag:
+            tags.setdefault(tmdb_id, []).append([tag, int(row["timestamp"]), row["userId"]])
     users = {}
     for row in rows(archive, "ratings"):
         if row["movieId"] not in links:
@@ -47,4 +53,4 @@ with ZipFile(archive_path) as archive:
         if tmdb_id not in ratings or timestamp > ratings[tmdb_id][1]:
             ratings[tmdb_id] = [float(row["rating"]), timestamp]
 
-json.dump({"movies": list(movies.values()), "users": users}, sys.stdout, separators=(",", ":"))
+json.dump({"movies": list(movies.values()), "users": users, "tags": tags}, sys.stdout, separators=(",", ":"))
