@@ -17,19 +17,18 @@ import { TasteShareDialog } from "./taste-share-dialog";
 import { movieShareUrl, sharedFilm, WATCHLOG_SHARE_URL } from "@/lib/share-links";
 
 export type DiscoveryView = "discover" | "swipe" | "library" | "taste";
-interface Props { initialView: DiscoveryView; catalog: DiscoveryMovie[]; library: DiscoveryLibraryItem[]; signedIn: boolean; authEnabled: boolean; live: boolean; libraryUnavailable: boolean; storageScope?: string; initialTaste: TasteEntry[] }
+interface Props { initialView: DiscoveryView; catalog: DiscoveryMovie[]; library: DiscoveryLibraryItem[]; signedIn: boolean; authEnabled: boolean; live: boolean; libraryUnavailable: boolean; storageScope?: string; initialTaste: TasteEntry[]; sharedMovie?: DiscoveryMovie | null }
 interface UndoAction { movie: DiscoveryMovie; previous?: TasteEntry }
 
-export function DiscoveryWorkspace({ initialView, catalog, library, signedIn, authEnabled, live, libraryUnavailable, storageScope, initialTaste }: Props) {
+export function DiscoveryWorkspace({ initialView, catalog, library, signedIn, authEnabled, live, libraryUnavailable, storageScope, initialTaste, sharedMovie }: Props) {
   const searchParams = useSearchParams();
   const shared = sharedFilm(searchParams);
   const store = useMemo(() => ({ subscribe: (callback: () => void) => subscribeTaste(callback, storageScope), snapshot: () => getTasteSnapshot(storageScope) }), [storageScope]);
   const local = useSyncExternalStore(store.subscribe, store.snapshot, getTasteServerSnapshot);
   const [mood, setMood] = useState<Mood>("For you");
-  const [selected, setSelected] = useState<DiscoveryMovie | null>(() => initialView === "discover" ? catalog.find(movie => movieKey(movie) === shared?.key) ?? null : null);
-  const [query, setQuery] = useState(() => initialView === "discover" ? shared?.query ?? "" : "");
+  const [selected, setSelected] = useState<DiscoveryMovie | null>(() => initialView === "discover" ? sharedMovie ?? catalog.find(movie => movieKey(movie) === shared?.key) ?? null : null);
+  const [query, setQuery] = useState(() => initialView === "discover" && !selected ? shared?.query ?? "" : "");
   const [sharingTaste, setSharingTaste] = useState(false);
-  const sharedOpened = useRef(!!selected);
   const [searchResults, setSearchResults] = useState<DiscoveryMovie[]>([]);
   const [searchState, setSearchState] = useState("");
   const [libraryTab, setLibraryTab] = useState(searchParams.get("tab") === "watched" ? "Watched" : "Watchlist");
@@ -115,13 +114,11 @@ export function DiscoveryWorkspace({ initialView, catalog, library, signedIn, au
           return { ...m, genres:m.genres?.length ? m.genres : known?.genres ?? [], runtime:m.runtime ?? known?.runtime ?? null };
         });
         setSearchResults(results);
-        const linked = query === shared?.query ? results.find(movie => movieKey(movie) === shared?.key) : undefined;
-        if (linked && !sharedOpened.current && !controller.signal.aborted) { sharedOpened.current = true; setSelected(linked); }
         setSearchState(data.results.length ? "" : "No matches. Try a different title.");
       } catch(e) { if (!controller.signal.aborted) setSearchState(e instanceof Error ? e.message : "Could not search right now."); }
     },400);
     return () => { clearTimeout(timer); controller.abort(); };
-  }, [query, authEnabled, catalog, shared?.query, shared?.key]);
+  }, [query, authEnabled, catalog]);
 
   async function syncChoice(movie: DiscoveryMovie, entry?: TasteEntry, onlyIfNewer = false) {
     const res = await fetch("/api/discovery/feedback", {
