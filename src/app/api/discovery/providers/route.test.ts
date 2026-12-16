@@ -1,8 +1,10 @@
 import { expect, it, vi } from "vitest";
 import { getWatchAvailability, getWatchServices } from "@/lib/tmdb-watch-providers";
 import { GET } from "./route";
+import { rateLimit } from "@/lib/rate-limit";
 
 vi.mock("@/lib/tmdb-watch-providers", () => ({ getWatchAvailability: vi.fn().mockResolvedValue({ status: "available" }), getWatchServices: vi.fn().mockResolvedValue({ status: "available", services: [] }) }));
+vi.mock("@/lib/rate-limit", () => ({ rateLimit: vi.fn().mockResolvedValue({ allowed: true }) }));
 
 it("allows read-only guest lookups with India as default", async () => {
   await GET(new Request("https://watchlog.test/api/discovery/providers"));
@@ -20,4 +22,18 @@ it("rejects unknown countries, invalid title paths, and oversized batches before
     expect((await GET(new Request(`https://watchlog.test/api/discovery/providers?${query}`))).status).toBe(400);
   }
   expect(getWatchAvailability).toHaveBeenCalledTimes(calls);
+});
+
+it("throttles public lookups before using upstream capacity", async () => {
+  vi.stubEnv("TMDB_API_KEY", "unit-test-placeholder");
+  vi.stubEnv("DATABASE_URL", "unused-fixture");
+  vi.mocked(rateLimit).mockResolvedValueOnce({ allowed: false, remaining: 0, resetAt: Date.now() });
+  const calls = vi.mocked(getWatchAvailability).mock.calls.length;
+  try {
+    const response = await GET(new Request("https://watchlog.test/api/discovery/providers?titles=99:MOVIE", { headers: { "x-forwarded-for": "192.0.2.2, 192.0.2.3" } }));
+    expect(response.status).toBe(429);
+    expect(response.headers.get("Retry-After")).toBe("600");
+    expect(rateLimit).toHaveBeenCalledWith("watch-providers:192.0.2.2", 120, 600000);
+    expect(getWatchAvailability).toHaveBeenCalledTimes(calls);
+  } finally { vi.unstubAllEnvs(); }
 });
