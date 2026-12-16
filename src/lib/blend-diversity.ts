@@ -20,7 +20,7 @@ const FRANCHISE_ALIASES = [
   /^(?:unbreakable|split|glass)$/,
   /\b(shining|doctor sleep)\b/,
   /^(?:rocky(?: balboa| [ivx\d]+)?|creed(?: [ivx\d]+)?)$/,
-  /\b(oz|wicked)\b/,
+  /^(?:(?:the )?wizard of oz|return to oz|oz the great and powerful|wicked(?:: for good)?)$/,
   /\b(mad max|furiosa)\b/,
   /^deadpool\b/,
   /^(?:the )?matrix\b/,
@@ -33,11 +33,12 @@ export function blendFamilyKeys(movie: DiscoveryMovie): string[] {
   if (movie.mediaType !== "MOVIE") return [movieKey(movie)];
   const title = movie.title.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase()
     .replace(/&/g, " and ").replace(/[-–—·]/g, " ").replace(/[^\p{L}\p{N}:\s]/gu, "").replace(/\s+/g, " ").trim();
-  const alias = FRANCHISE_ALIASES.findIndex(pattern => pattern.test(title));
+  // Crossovers bridge every matching family rather than hiding the later alias.
+  const aliases = FRANCHISE_ALIASES.flatMap((pattern, index) => pattern.test(title) ? [`franchise:${index}`] : []);
   // A numbered sequel or subtitle inherits the base title (Iron Man 3, Dune: Part Two).
   const root = title.split(":")[0].replace(/^the\s+/, "").replace(/^amazing\s+/, "")
     .replace(/\s+(?:(?:part|chapter|vol|volume)\s+)?(?:\d+(?:\s+\d+)?|[ivx]+)$/, "").trim();
-  const keys = [alias >= 0 ? `franchise:${alias}` : `title:${root || title}`];
+  const keys = aliases.length ? aliases : [`title:${root || title}`];
   if (Number.isSafeInteger(movie.collectionId) && movie.collectionId! > 0) keys.push(`collection:${movie.collectionId}`);
   return keys;
 }

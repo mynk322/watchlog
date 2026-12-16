@@ -33,4 +33,12 @@ describe("blend-only franchise diversity", () => {
     const titles = ["Glass", "Glass Onion: A Knives Out Mystery", "Logan", "Logan Lucky", "Alien", "Monsters vs. Aliens"];
     expect(diverseBlendPicks(titles.map((title, id) => movie(title, id + 1)))).toHaveLength(6);
   });
+  it("keeps crossover titles connected to each of their franchise families", () => {
+    const titles = ["Deadpool & Wolverine", "Deadpool", "Deadpool 2", "Logan", "X-Men"];
+    expect(diverseBlendPicks(titles.map((title, id) => movie(title, id + 1))).map(movie => movie.title)).toEqual([titles[0]]);
+  });
+  it("keeps Wicked Little Letters separate from the Oz collection", () => {
+    const titles = ["Wicked", "Wicked Little Letters", "The Wizard of Oz", "Wicked: For Good"];
+    expect(diverseBlendPicks(titles.map((title, id) => movie(title, id + 1))).map(movie => movie.title)).toEqual(titles.slice(0, 2));
+  });
 });
