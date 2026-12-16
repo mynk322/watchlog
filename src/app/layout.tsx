@@ -7,6 +7,7 @@ import { AppClerkProvider } from "@/components/app-clerk-provider";
 import { DiscoveryHeader } from "@/components/discovery-header";
 import { GhostMerge } from "@/components/ghost-merge";
 import { authConfigured } from "@/lib/app-mode";
+import { SkipToContent } from "@/components/skip-to-content";
 import "./globals.css";
 
 // Account-only pages must not be prerendered without Clerk or a request identity.
@@ -55,9 +56,9 @@ export default async function RootLayout({
 
   const content = <>
     {enabled && <Show when="signed-in"><GhostMerge /></Show>}
-    <a className="skip-link" href="#main-content">Skip to content</a>
+    <SkipToContent />
     <DiscoveryHeader signedIn={!!userId} authEnabled={enabled} />
-    <main id="main-content" className="flex-1">{children}</main>
+    <main id="main-content" tabIndex={-1} className="flex-1">{children}</main>
   </>;
 
   return (
