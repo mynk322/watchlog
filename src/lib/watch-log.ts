@@ -13,7 +13,9 @@ export function parseWatchLog(value: unknown): WatchLog | null {
   if (!value || typeof value !== "object") return null;
   const log = value as Record<string, unknown>;
   if (!WATCH_REACTIONS.some(item => item.value === log.reaction) || typeof log.note !== "string" || log.note.length > 180 || typeof log.loggedAt !== "string" || !Number.isFinite(Date.parse(log.loggedAt))) return null;
-  return { reaction: log.reaction as WatchReaction, note: cleanWatchNote(log.note), loggedAt: new Date(log.loggedAt).toISOString() };
+  if (log.watchedAt !== undefined && (typeof log.watchedAt !== "string" || !Number.isFinite(Date.parse(log.watchedAt)))) return null;
+  return { reaction: log.reaction as WatchReaction, note: cleanWatchNote(log.note), loggedAt: new Date(log.loggedAt).toISOString(),
+    ...(typeof log.watchedAt === "string" ? { watchedAt: new Date(log.watchedAt).toISOString() } : {}) };
 }
 
 // A diary is a view of existing taste entries, never a second store.

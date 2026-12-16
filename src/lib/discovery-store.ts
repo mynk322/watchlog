@@ -65,9 +65,10 @@ export function recordWatchLog(movie: DiscoveryMovie, reaction: WatchReaction, n
   const previous = entries.find(e => movieKey(e.movie) === movieKey(movie));
   const updatedAt = new Date().toISOString();
   const previousLog = accountEntry?.watchLog ?? previous?.watchLog;
-  const loggedAt = previousLog && (previousLog.reaction !== "skip" || reaction === "skip") ? previousLog.loggedAt : updatedAt;
+  const watchedAt = previousLog?.watchedAt ?? (previousLog && previousLog.reaction !== "skip" ? previousLog.loggedAt : reaction !== "skip" ? updatedAt : undefined);
+  const loggedAt = reaction === "skip" ? previousLog?.loggedAt ?? updatedAt : watchedAt ?? updatedAt;
   const entry: TasteEntry = { movie, action: watchAction(reaction), updatedAt,
-    watchLog: { reaction, note: cleanWatchNote(note), loggedAt } };
+    watchLog: { reaction, note: cleanWatchNote(note), loggedAt, ...(watchedAt ? { watchedAt } : {}) } };
   writeTaste([entry, ...entries.filter(e => movieKey(e.movie) !== movieKey(movie))], scope);
   return { previous, entry };
 }
@@ -93,6 +94,6 @@ export function confirmedGuestImports(batch: TasteEntry[], accepted: TasteEntry[
   return batch.filter(entry => {
     if (!entry.watchLog) return true; // Preserve the existing account-wins policy for plain choices.
     const log = accepted.find(item => movieKey(item.movie) === movieKey(entry.movie))?.watchLog;
-    return !!log && log.reaction === entry.watchLog.reaction && log.note === entry.watchLog.note && log.loggedAt === entry.watchLog.loggedAt;
+    return !!log && log.reaction === entry.watchLog.reaction && log.note === entry.watchLog.note && log.loggedAt === entry.watchLog.loggedAt && log.watchedAt === entry.watchLog.watchedAt;
   });
 }
