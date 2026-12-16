@@ -54,8 +54,10 @@ export function recordWatchLog(movie: DiscoveryMovie, reaction: WatchReaction, n
   const entries = getTasteSnapshot(scope);
   const previous = entries.find(e => movieKey(e.movie) === movieKey(movie));
   const updatedAt = new Date().toISOString();
+  const previousLog = accountEntry?.watchLog ?? previous?.watchLog;
+  const loggedAt = previousLog && (previousLog.reaction !== "skip" || reaction === "skip") ? previousLog.loggedAt : updatedAt;
   const entry: TasteEntry = { movie, action: watchAction(reaction), updatedAt,
-    watchLog: { reaction, note: cleanWatchNote(note), loggedAt: accountEntry?.watchLog?.loggedAt ?? previous?.watchLog?.loggedAt ?? updatedAt } };
+    watchLog: { reaction, note: cleanWatchNote(note), loggedAt } };
   writeTaste([entry, ...entries.filter(e => movieKey(e.movie) !== movieKey(movie))], scope);
   return { previous, entry };
 }

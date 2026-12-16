@@ -69,6 +69,16 @@ it("round-trips account metadata and ignores malformed or mismatched logs", () =
   expect(parseWatchLog({ ...watchLog, note: "x".repeat(181) })).toBeNull();
 });
 
+it("dates the first actual watch today rather than to a previous skip", () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date("2026-11-02T12:00:00Z"));
+  const { entry: skipped } = recordWatchLog(movie, "skip", "Maybe later", "alice");
+  vi.setSystemTime(new Date("2026-12-16T12:00:00Z"));
+  recordWatchLog(movie, "liked", "Finally watched", "alice", skipped);
+  expect(getTasteSnapshot("alice")[0].watchLog?.loggedAt).toBe("2026-12-16T12:00:00.000Z");
+  expect(monthlyTaste(getTasteSnapshot("alice"), new Date()).current).toBe(1);
+});
+
 it("does not report a diary entry when local storage fails", () => {
   vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => { throw new Error("quota"); } });
   expect(() => recordWatchLog(movie, "loved")).toThrow("quota");
