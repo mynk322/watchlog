@@ -33,21 +33,28 @@ async function resolveSharedMoviesWithTmdb(
     const candidates = await getDiscoveryCandidates().catch(() => []);
     for (const candidate of candidates) {
       const movie: DiscoveryMovie = { ...candidate, mediaType: "MOVIE" };
-      catalogByKey.set(movieKey(movie), movie);
+      const key = movieKey(movie);
+      if (!catalogByKey.has(key)) catalogByKey.set(key, movie);
     }
 
     const stillMissing = missing.filter((ref) => !catalogByKey.has(`${ref.tmdbId}:${ref.mediaType}`));
     if (stillMissing.length > 0) {
-      let allowed = true;
+      let toFetch = stillMissing;
       if (!signedIn) {
         const incoming = await headers();
         const ip = incoming.get("x-forwarded-for")?.split(",")[0]?.trim() || incoming.get("x-real-ip") || "unknown";
         const { rateLimit } = await import("@/lib/rate-limit");
-        ({ allowed } = await rateLimit(`search:${ip}`, 10, 10 * 60 * 1000));
+        const permitted: typeof stillMissing = [];
+        for (const ref of stillMissing) {
+          const { allowed } = await rateLimit(`search:${ip}`, 10, 10 * 60 * 1000);
+          if (!allowed) break;
+          permitted.push(ref);
+        }
+        toFetch = permitted;
       }
-      if (allowed) {
+      if (toFetch.length > 0) {
         const fetched = await Promise.allSettled(
-          stillMissing.map(async (ref) => {
+          toFetch.map(async (ref) => {
             const details = await getListItemDetails(ref.tmdbId, ref.mediaType === "TV" ? "tv" : "movie");
             if (details.tmdbId !== ref.tmdbId) return null;
             return { ...details, mediaType: ref.mediaType } satisfies DiscoveryMovie;
