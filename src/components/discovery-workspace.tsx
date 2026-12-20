@@ -235,7 +235,7 @@ function DiscoveryWorkspaceContent({ initialView, catalog, library, signedIn, au
   }
 
   async function logWatch(movie: DiscoveryMovie, reaction: WatchReaction, note: string) {
-    if (pending) return false;
+    if (busy) return false;
     try {
       const previous = explicitChoices.find(e => movieKey(e.movie) === movieKey(movie));
       const { entry } = recordWatchLog(movie, reaction, note, storageScope, previous);
