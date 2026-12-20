@@ -225,6 +225,24 @@ button, a { touch-action: manipulation; }
 .more-menu a:hover { background: var(--surface-elevated); }
 .more-menu p { font-size: 12px; color: var(--muted); padding: 12px; max-width: 250px; }
 .bottom-nav { display: none; }
+.pending-link { position: relative; }
+.link-pending { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; border-radius: inherit; background: var(--background); color: var(--accent); pointer-events: none; }
+.pending-link:has(.link-pending) { cursor: progress; }
+.discovery-workspace button:not(:disabled):active, .discovery-header a:active, .bottom-nav a:active { filter: brightness(.8); }
+.action-progress { position: fixed; top: 92px; left: 50%; transform: translateX(-50%); z-index: 60; display: flex; align-items: center; gap: 9px; padding: 11px 17px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--foreground); box-shadow: 0 4px 20px #0002; font-size: 13px; white-space: nowrap; pointer-events: none; }
+.deck-saving, .watch-log-status { display: flex; align-items: center; justify-content: center; gap: 7px; }
+.deck-saving { margin-top: 12px; color: var(--muted); font-size: 12px; }
+.page-loading { width: 100%; padding-bottom: 100px; }
+.page-loading .skeleton { border-radius: 8px; }
+.loading-eyebrow { width: 160px; height: 12px; }
+.loading-heading { width: min(420px, 85%); height: 42px; margin-top: 16px; }
+.loading-description { width: min(330px, 75%); height: 15px; margin-top: 16px; }
+.loading-feature { height: 180px; margin: 32px 0; }
+.loading-poster { aspect-ratio: 2 / 3; }
+.loading-caption { width: 75%; height: 14px; margin-top: 12px; }
+@media (prefers-reduced-motion: reduce) {
+  .page-loading .skeleton, .link-pending .animate-spin, .action-progress .animate-spin, .deck-saving .animate-spin, .watch-log-status .animate-spin { animation: none; }
+}
 .discovery-workspace { max-width: 1352px; padding: 42px 46px 0; margin: auto; }
 .page-heading { display: flex; align-items: center; justify-content: space-between; gap: 22px; margin-bottom: 32px; }
 .eyebrow { text-transform: uppercase; font-size: 10px; letter-spacing: 1.9px; font-weight: 650; color: var(--muted); display: flex; align-items: center; gap: 7px; }

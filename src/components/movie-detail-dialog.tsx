@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Bookmark, Check, Share2, X } from "lucide-react";
+import { Bookmark, Check, Loader2, Share2, X } from "lucide-react";
 import type { DiscoveryMovie, TasteAction, WatchLog, WatchReaction } from "@/lib/discovery-types";
 import { MovieArt } from "./movie-art";
 import { WatchAvailability } from "./streaming-provider";
@@ -15,6 +15,16 @@ export function MovieDetailDialog({ movie, saved, reason, onClose, onAction, onS
   const dialog = useRef<HTMLDialogElement>(null);
   const copyField = useRef<HTMLTextAreaElement>(null);
   const [shareStatus, setShareStatus] = useState<{ message: string; manualUrl?: string }>();
+  const sharing = useRef(false);
+  const [sharePending, setSharePending] = useState(false);
+  async function share() {
+    if (sharing.current) return;
+    sharing.current = true;
+    setSharePending(true);
+    setShareStatus({ message: "Opening share options…" });
+    try { setShareStatus(await onShare(movie)); }
+    finally { sharing.current = false; setSharePending(false); }
+  }
   useEffect(() => { if (shareStatus?.manualUrl) { copyField.current?.focus(); copyField.current?.select(); } }, [shareStatus]);
   useEffect(() => {
     const el = dialog.current;
@@ -31,7 +41,7 @@ export function MovieDetailDialog({ movie, saved, reason, onClose, onAction, onS
         <WatchLogControls movie={movie} log={watchLog} onLog={onLog} onDone={onClose}/>
         <p className="reason-line"><span/> {reason}</p><p className="movie-synopsis">{movie.overview || "Open TMDB for the full story and more details about this title."}</p>
         <div className="genre-chips">{movie.genres.map(g => <span key={g}>{g}</span>)}</div>
-        <div className="dialog-primary-actions"><button className="primary-button" onClick={() => onAction(movie,"save")}>{saved ? <Check size={18}/> : <Bookmark size={18}/>} {saved ? "Saved to your library" : "Want to watch"}</button><button className="secondary-button" onClick={async () => { setShareStatus(undefined); setShareStatus(await onShare(movie)); }} aria-label={`Share ${movie.title}`}><Share2 size={18}/></button></div>
+        <div className="dialog-primary-actions"><button className="primary-button" onClick={() => onAction(movie,"save")}>{saved ? <Check size={18}/> : <Bookmark size={18}/>} {saved ? "Saved to your library" : "Want to watch"}</button><button className="secondary-button" disabled={sharePending} aria-busy={sharePending} onClick={() => void share()} aria-label={`Share ${movie.title}`}>{sharePending ? <Loader2 size={18} className="animate-spin"/> : <Share2 size={18}/>}</button></div>
         {shareStatus && <p className="dialog-share-status" role="status">{shareStatus.message}</p>}
         {shareStatus?.manualUrl && <textarea ref={copyField} readOnly rows={3} value={shareStatus.manualUrl} aria-label="Film link to copy" className="taste-share-copy"/>}
         <WatchAvailability movie={movie} detailed/>

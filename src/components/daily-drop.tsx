@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import { PendingLink as Link } from "./pending-link";
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { ArrowRight, Bookmark, Check, Heart, Sparkles } from "lucide-react";
 import { createDailyDrop, dropStreak, ensureDailyDrop, getDailyDrop, getDailyDropServer, isDailyPickEligible, subscribeDailyDrop, tasteMilestone } from "@/lib/daily-drop";
