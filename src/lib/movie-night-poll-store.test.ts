@@ -78,6 +78,20 @@ it("uses only the global budget when there is no trusted address, and fails clos
   expect(mocks.create).toHaveBeenCalledTimes(6);
 });
 
+it("charges unconfirmed addressless requests and stops work when the global budget is exhausted", async () => {
+  mocks.availability.mockResolvedValue({ status: "unavailable", link: null });
+  expect(await createPoll(input)).toEqual({ status: "not-enough" });
+  expect(mocks.query).toHaveBeenCalledWith(expect.anything(), expect.stringMatching(/^poll:create:\d+$/), expect.any(Date), 40);
+  expect(mocks.query.mock.invocationCallOrder[0]).toBeLessThan(mocks.execute.mock.invocationCallOrder[0]);
+  expect(mocks.query.mock.invocationCallOrder[0]).toBeLessThan(mocks.availability.mock.invocationCallOrder[0]);
+  mocks.execute.mockClear();
+  mocks.availability.mockClear();
+  mocks.query.mockResolvedValueOnce([]);
+  expect(await createPoll(input)).toEqual({ status: "limited" });
+  expect(mocks.execute).not.toHaveBeenCalled();
+  expect(mocks.availability).not.toHaveBeenCalled();
+});
+
 it("locks only a poll whose expiry is later than the same UTC instant used for reads", async () => {
   mocks.query.mockResolvedValueOnce([{ count: 2 }]);
   const lock = vi.fn().mockResolvedValue([]);

@@ -45,6 +45,8 @@ export async function createPoll({ filmIds, country, title }: NonNullable<Return
     const now = Date.now();
     const bucket = createHmac("sha256", secret).update(`poll-create:${Math.floor(now / CREATE_WINDOW)}:${address}`).digest("hex");
     if (!await takePollBudget(`create-client:${bucket}`, 5, CREATE_WINDOW, prisma, now)) return { status: "limited" } as const;
+  } else if (!await takePollBudget("create", 40, CREATE_WINDOW)) {
+    return { status: "limited" } as const;
   }
   await cleanupExpired();
   const today = new Date().toISOString().slice(0, 10);
@@ -57,7 +59,7 @@ export async function createPoll({ filmIds, country, title }: NonNullable<Return
   }));
   const confirmed = candidates.filter(candidate => candidate !== null);
   if (confirmed.length < 3) return { status: "not-enough" } as const;
-  if (!await takePollBudget("create", 40, CREATE_WINDOW)) return { status: "limited" } as const;
+  if (address && !await takePollBudget("create", 40, CREATE_WINDOW)) return { status: "limited" } as const;
   const id = randomBytes(16).toString("hex");
   const deleteToken = newPollToken();
   await prisma.movieNightPoll.create({ data: {
