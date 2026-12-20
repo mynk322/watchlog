@@ -36,7 +36,10 @@ const isPublicRoute = createRouteMatcher([
   "/api/discovery/day",
 ]);
 
-const isPollRoute = createRouteMatcher(["/movie-night-poll/:id", "/api/movie-night-polls", "/api/movie-night-polls/:id"]);
+const isPollRoute = createRouteMatcher([
+  "/movie-night-poll/:id", "/api/movie-night-polls", "/api/movie-night-polls/:id",
+  "/swipe-together", "/swipe-together/:id", "/api/swipe-rooms", "/api/swipe-rooms/:id",
+]);
 
 const authenticatedProxy = clerkMiddleware(async (auth, req) => {
   if (!isPublicRoute(req) && !isPollRoute(req)) {

@@ -307,6 +307,58 @@ model MovieNightPollVote {
   @@id([pollId, tmdbId, voterHash])
 }
 
+// Anonymous, expiring rooms. Neither participant tokens nor network addresses are stored.
+model SwipeRoom {
+  id              String @id
+  title           String? @db.VarChar(60)
+  country         String @db.VarChar(2)
+  deleteTokenHash String @db.Char(64)
+  expiresAt       DateTime
+  matchId         Int?
+  films           SwipeRoomFilm[]
+  participants    SwipeRoomParticipant[]
+
+  @@index([expiresAt])
+}
+
+model SwipeRoomFilm {
+  roomId      String
+  tmdbId      Int
+  position    Int
+  title       String @db.VarChar(150)
+  posterUrl   String? @db.VarChar(500)
+  overview    String @db.VarChar(600)
+  releaseYear Int?
+  rating      Float
+  watchUrl    String @db.VarChar(500)
+  offers      String @db.VarChar(500)
+  room        SwipeRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  swipes      SwipeRoomSwipe[]
+
+  @@id([roomId, tmdbId])
+  @@unique([roomId, position])
+}
+
+model SwipeRoomParticipant {
+  roomId          String
+  participantHash String @db.Char(64)
+  room            SwipeRoom @relation(fields: [roomId], references: [id], onDelete: Cascade)
+  swipes          SwipeRoomSwipe[]
+
+  @@id([roomId, participantHash])
+}
+
+model SwipeRoomSwipe {
+  roomId          String
+  tmdbId          Int
+  participantHash String @db.Char(64)
+  liked           Boolean
+  film            SwipeRoomFilm @relation(fields: [roomId, tmdbId], references: [roomId, tmdbId], onDelete: Cascade)
+  participant     SwipeRoomParticipant @relation(fields: [roomId, participantHash], references: [roomId, participantHash], onDelete: Cascade)
+
+  @@id([roomId, tmdbId, participantHash])
+}
+
 model SearchCache {
   id        String   @id @default(cuid())
   query     String   @unique
