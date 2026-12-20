@@ -26,7 +26,7 @@ import {
   customListSwipePath,
   type ResolvedSharedList,
 } from "@/lib/custom-list-share";
-import { upsertCustomList } from "@/lib/custom-lists";
+import { MAX_LOCAL_LISTS, upsertCustomList } from "@/lib/custom-lists";
 import { MovieArt } from "./movie-art";
 import "./custom-lists.css";
 
@@ -212,6 +212,8 @@ export function SharedListView({
       if (saved) {
         setRemixed(true);
         showToast("Saved a copy to your custom lists.");
+      } else {
+        showToast(`You’ve reached the ${MAX_LOCAL_LISTS}-list limit on this device. Delete a list first.`);
       }
     } catch {
       showToast("Couldn’t save copy. Browser storage may be full or disabled.");

@@ -22,6 +22,7 @@ import {
   CUSTOM_LIST_PRESETS,
   getCustomListsServerSnapshot,
   getCustomListsSnapshot,
+  MAX_LOCAL_LISTS,
   presetMovies,
   removeCustomList,
   subscribeCustomLists,
@@ -247,7 +248,11 @@ export function CustomListsStudio({
         storageScope
       );
       if (!saved) {
-        showToast("Couldn’t save list. Check the title and selected films.");
+        if (!editingId && lists.length >= MAX_LOCAL_LISTS) {
+          showToast(`You’ve reached the ${MAX_LOCAL_LISTS}-list limit on this device. Delete a list to create a new one.`);
+        } else {
+          showToast("Couldn’t save list. Check the title and selected films.");
+        }
         return;
       }
       setComposerOpen(false);

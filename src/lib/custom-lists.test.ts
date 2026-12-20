@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   CUSTOM_LIST_PRESETS,
   getCustomListsSnapshot,
+  MAX_LOCAL_LISTS,
   presetMovies,
   removeCustomList,
   upsertCustomList,
@@ -76,5 +77,23 @@ describe("custom-lists store", () => {
   it("rejects empty name or empty movie list", () => {
     expect(upsertCustomList({ name: "  ", movies: STARTER_CATALOG.slice(0, 1) })).toBeNull();
     expect(upsertCustomList({ name: "No Films", movies: [] })).toBeNull();
+  });
+
+  it("refuses creating a new list at MAX_LOCAL_LISTS without deleting existing lists, while allowing edits", () => {
+    const first = upsertCustomList({ name: "List 1", movies: STARTER_CATALOG.slice(0, 1) });
+    expect(first).not.toBeNull();
+    for (let i = 2; i <= MAX_LOCAL_LISTS; i++) {
+      expect(upsertCustomList({ name: `List ${i}`, movies: STARTER_CATALOG.slice(0, 1) })).not.toBeNull();
+    }
+    expect(getCustomListsSnapshot()).toHaveLength(MAX_LOCAL_LISTS);
+
+    const overflow = upsertCustomList({ name: "List 31", movies: STARTER_CATALOG.slice(0, 1) });
+    expect(overflow).toBeNull();
+    expect(getCustomListsSnapshot()).toHaveLength(MAX_LOCAL_LISTS);
+    expect(getCustomListsSnapshot().some((l) => l.id === first!.id)).toBe(true);
+
+    const edited = upsertCustomList({ id: first!.id, name: "List 1 Edited", movies: STARTER_CATALOG.slice(0, 2) });
+    expect(edited?.name).toBe("List 1 Edited");
+    expect(getCustomListsSnapshot()).toHaveLength(MAX_LOCAL_LISTS);
   });
 });

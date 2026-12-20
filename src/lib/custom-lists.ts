@@ -145,6 +145,7 @@ export function upsertCustomList(
   const existing = getCustomListsSnapshot(scope);
   const now = new Date().toISOString();
   const prev = input.id ? existing.find((l) => l.id === input.id) : undefined;
+  if (!prev && existing.length >= MAX_LOCAL_LISTS) return null;
   const next: CustomList = {
     id: prev?.id ?? makeListId(),
     name,
@@ -153,7 +154,7 @@ export function upsertCustomList(
     createdAt: prev?.createdAt ?? now,
     updatedAt: now,
   };
-  const updated = [next, ...existing.filter((l) => l.id !== next.id)].slice(0, MAX_LOCAL_LISTS);
+  const updated = [next, ...existing.filter((l) => l.id !== next.id)];
   writeCustomLists(updated, scope);
   return next;
 }
