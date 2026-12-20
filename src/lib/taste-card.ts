@@ -1,6 +1,8 @@
 import { getImageProps } from "next/image";
 import type { DiscoveryMovie } from "./discovery-types";
 import { WATCHLOG_SHARE_URL } from "./share-links";
+import { movieShareUrl } from "./share-links";
+import type { WeekInFilm } from "./week-in-film";
 
 function poster(url: string | null): Promise<HTMLImageElement | null> {
   if (!url) return Promise.resolve(null);
@@ -25,9 +27,9 @@ function poster(url: string | null): Promise<HTMLImageElement | null> {
 }
 
 /** Render only the public movie metadata shown in the preview; no account data. */
-export async function createTasteCard(movies: DiscoveryMovie[], genres: string[]) {
+export async function createTasteCard(movies: DiscoveryMovie[], genres: string[], week?: WeekInFilm) {
   const favourites = movies.slice(0, 6);
-  if (!favourites.length) throw new Error("Choose a favourite before making a taste card.");
+  if (!favourites.length && !week) throw new Error("Choose a favourite before making a taste card.");
   const [{ default: qrcode }, images] = await Promise.all([
     import("qrcode-generator"),
     Promise.all(favourites.map(movie => poster(movie.posterUrl))),
@@ -70,8 +72,65 @@ export async function createTasteCard(movies: DiscoveryMovie[], genres: string[]
   ctx.fillStyle = "#a6afaf";
   font(21);
   ctx.textAlign = "right";
-  ctx.fillText("MY TASTE IN STORIES", 1002, 110);
+  ctx.fillText(week ? "THE WEEKLY EDIT" : "MY TASTE IN STORIES", 1002, 110);
   ctx.textAlign = "left";
+  if (week) {
+    ctx.fillStyle = "#b7c0bf";
+    font(29);
+    ctx.fillText(week.range.toUpperCase(), 78, 230);
+    ctx.fillStyle = "#f3f2eb";
+    font(90, 650);
+    ctx.fillText("Your Week", 78, 345);
+    ctx.font = "italic 96px Georgia, serif";
+    ctx.fillText("in Film.", 78, 450);
+    ctx.fillStyle = "#ff8067";
+    font(22, 600);
+    ctx.fillText(week.count ? "THIS WEEK’S CINEMA ARCHETYPE" : "THE NEXT SCENE IS YOURS", 78, 555);
+    ctx.fillStyle = "#f3f2eb";
+    font(64, 650);
+    lines(week.archetype, 78, 645, 924, 76);
+    ctx.fillStyle = "#b7c0bf";
+    font(28);
+    lines(week.reason, 78, 790, 900, 40);
+    ctx.strokeStyle = "#3b4444";
+    ctx.beginPath(); ctx.moveTo(78, 900); ctx.lineTo(1002, 900); ctx.stroke();
+    ctx.fillStyle = "#ff8067";
+    font(76, 650);
+    ctx.fillText(String(week.count).padStart(2, "0"), 78, 1010);
+    ctx.fillStyle = "#b7c0bf";
+    font(26);
+    ctx.fillText(week.count === 1 ? "FILM LOGGED" : "FILMS LOGGED", 78, 1060);
+    ctx.fillStyle = "#f3f2eb";
+    font(34, 600);
+    lines(week.rhythm, 445, 990, 557, 44);
+    ctx.fillStyle = "#b7c0bf";
+    font(25);
+    ctx.fillText("Miss a day? Milestones stay.", 445, 1090);
+    if (week.top) {
+      const x = 78, y = 1170, width = 230, height = 345;
+      ctx.save(); ctx.beginPath(); ctx.roundRect(x, y, width, height, 14); ctx.clip();
+      ctx.fillStyle = "#344648"; ctx.fillRect(x, y, width, height);
+      const art = images[0];
+      if (art) {
+        const scale = Math.max(width / art.naturalWidth, height / art.naturalHeight);
+        const cropWidth = width / scale, cropHeight = height / scale;
+        ctx.drawImage(art, (art.naturalWidth - cropWidth) / 2, (art.naturalHeight - cropHeight) / 2, cropWidth, cropHeight, x, y, width, height);
+      } else {
+        ctx.fillStyle = "#dce4df88"; ctx.font = "italic 100px Georgia, serif"; ctx.fillText("w.", x + 45, y + 205);
+      }
+      ctx.restore();
+      ctx.fillStyle = "#ff8067"; font(23, 600); ctx.fillText(week.pickLabel.toUpperCase(), 355, 1220);
+      ctx.fillStyle = "#f3f2eb"; font(48, 600); lines(week.top.title, 355, 1310, 647, 60);
+      ctx.fillStyle = "#b7c0bf"; font(26); ctx.fillText(week.top.releaseYear ? String(week.top.releaseYear) : "A story that stayed.", 355, 1460);
+    } else {
+      ctx.fillStyle = "#f3f2eb"; ctx.font = "italic 68px Georgia, serif";
+      lines("Make room for a good story.", 78, 1280, 924, 90);
+      ctx.fillStyle = "#b7c0bf"; font(29);
+      lines("Log a film you watch. Come back for your own little weekly premiere.", 78, 1470, 924, 42);
+    }
+    ctx.fillStyle = "#a6afaf"; font(22);
+    ctx.fillText("Last 7 days · UTC · Films only · No private notes", 78, 1615);
+  } else {
   ctx.fillStyle = "#f3f2eb";
   font(106, 650);
   ctx.fillText("My taste.", 78, 285);
@@ -123,6 +182,7 @@ export async function createTasteCard(movies: DiscoveryMovie[], genres: string[]
     ctx.font = "italic 68px Georgia, serif";
     lines(genres[0] ? `${genres[0]} at heart.` : "A soft spot for a great story.", 78, 1450, 924, 84);
   }
+  }
   ctx.strokeStyle = "#303a3b";
   ctx.lineWidth = 2;
   ctx.beginPath(); ctx.moveTo(78, 1675); ctx.lineTo(1002, 1675); ctx.stroke();
@@ -134,12 +194,12 @@ export async function createTasteCard(movies: DiscoveryMovie[], genres: string[]
   ctx.fillText("watchlog.mynk322.in", 78, 1810);
   ctx.fillStyle = "#a6afaf";
   font(24);
-  ctx.fillText("Build a taste that feels like you.", 78, 1855);
+  ctx.fillText(week ? "Start your own week. No signup." : "Build a taste that feels like you.", 78, 1855);
   font(18);
   ctx.fillText("Movie data & images: TMDB  ·  Made with Watchlog", 78, 1900);
 
   const qr = qrcode(0, "M");
-  qr.addData(WATCHLOG_SHARE_URL);
+  qr.addData(week?.top ? movieShareUrl(week.top) : WATCHLOG_SHARE_URL);
   qr.make();
   const count = qr.getModuleCount();
   const cell = Math.floor(190 / (count + 8));
@@ -152,5 +212,5 @@ export async function createTasteCard(movies: DiscoveryMovie[], genres: string[]
   }
   const blob = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, "image/png"));
   if (!blob) throw new Error("Could not create the image. You can still copy your invite.");
-  return new File([blob], "watchlog-my-taste.png", { type: "image/png" });
+  return new File([blob], week ? "watchlog-week-in-film.png" : "watchlog-my-taste.png", { type: "image/png" });
 }

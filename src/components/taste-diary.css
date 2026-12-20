@@ -40,6 +40,30 @@
 .diary-note { font-size: 14px; line-height: 1.6; margin-top: 10px; overflow-wrap: anywhere; }
 .diary-entry .text-link { margin-top: 8px; min-height: 44px; font-size: 11px; }
 .blend-log-link { margin: 16px 0 0; }
+.week-in-film { color: #f3f2eb; background: radial-gradient(ellipse at top right, #713d314d, transparent 70%), #101718; border: 1px solid #384445; border-radius: 20px; padding: clamp(20px, 4vw, 32px); margin-bottom: 28px; }
+.week-heading { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; }
+.week-heading .eyebrow { color: #ff9980; }
+.week-heading > span { font-size: 11px; color: #b7c0bf; }
+.week-in-film h3 { margin: 22px 0; font-size: clamp(30px, 6vw, 46px); line-height: 1.12; letter-spacing: -1.2px; font-weight: 650; }
+.week-in-film h3 em { font-family: Georgia, serif; font-weight: 400; }
+.week-archetype { font-size: clamp(21px, 4vw, 28px); font-weight: 600; color: #ff9980; }
+.week-reason { margin-top: 8px; font-size: 13px; line-height: 1.7; color: #b7c0bf; max-width: 440px; }
+.week-numbers { display: grid; grid-template-columns: 1fr 2fr; gap: 20px; border-top: 1px solid #384445; padding-top: 20px; margin: 24px 0; align-items: center; }
+.week-numbers > div { display: grid; gap: 5px; }
+.week-numbers strong { font-size: 15px; font-weight: 600; }
+.week-numbers > div:first-child strong { color: #ff9980; font-size: 36px; line-height: 1; }
+.week-numbers span { font-size: 11px; color: #b7c0bf; line-height: 1.5; }
+.week-top-pick { width: 100%; display: flex; align-items: center; text-align: left; gap: 16px; border: 1px solid #384445; border-radius: 12px; padding: 12px; margin-bottom: 24px; }
+.week-poster { position: relative; display: block; width: 64px; flex: 0 0 64px; aspect-ratio: 2/3; overflow: hidden; border-radius: 6px; }
+.week-top-pick > span:nth-child(2) { display: grid; gap: 6px; min-width: 0; flex: 1; }
+.week-top-pick small { color: #ff9980; font-size: 11px; }
+.week-top-pick strong { font-size: 17px; line-height: 1.4; overflow-wrap: anywhere; }
+.week-top-pick > span > span { color: #b7c0bf; font-size: 12px; }
+.week-top-pick > svg { flex-shrink: 0; }
+.week-empty-link { display: flex; align-items: center; gap: 8px; font-size: 13px; min-height: 44px; margin-bottom: 16px; color: #ff9980; }
+.week-share-button { width: 100%; }
+.week-footnote { margin-top: 14px; color: #a6afaf; font-size: 10px; line-height: 1.7; }
+.week-share-dialog .taste-share-preview img { width: 100%; max-height: none; }
 @media (max-width: 480px) {
   .watch-log-controls { padding: 13px; }
   .watch-reactions { gap: 5px; }
