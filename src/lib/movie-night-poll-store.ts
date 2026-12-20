@@ -93,7 +93,7 @@ export async function setPollVote(pollId: string, tmdbId: number, token: string,
   const voterHash = hash(token);
   return prisma.$transaction(async tx => {
     const active = await tx.$queryRaw<{ id: string }[]>`SELECT "id" FROM "MovieNightPoll"
-      WHERE "id" = ${pollId} AND "expiresAt" > CURRENT_TIMESTAMP FOR UPDATE`;
+      WHERE "id" = ${pollId} AND "expiresAt" > ${new Date()} FOR UPDATE`;
     if (!active.length) return "missing";
     const film = await tx.movieNightPollCandidate.findUnique({ where: { pollId_tmdbId: { pollId, tmdbId } }, select: { tmdbId: true } });
     if (!film) return "missing";
