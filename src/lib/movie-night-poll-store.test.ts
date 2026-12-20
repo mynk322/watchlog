@@ -49,18 +49,33 @@ it("rotates the hashed client key by window and does not charge the global budge
   expect(mocks.create).not.toHaveBeenCalled();
 });
 
-it("charges the global budget for a verified shortlist before writing the poll", async () => {
+function confirmAvailability() {
   mocks.availability.mockResolvedValue({
     status: "available", link: "https://www.themoviedb.org/movie/1/watch",
     subscription: [], free: [{ id: 1, name: "Provider" }], ads: [], rent: [], buy: [],
   });
   mocks.details.mockImplementation(async tmdbId => ({ tmdbId, title: "A film" }));
+}
+
+it("charges the global budget for a verified shortlist before writing the poll", async () => {
+  confirmAvailability();
   mocks.query.mockResolvedValueOnce([{ count: 1 }]).mockResolvedValueOnce([]);
   expect(await createPoll(input, address)).toEqual({ status: "limited" });
   expect(mocks.query.mock.calls.map(([, key]) => key)).toEqual([
     expect.stringMatching(/^poll:create-client:/), expect.stringMatching(/^poll:create:\d+$/),
   ]);
   expect(mocks.create).not.toHaveBeenCalled();
+});
+
+it("uses only the global budget when there is no trusted address, and fails closed if it errors", async () => {
+  confirmAvailability();
+  for (let index = 0; index < 6; index++) {
+    expect(await createPoll(input)).toMatchObject({ status: "created" });
+  }
+  expect(mocks.query.mock.calls.map(([, key]) => key)).toEqual(Array(6).fill(expect.stringMatching(/^poll:create:\d+$/)));
+  mocks.query.mockRejectedValueOnce(new Error("database down"));
+  await expect(createPoll(input)).rejects.toThrow("database down");
+  expect(mocks.create).toHaveBeenCalledTimes(6);
 });
 
 it("locks only a poll whose expiry is later than the same UTC instant used for reads", async () => {

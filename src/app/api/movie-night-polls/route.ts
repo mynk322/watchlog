@@ -12,7 +12,7 @@ export async function POST(request: NextRequest) {
   if (!input) return pollError("Choose 3 to 5 different films and a supported country. The title is optional.", 400);
   const address = process.env.VERCEL === "1" ? request.headers.get("x-vercel-forwarded-for")?.trim() : undefined;
   try {
-    const result = await createPoll(input, address && isIP(address) ? address : "unknown");
+    const result = await createPoll(input, address && isIP(address) ? address : undefined);
     if (result.status === "limited") return pollLimited();
     if (result.status === "not-enough") return pollError("Fewer than three films have confirmed at-home offers. Try a different country or shortlist.", 422);
     return pollResponse({ id: result.id, deleteToken: result.deleteToken }, 201);
