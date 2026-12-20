@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { filmPreview, previewMetadata, TASTE_PREVIEW } from "./share-preview";
+import { encodeCustomListToken } from "./custom-list-share";
+import { filmPreview, listPreview, previewMetadata, TASTE_PREVIEW } from "./share-preview";
 import { tasteBlendUrl } from "./taste-blend";
 import { STARTER_CATALOG } from "./starter-catalog";
 
@@ -48,5 +49,31 @@ describe("public share previews", () => {
     expect(serialized).not.toMatch(/Private favourite|taste=|favourites|27205/);
     expect(new URL(TASTE_PREVIEW.image).search).toBe("?kind=taste");
     expect(previewMetadata(TASTE_PREVIEW).robots).toEqual({ index: false, follow: false });
+  });
+
+  it("builds a rich poster-collage preview for a valid custom list token", () => {
+    const token = encodeCustomListToken({
+      name: "Rainy Sunday Thrillers",
+      description: "Slow-burn twists for a grey afternoon.",
+      movies: STARTER_CATALOG.slice(0, 6),
+    });
+    const preview = listPreview(token, "rainy-sunday-thrillers");
+    expect(preview.kind).toBe("list");
+    expect(preview.heading).toBe("Rainy Sunday Thrillers");
+    expect(preview.filmCount).toBe(6);
+    expect(preview.posterUrls).toHaveLength(4);
+    expect(preview.detail).toContain("6 titles");
+    expect(new URL(preview.image).searchParams.get("kind")).toBe("list");
+    expect(new URL(preview.image).searchParams.get("d")).toBe(token);
+    const meta = previewMetadata(preview);
+    expect(meta.openGraph).toMatchObject({ title: "Rainy Sunday Thrillers · Watchlog", images: [{ url: preview.image, width: 1200, height: 630 }] });
+  });
+
+  it("degrades tampered or missing list tokens to a safe fallback preview", () => {
+    const preview = listPreview("tampered!token", "bad-slug");
+    expect(preview.kind).toBe("list");
+    expect(preview.heading).toBe("Themed movie lists, ready to swipe.");
+    expect(preview.posterUrls?.length).toBeGreaterThan(0);
+    expect(new URL(preview.image).search).toBe("?kind=list");
   });
 });
