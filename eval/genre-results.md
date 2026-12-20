@@ -68,4 +68,4 @@ All margins are **hybrid minus comparator**. Scores are percentages and margins 
 | cold | Comedy | 300 | 3.28 [2.58, 4.03] | 2.46 [1.83, 3.16] | 2.58 [1.96, 3.27] | 3.34 [2.65, 4.10] | +0.82 [+0.34, +1.32] | +0.70 [-0.01, +1.38] | -0.06 [-0.47, +0.37] |
 | cold | Drama | 300 | 4.46 [3.66, 5.30] | 4.15 [3.36, 5.04] | 3.18 [2.51, 3.91] | 4.68 [3.85, 5.56] | +0.31 [-0.15, +0.79] | +1.29 [+0.58, +1.98] | -0.22 [-0.69, +0.22] |
 
-Reproduction fingerprints (SHA-256): tuning `80de835e398cc7db33246b6005cc4b25dfc5d5da5423deec6af24cb6e6708e14`; test `12a55a8736f7b6b539a9e28b9e80db51f109afb58b7b920018a28375f84986f7`; peer evidence, credits snapshot and search grid lock `6b5a49daaded0969b423e5f7468a92bd71a01a3891ffafb40936c0362bf6acb9`.
+Reproduction fingerprints (SHA-256): tuning `80de835e398cc7db33246b6005cc4b25dfc5d5da5423deec6af24cb6e6708e14`; test `12a55a8736f7b6b539a9e28b9e80db51f109afb58b7b920018a28375f84986f7`; peer evidence, credits snapshot, search grid and vote-count snapshot lock `71d6adcbb61884d33c9afca89e454bb68c2c6fae6b553c54830bce01c1f78dd7`.

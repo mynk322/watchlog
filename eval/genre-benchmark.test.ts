@@ -80,7 +80,8 @@ test.skipIf(phase !== "tune" && phase !== "test")("runs the selected isolated ge
   }
   const peerInput = readFileSync(`${root}/genre-v1-peers.json`, "utf8");
   const metadata = readFileSync(snapshot, "utf8");
-  const inputs = digest(peerInput + metadata + JSON.stringify(HYBRIDS));
+  const voteCounts = readFileSync("eval/tmdb-vote-counts.json", "utf8");
+  const inputs = digest(peerInput + metadata + JSON.stringify(HYBRIDS) + voteCounts);
   const locked = tune ? null : JSON.parse(readFileSync(pipelinePath, "utf8")) as {
     hybrid: Hybrid; inputs: string; accounts: string[];
   };
