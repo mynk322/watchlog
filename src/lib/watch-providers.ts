@@ -20,12 +20,16 @@ export function baseProviderName(name: string) {
   const trimmed = name.trim();
   const base = /^the roku channel$/i.test(trimmed) ? trimmed
     : trimmed.replace(/\s+(?:Apple TV|Amazon(?: Prime Video)?|Roku(?: Premium)?|YouTube(?: TV)?) Channels?$/i, "");
-  if (/^Netflix (?:Standard with Ads|Basic with Ads|with Ads|Premium)$/i.test(base)) return "Netflix";
-  if (/^Amazon Prime Video with Ads$/i.test(base)) return "Amazon Prime Video";
-  if (/^Paramount(?:\+| Plus) (?:Essential|Premium|with Showtime)$/i.test(base)) return "Paramount+";
-  if (/^Peacock Premium(?: Plus)?$/i.test(base)) return "Peacock";
-  if (/^fubo$/i.test(base)) return "fuboTV";
-  return base;
+  return planProviderName(base);
+}
+
+export function planProviderName(name: string) {
+  if (/^Netflix (?:Standard with Ads|Basic with Ads|with Ads|Premium)$/i.test(name)) return "Netflix";
+  if (/^Amazon Prime Video with Ads$/i.test(name)) return "Amazon Prime Video";
+  if (/^Paramount(?:\+| Plus)(?: Essential| Premium| with Showtime)?$/i.test(name)) return "Paramount+";
+  if (/^Peacock Premium(?: Plus)?$/i.test(name)) return "Peacock";
+  if (/^fubo$/i.test(name)) return "fuboTV";
+  return name;
 }
 
 export const providerKey = (provider: WatchProvider) => baseProviderName(provider.name).normalize("NFKC").toLowerCase().replace(/\bplus\b/g, "+").replace(/[\s-]+/g, "");

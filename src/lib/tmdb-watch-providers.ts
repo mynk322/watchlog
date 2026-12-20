@@ -1,5 +1,5 @@
 import "server-only";
-import { baseProviderName, providerKey, type WatchAvailability, type WatchCountry, type WatchProvider } from "./watch-providers";
+import { baseProviderName, planProviderName, providerKey, type WatchAvailability, type WatchCountry, type WatchProvider } from "./watch-providers";
 
 interface RawProvider { provider_id: number; provider_name: string; display_priority?: number; display_priorities?: Partial<Record<WatchCountry, number>> }
 interface RawRegion { link?: string; flatrate?: RawProvider[]; free?: RawProvider[]; ads?: RawProvider[]; rent?: RawProvider[]; buy?: RawProvider[] }
@@ -49,11 +49,18 @@ export async function getWatchServices(country: WatchCountry) {
     const rows = [...movies.results, ...tv.results];
     const subscriptions = rows.filter(row => subscriptionIds.has(row.provider_id));
     const variants = providers(rows).filter(provider => !subscriptionIds.has(provider.id) && baseProviderName(provider.name) !== provider.name.trim());
-    const services = providers(subscriptions.sort((a, b) => priority(a) - priority(b))).map(service => {
-      const channelIds = variants.filter(variant => providerKey(variant) === providerKey(service)).map(variant => variant.id);
-      return channelIds.length ? { ...service, channelIds } : service;
-    });
-    return { status: "available" as const, services };
+    const services = new Map<string, WatchProvider>();
+    for (const service of providers(subscriptions.sort((a, b) => priority(a) - priority(b)))) {
+      const name = planProviderName(service.name);
+      const first = services.get(name);
+      if (first) {
+        first.channelIds = [...(first.channelIds ?? []), service.id];
+      } else {
+        const channelIds = variants.filter(variant => providerKey(variant) === providerKey(service)).map(variant => variant.id);
+        services.set(name, { ...service, name, ...(channelIds.length ? { channelIds } : {}) });
+      }
+    }
+    return { status: "available" as const, services: [...services.values()] };
   } catch { return { status: "unavailable" as const, services: [] }; }
 }
 
