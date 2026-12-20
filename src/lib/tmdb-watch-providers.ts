@@ -1,11 +1,20 @@
 import "server-only";
 import type { WatchAvailability, WatchCountry, WatchProvider } from "./watch-providers";
 
-interface RawProvider { provider_id: number; provider_name: string; display_priority?: number }
+interface RawProvider { provider_id: number; provider_name: string; display_priority?: number; display_priorities?: Partial<Record<WatchCountry, number>> }
 interface RawRegion { link?: string; flatrate?: RawProvider[]; free?: RawProvider[]; ads?: RawProvider[]; rent?: RawProvider[]; buy?: RawProvider[] }
 const cache = new Map<string, { until: number; data: Promise<unknown> }>();
 const DAY = 24 * 60 * 60 * 1000;
 const unavailable: WatchAvailability = { status: "unavailable", link: null, subscription: [], free: [], ads: [], rent: [], buy: [] };
+// TMDB's provider directory mixes subscriptions with storefronts and doesn't expose
+// monetization types. Keep the picker to recognized subscription service IDs.
+const subscriptionIds = new Set([
+  8, 9, 11, 15, 29, 30, 39, 47, 63, 64, 84, 99, 100, 109, 110, 119,
+  149, 175, 178, 190, 230, 232, 237, 258, 273, 283, 307, 309, 315, 337,
+  350, 357, 381, 386, 393, 444, 447, 474, 475, 476, 482, 531, 532, 546,
+  551, 554, 561, 583, 692, 1715, 1773, 1825, 1899, 1968, 2241, 2303,
+  2336, 2616, 2744,
+]);
 
 async function request<T>(path: string): Promise<T> {
   const token = process.env.TMDB_API_KEY;
@@ -36,7 +45,9 @@ function providers(rows: RawProvider[] = []): WatchProvider[] {
 export async function getWatchServices(country: WatchCountry) {
   try {
     const [movies, tv] = await Promise.all(["movie", "tv"].map(type => request<{ results: RawProvider[] }>(`/watch/providers/${type}?language=en-US&watch_region=${country}`)));
-    return { status: "available" as const, services: providers([...movies.results, ...tv.results]) };
+    const priority = (provider: RawProvider) => provider.display_priorities?.[country] ?? provider.display_priority ?? Number.MAX_SAFE_INTEGER;
+    const subscriptions = [...movies.results, ...tv.results].filter(row => subscriptionIds.has(row.provider_id));
+    return { status: "available" as const, services: providers(subscriptions.sort((a, b) => priority(a) - priority(b))) };
   } catch { return { status: "unavailable" as const, services: [] }; }
 }
 

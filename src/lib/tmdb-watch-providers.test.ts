@@ -49,6 +49,22 @@ it("gets the country-specific service catalog using existing TMDB configuration"
   expect(fetchMock.mock.calls[0][0]).toContain("watch_region=CA");
 });
 
+it("ranks subscriptions by regional priority and excludes stores, free apps and beta services", async () => {
+  vi.stubEnv("TMDB_API_KEY", "unit-test-placeholder");
+  const countryPriorities = (IN: number, GB: number) => ({ IN, GB });
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ results: [
+    { provider_id: 2, provider_name: "Apple TV Store", display_priority: 0 },
+    { provider_id: 10, provider_name: "Amazon Video", display_priority: 0 },
+    { provider_id: 192, provider_name: "YouTube", display_priority: 0 },
+    { provider_id: 124, provider_name: "Bookmyshow", display_priority: 0 },
+    { provider_id: 2791, provider_name: "JustWatch TV Beta", display_priority: 0 },
+    { provider_id: 8, provider_name: "Netflix", display_priority: 1, display_priorities: countryPriorities(1, 2) },
+    { provider_id: 350, provider_name: "Apple TV", display_priority: 2, display_priorities: countryPriorities(2, 1) },
+  ] })));
+  expect((await getWatchServices("IN")).services.map(service => service.name)).toEqual(["Netflix", "Apple TV"]);
+  expect((await getWatchServices("GB")).services.map(service => service.name)).toEqual(["Apple TV", "Netflix"]);
+});
+
 it("refreshes from upstream after 24 hours without renewing stale Next cache data", async () => {
   vi.stubEnv("TMDB_API_KEY", "unit-test-placeholder");
   const clock = vi.spyOn(Date, "now").mockReturnValue(1000);

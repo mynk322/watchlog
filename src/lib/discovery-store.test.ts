@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { STARTER_CATALOG } from "./starter-catalog";
-import { getTasteSnapshot, mergeTasteEntries, recordTaste, restoreTaste } from "./discovery-store";
+import { backfillSavedRuntime, getTasteSnapshot, mergeTasteEntries, recordTaste, restoreTaste } from "./discovery-store";
 
 const movie = STARTER_CATALOG[0];
 beforeEach(() => {
@@ -39,6 +39,20 @@ describe("taste persistence", () => {
     recordTaste(movie, "love");
     recordTaste(movie, "save");
     expect(getTasteSnapshot()[0].action).toBe("love");
+  });
+
+  it("backfills runtime without changing the timestamp or restoring a removed or rated save", () => {
+    const unknown = { ...movie, runtime: null };
+    const saved = recordTaste(unknown, "save").entry;
+    expect(getTasteSnapshot()[0]).toEqual(saved);
+    expect(backfillSavedRuntime(saved, 105)).toBe(true);
+    expect(getTasteSnapshot()[0]).toEqual({ ...saved, movie: { ...unknown, runtime: 105 } });
+    expect(backfillSavedRuntime(saved, 157)).toBe(false);
+    recordTaste(unknown, "love");
+    expect(backfillSavedRuntime(saved, 105)).toBe(false);
+    restoreTaste(unknown);
+    expect(backfillSavedRuntime(saved, 105)).toBe(false);
+    expect(getTasteSnapshot()).toEqual([]);
   });
 
   it("reports a failed write instead of pretending it is saved", () => {

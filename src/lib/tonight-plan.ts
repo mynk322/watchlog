@@ -41,16 +41,37 @@ export function writeTonightPlan(plan: TonightPlan | null, scope?: string) {
 export function refreshPlanningMovie(movie: DiscoveryMovie, catalog: DiscoveryMovie[]) {
   const current = catalog.find(candidate => movieKey(candidate) === movieKey(movie));
   return current ? { ...movie, ...current,
-    runtime: current.runtime ?? movie.runtime,
+    runtime: current.runtime && current.runtime > 0 ? current.runtime : movie.runtime,
     genres: current.genres.length ? current.genres : movie.genres,
     posterUrl: current.posterUrl ?? movie.posterUrl,
     backdropUrl: current.backdropUrl ?? movie.backdropUrl,
   } : movie;
 }
+
+export function watchlistMovieWithKnownRuntime(movie: DiscoveryMovie, catalog: DiscoveryMovie[]) {
+  if (movie.mediaType !== "MOVIE" || (movie.runtime ?? 0) > 0) return movie;
+  const known = catalog.find(candidate => movieKey(candidate) === movieKey(movie))?.runtime;
+  return known && known > 0 ? { ...movie, runtime: known } : movie;
+}
+
+export async function filmForWatchlist(movie: DiscoveryMovie, catalog: DiscoveryMovie[]) {
+  movie = watchlistMovieWithKnownRuntime(movie, catalog);
+  if (movie.mediaType !== "MOVIE" || (movie.runtime ?? 0) > 0) return movie;
+  try {
+    const response = await fetch(`/api/discovery/runtime?id=${movie.tmdbId}`, { signal: AbortSignal.timeout(4000) });
+    if (response.ok) {
+      const { runtime } = await response.json();
+      if (Number.isSafeInteger(runtime) && runtime > 0 && runtime < 1500) return { ...movie, runtime };
+    }
+  } catch { /* A metadata outage must not prevent saving. */ }
+  return movie;
+}
+
 export function tonightCandidates(movies: DiscoveryMovie[], genre: string, duration: DurationFilter) {
-  return movies.filter(movie => movie.mediaType === "MOVIE" && (!genre || movie.genres.includes(genre))
-    && (duration === "any" || (movie.runtime !== null && movie.runtime > 0
-      && (duration === "long" ? movie.runtime > 120 : movie.runtime <= Number(duration)))));
+  const films = movies.filter(movie => movie.mediaType === "MOVIE" && (!genre || movie.genres.includes(genre)));
+  if (duration === "any") return films;
+  const matches = films.filter(({ runtime }) => runtime && runtime > 0 && (duration === "long" ? runtime > 120 : runtime <= Number(duration)));
+  return matches.length ? matches : films.filter(({ runtime }) => !runtime || runtime <= 0);
 }
 export function chooseTonight(movies: DiscoveryMovie[], currentKey?: string, random = Math.random) {
   const alternatives = movies.filter(movie => movieKey(movie) !== currentKey);

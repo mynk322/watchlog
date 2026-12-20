@@ -34,6 +34,31 @@ export async function PUT(request: Request) {
   return Response.json({ ok: true, entry:signal ? {movie:signal.movie,action:signal.action,updatedAt:signal.updatedAt.toISOString()} : undefined });
 }
 
+export async function PATCH(request: Request) {
+  const { userId } = await auth();
+  if (!userId) return Response.json({ error: "Unauthorized" }, { status: 401 });
+  const body = await request.json().catch(() => null);
+  if (body?.expectedUserId && body.expectedUserId !== userId) return Response.json({ error:"Account changed. Refresh and retry." }, { status:409 });
+  const { tmdbId, runtime } = body ?? {};
+  const time = typeof body?.updatedAt === "string" ? Date.parse(body.updatedAt) : NaN;
+  if (!Number.isSafeInteger(tmdbId) || tmdbId < 1 || !Number.isInteger(runtime) || runtime < 1 || runtime >= 1500 || !Number.isFinite(time)) {
+    return Response.json({ error: "A valid film runtime and choice timestamp are required." }, { status: 400 });
+  }
+  const identity = { userId, tmdbId, mediaType: "MOVIE" as const };
+  const current = await prisma.tasteSignal.findUnique({ where: { userId_tmdbId_mediaType: identity } });
+  const movie = parseDiscoveryMovie(current?.movie);
+  if (!movie || movie.runtime || current?.action !== "save" || current.updatedAt.getTime() !== time) {
+    return Response.json({ updated: false });
+  }
+  const updatedAt = current.updatedAt;
+  const original = current.movie as object;
+  const { count } = await prisma.tasteSignal.updateMany({
+    where: { ...identity, action: "save", updatedAt, movie: { equals: jsonMovie(original) } },
+    data: { movie: jsonMovie({ ...original, runtime }), updatedAt },
+  });
+  return Response.json({ updated: count === 1 });
+}
+
 export async function DELETE(request: Request) {
   const { userId } = await auth();
   if (!userId) return Response.json({ error: "Unauthorized" }, { status: 401 });
