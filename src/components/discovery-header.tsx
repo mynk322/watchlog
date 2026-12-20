@@ -4,12 +4,13 @@ import { PendingLink as Link } from "./pending-link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { UserButton } from "@clerk/nextjs";
-import { ArrowUpRight, Bookmark, Compass, Heart, Layers3, Menu, Users, X } from "lucide-react";
+import { ArrowUpRight, Bookmark, Compass, Heart, Layers3, ListVideo, Menu, Users, X } from "lucide-react";
 import { ThemeToggle } from "./theme-toggle";
 
 const NAV = [
   { href: "/", label: "Discover", icon: Compass },
   { href: "/swipe", label: "Swipe", icon: Layers3 },
+  { href: "/lists", label: "Lists", icon: ListVideo },
   { href: "/library", label: "My library", icon: Bookmark },
   { href: "/taste", label: "My taste", icon: Heart },
 ];
@@ -17,11 +18,12 @@ const NAV = [
 export function DiscoveryHeader({ signedIn, authEnabled }: { signedIn: boolean; authEnabled: boolean }) {
   const path = usePathname();
   const [open, setOpen] = useState(false);
+  const isCurrent = (href: string) => path === href || (href === "/lists" && path.startsWith("/lists/"));
   return <>
     <header className="discovery-header">
       <div className="header-inner">
         <Link href="/" className="wordmark" aria-label="Watchlog home"><span className="brand-mark">w<span>·</span></span>watchlog<span className="wordmark-dot">.</span></Link>
-        <nav className="desktop-nav" aria-label="Main navigation">{NAV.map(n => <Link key={n.href} href={n.href} aria-current={path === n.href ? "page" : undefined}><n.icon size={16}/>{n.label}</Link>)}</nav>
+        <nav className="desktop-nav" aria-label="Main navigation">{NAV.map(n => <Link key={n.href} href={n.href} aria-current={isCurrent(n.href) ? "page" : undefined}><n.icon size={16}/>{n.label}</Link>)}</nav>
         <div className="header-actions">
           <ThemeToggle persist={signedIn}/>
           {signedIn ? <UserButton /> : authEnabled ? <Link className="sign-in-link" href="/sign-in">Sign in <ArrowUpRight size={14}/></Link> : <span className="local-label">Made for your taste</span>}
@@ -29,6 +31,7 @@ export function DiscoveryHeader({ signedIn, authEnabled }: { signedIn: boolean; 
         </div>
       </div>
       {open && <nav className="more-menu" aria-label="More navigation">
+        <Link href="/lists" onClick={() => setOpen(false)}>Custom movie lists</Link>
         <Link href="/library?tab=diary" onClick={() => setOpen(false)}>My taste diary</Link>
         <div className="menu-theme"><span>Appearance</span><ThemeToggle persist={signedIn}/></div>
         {authEnabled && <>
@@ -39,6 +42,6 @@ export function DiscoveryHeader({ signedIn, authEnabled }: { signedIn: boolean; 
         {!authEnabled && <p>Preview mode · your taste stays on this device.</p>}
       </nav>}
     </header>
-    <nav className="bottom-nav" aria-label="Mobile navigation">{NAV.map(n => <Link key={n.href} href={n.href} aria-current={path === n.href ? "page" : undefined}><n.icon size={21}/><span>{n.label === "My library" ? "Library" : n.label}</span></Link>)}</nav>
+    <nav className="bottom-nav" aria-label="Mobile navigation">{NAV.map(n => <Link key={n.href} href={n.href} aria-current={isCurrent(n.href) ? "page" : undefined}><n.icon size={21}/><span>{n.label === "My library" ? "Library" : n.label}</span></Link>)}</nav>
   </>;
 }

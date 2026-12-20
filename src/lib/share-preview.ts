@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { decodeCustomListToken, listSlug, resolveSharedListMovies } from "./custom-list-share";
 import { movieKey } from "./discovery-types";
 import { movieShareUrl, sharedFilm, WATCHLOG_SHARE_URL } from "./share-links";
 import { STARTER_CATALOG } from "./starter-catalog";
@@ -6,7 +7,7 @@ import { STARTER_CATALOG } from "./starter-catalog";
 export const PREVIEW_SIZE = { width: 1200, height: 630 };
 
 export interface SharePreview {
-  kind: "home" | "taste" | "film";
+  kind: "home" | "taste" | "film" | "list";
   title: string;
   heading: string;
   description: string;
@@ -14,6 +15,8 @@ export interface SharePreview {
   url: string;
   image: string;
   posterUrl: string | null;
+  posterUrls?: string[];
+  filmCount?: number;
 }
 
 function previewText(value: string, limit = 90) {
@@ -72,6 +75,62 @@ export function filmPreview(params: Pick<URLSearchParams, "get">): SharePreview 
     url,
     image: imageUrl({ film: shared.key, ...(known ? {} : { q: name }) }),
     posterUrl: known?.posterUrl ?? null,
+  };
+}
+
+const LIST_FALLBACK_PREVIEW: SharePreview = {
+  kind: "list",
+  title: "Curated movie lists · Watchlog",
+  heading: "Themed movie lists, ready to swipe.",
+  description: "Create and share themed movie lists with friends. Swipe the list or save it to your Watchlist in one tap. No signup needed.",
+  detail: "Build a list · Share a link · Swipe together or solo",
+  url: new URL("/lists", WATCHLOG_SHARE_URL).toString(),
+  image: imageUrl({ kind: "list" }),
+  posterUrl: null,
+  posterUrls: STARTER_CATALOG.slice(0, 4).map((m) => m.posterUrl).filter((url): url is string => Boolean(url)),
+};
+
+/** Only validated list payloads and bundled catalog artwork. Never account data, DB, or arbitrary URLs. */
+export function listPreview(token: string | null | undefined, slug?: string): SharePreview {
+  const payload = decodeCustomListToken(token);
+  if (!payload || !token) return LIST_FALLBACK_PREVIEW;
+
+  const movies = resolveSharedListMovies(payload);
+  const posterUrls = movies
+    .map((movie) => movie.posterUrl)
+    .filter((url): url is string => Boolean(url))
+    .slice(0, 4);
+
+  const genreCounts = new Map<string, number>();
+  for (const movie of movies) {
+    for (const genre of movie.genres) {
+      genreCounts.set(genre, (genreCounts.get(genre) ?? 0) + 1);
+    }
+  }
+  const topGenres = [...genreCounts.entries()]
+    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+    .slice(0, 3)
+    .map(([genre]) => genre);
+
+  const name = previewText(payload.name, 60) || "Custom movie list";
+  const countLabel = `${movies.length} ${movies.length === 1 ? "title" : "titles"}`;
+  const canonicalSlug = slug && /^[a-z0-9-]+$/.test(slug) ? slug.slice(0, 48) : listSlug(name);
+  const shareUrl = new URL(`/lists/s/${canonicalSlug}`, WATCHLOG_SHARE_URL);
+  shareUrl.searchParams.set("d", token);
+
+  return {
+    kind: "list",
+    title: `${name} · Watchlog`,
+    heading: name,
+    description: payload.description
+      ? `${previewText(payload.description, 120)} · Swipe this list or save all ${countLabel} to your Watchlist.`
+      : `A curated ${countLabel} list on Watchlog. Swipe this list or save it to your Watchlist in one tap. No signup needed.`,
+    detail: [countLabel, ...topGenres].join(" · "),
+    url: shareUrl.toString(),
+    image: imageUrl({ kind: "list", d: token }),
+    posterUrl: posterUrls[0] ?? null,
+    posterUrls,
+    filmCount: movies.length,
   };
 }
 
