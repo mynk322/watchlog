@@ -13,7 +13,8 @@ export function watchlistRescuePicks(saved: TasteEntry[], availability: Record<s
   const requireServiceMatch = onlyMyServices && selectedServices.length > 0;
   const ranked = saved.filter(({ action }) => action === "save").map(({ movie, updatedAt }) => {
     const onServices = selectedServices.length > 0 && matchesServices(availability[movieKey(movie)], selectedServices, services);
-    const quickWatch = movie.runtime === null ? movie.shortRuntime === true : movie.runtime > 0 && movie.runtime < 120;
+    const quickWatch = movie.mediaType === "MOVIE" &&
+      (movie.runtime === null ? movie.shortRuntime === true : movie.runtime > 0 && movie.runtime < 120);
     const duration = movie.runtime === null ? "Under 2h" : `${movie.runtime}m`;
     const cue = onServices ? quickWatch ? `On your services · ${duration}` : "On your services"
       : quickWatch ? `Quick watch · ${duration}` : "Saved for tonight";

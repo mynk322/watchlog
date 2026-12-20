@@ -43,6 +43,19 @@ it("uses an under-two-hours cue without inventing an exact runtime", () => {
   });
 });
 
+it("does not treat a TV series episode runtime as a quick watch", () => {
+  const entry = saved(1, 45, "2026-12-21");
+  const series: TasteEntry = { ...entry, movie: { ...entry.movie, mediaType: "TV" } };
+  const picks = watchlistRescuePicks([series, saved(2, 95)], {}, [], []);
+  expect(picks.items.map(({ movie, cue, quickWatch }) => [movie.tmdbId, cue, quickWatch])).toEqual([
+    [2, "Quick watch · 95m", true], [1, "Saved for tonight", false],
+  ]);
+  const availability = { [movieKey(series.movie)]: stream };
+  expect(watchlistRescuePicks([series], availability, [netflix.id], [netflix])).toMatchObject({
+    items: [{ onServices: true, quickWatch: false, cue: "On your services" }], hasQuickMatches: false,
+  });
+});
+
 it("does not qualify rental-only or missing availability, invalid runtimes, or non-saves", () => {
   const entries = [{ ...saved(1, 90), action: "love" as const }, saved(2, 0, "2026-12-19", true), saved(3, null)];
   const availability = { [movieKey(entries[1].movie)]: { ...stream, subscription: [], rent: [netflix] } };
