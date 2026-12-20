@@ -17,13 +17,14 @@ export function rankDiscoveryPicks(catalog: DiscoveryMovie[], entries: TasteEntr
   return [...ranked.filter(movie => strong.has(movie)), ...ranked.filter(movie => !strong.has(movie))];
 }
 
-const swipeOpener = STARTER_CATALOG.slice(0, 12);
+const byVoteCount = (a: DiscoveryMovie, b: DiscoveryMovie) => (b.voteCount ?? 0) - (a.voteCount ?? 0);
+const starterReach = [...STARTER_CATALOG].sort(byVoteCount);
 
 export function buildSwipeDeck(catalog: DiscoveryMovie[], day: string) {
   const eligible = catalog.filter(movie => movie.mediaType === "MOVIE" && movie.genres.length && isRecommendationEligible(movie, day));
   const byKey = new Map(eligible.map(movie => [movieKey(movie), movie]));
-  const opener = swipeOpener.flatMap(movie => byKey.get(movieKey(movie)) ?? []);
+  const opener = starterReach.flatMap(movie => byKey.get(movieKey(movie)) ?? []).slice(0, 12);
   const openingKeys = new Set(opener.map(movieKey));
-  const remaining = eligible.filter(movie => !openingKeys.has(movieKey(movie))).sort((a, b) => (b.voteCount ?? 0) - (a.voteCount ?? 0));
+  const remaining = eligible.filter(movie => !openingKeys.has(movieKey(movie))).sort(byVoteCount);
   return [...opener, ...remaining];
 }

@@ -62,14 +62,15 @@ it("admits released 100-vote hidden gems only when requested, without relaxing e
 });
 
 it("opens with the recognizable starter cards both online and offline and skips non-film or genreless cards", () => {
-  const niche = { ...film, voteCount: 5000 };
+  const liveOnly = { ...film, voteCount: 40000 };
   const tv = { ...film, tmdbId: 1000000, mediaType: "TV" as const, voteCount: 10000 };
   const genreless = { ...film, tmdbId: 1000001, genres: [], voteCount: 10000 };
   const offline = buildSwipeDeck(STARTER_CATALOG, day);
-  expect(offline.slice(0, 3).map(movie => movie.title)).toEqual(["Interstellar", "Inception", "Arrival"]);
+  expect(offline.slice(0, 3).map(movie => movie.title)).toEqual(["Inception", "Interstellar", "The Dark Knight"]);
   expect(offline.slice(0, 12)).toHaveLength(12);
-  const online = buildSwipeDeck([...unsafe, niche, tv, genreless, ...STARTER_CATALOG], day);
+  expect(offline.slice(0, 12).every(movie => (movie.voteCount ?? 0) >= 25000)).toBe(true);
+  const online = buildSwipeDeck([...unsafe, liveOnly, tv, genreless, ...STARTER_CATALOG], day);
   expect(online.slice(0, 12)).toEqual(offline.slice(0, 12));
-  expect(online[12]).toBe(niche);
+  expect(online[12]).toBe(liveOnly);
   expect(online.every(movie => movie.mediaType === "MOVIE" && movie.genres.length > 0 && isRecommendationEligible(movie, day))).toBe(true);
 });
