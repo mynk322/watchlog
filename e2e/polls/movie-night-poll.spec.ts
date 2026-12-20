@@ -41,6 +41,10 @@ test("two signed-out profiles share a Tonight poll, vote, see the winner and del
       movie, action: "save", updatedAt: "2026-12-01T00:00:00.000Z",
     })));
     await creator.goto("/library");
+    await creator.getByRole("button", { name: "Help me choose" }).click();
+    await creator.getByLabel("Time for a film").selectOption("90");
+    await expect(creator.getByRole("button", { name: "Create poll link" })).toHaveCount(0);
+    await creator.getByRole("button", { name: "Close picker" }).click();
     const { link, choices } = await createPoll(creator, "TEST Tonight poll");
     const winnerTitle = await choices.first().getByRole("heading").innerText();
     const otherTitle = await choices.nth(1).getByRole("heading").innerText();
