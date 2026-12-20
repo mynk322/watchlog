@@ -7,11 +7,13 @@ const pending = new Map<string, Promise<WatchAvailability | undefined>>();
 const cache = new Map<string, { item: WatchAvailability; until: number }>();
 let limitedUntil = 0;
 
+export const providerRetryDelay = () => Math.max(0, limitedUntil - Date.now());
+
 async function flush(country: WatchCountry, queue: Map<string, ResolveItem>) {
   while (queue.size) {
     const batch = [...queue.keys()].slice(0, 20).sort();
     const items: Items = await (async () => {
-      if (Date.now() < limitedUntil) return {};
+      if (providerRetryDelay()) return {};
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), 35000);
       try {

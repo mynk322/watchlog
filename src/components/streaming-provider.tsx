@@ -4,7 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { ChevronDown, ExternalLink, Tv } from "lucide-react";
 import Image from "next/image";
 import { movieKey, type DiscoveryMovie } from "@/lib/discovery-types";
-import { loadProviderItems } from "@/lib/provider-lookup";
+import { loadProviderItems, providerRetryDelay } from "@/lib/provider-lookup";
 import { DEFAULT_STREAMING, getStreamingPreferences, saveStreamingPreferences, subscribeStreaming, validStreamingPreferences, type StreamingPreferences } from "@/lib/streaming-preferences";
 import { WATCH_COUNTRIES, collapseProviderVariants, isWatchCountry, matchesServices, providerMatchesServices, searchWatchServices, type WatchAvailability, type WatchProvider } from "@/lib/watch-providers";
 import "./streaming.css";
@@ -20,6 +20,7 @@ interface StreamingContextValue {
   storageNotice: string;
   load: (movies: DiscoveryMovie[], signal?: AbortSignal) => Promise<void>;
   retry: () => void;
+  retryQueued: boolean;
 }
 const StreamingContext = createContext<StreamingContextValue | null>(null);
 export const useStreaming = () => {
@@ -38,9 +39,14 @@ export function StreamingProvider({ catalog, scope, children }: { catalog: Disco
   const preferences = useMemo(() => validStreamingPreferences(saved, list?.services ?? []), [saved, list]);
   const [storageNotice, setStorageNotice] = useState("");
   const [retryCount, setRetryCount] = useState(0);
+  const [retryQueued, setRetryQueued] = useState(false);
+  const retryTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const requested = useRef(new Set<string>());
   const mounted = useRef(true);
-  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; clearTimeout(retryTimer.current); retryTimer.current = undefined; };
+  }, []);
   useEffect(() => {
     const controller = new AbortController();
     void fetch(`/api/discovery/providers?country=${country}`, { signal: controller.signal })
@@ -75,11 +81,25 @@ export function StreamingProvider({ catalog, scope, children }: { catalog: Disco
     const persisted = saveStreamingPreferences(value, scope);
     setStorageNotice(persisted ? "" : "Browser storage is unavailable. These preferences will last until you leave this page.");
   }
-  return <StreamingContext value={{ preferences, change, availability: regions[country] ?? EMPTY, services: list?.services ?? [], status: list?.status ?? "loading", storageNotice, load, retry: () => setRetryCount(value => value + 1) }}>{children}</StreamingContext>;
+  function runRetry() {
+    const delay = providerRetryDelay();
+    if (delay) {
+      setRetryQueued(true);
+      retryTimer.current = setTimeout(runRetry, delay);
+      return;
+    }
+    retryTimer.current = undefined;
+    setRetryQueued(false);
+    setRetryCount(value => value + 1);
+  }
+  function retry() {
+    if (retryTimer.current === undefined) runRetry();
+  }
+  return <StreamingContext value={{ preferences, change, availability: regions[country] ?? EMPTY, services: list?.services ?? [], status: list?.status ?? "loading", storageNotice, load, retry, retryQueued }}>{children}</StreamingContext>;
 }
 
 export function StreamingControls({ onChange }: { onChange?: () => void }) {
-  const { preferences, change: persist, services, status, availability, retry, storageNotice } = useStreaming();
+  const { preferences, change: persist, services, status, availability, retry, retryQueued, storageNotice } = useStreaming();
   function change(value: StreamingPreferences) { persist(value); onChange?.(); }
   const [search, setSearch] = useState("");
   const matchingServices = searchWatchServices(services, search);
@@ -96,7 +116,7 @@ export function StreamingControls({ onChange }: { onChange?: () => void }) {
       <p>Preferences stay in this browser{preferences.country === "IN" ? ". India is the default country" : ""}. Changing country clears your service selection.</p>
     </details>
     {selected.length > 0 && <div className="streaming-selection"><label><input type="checkbox" checked={preferences.only} onChange={event => change({ ...preferences, only: event.target.checked })}/>Only my services</label><button type="button" onClick={() => change({ ...preferences, services: [], only: false })}>Clear services</button><p role="status">{preferences.only ? "Showing confirmed streams on your services only." : "Your services first; other picks stay below."}</p></div>}
-    {failed && <p className="streaming-status" role="status">Availability is temporarily unavailable. {selected.length ? "Some matches may be missing." : "You can still explore and save films."} <button type="button" onClick={retry}>Retry</button></p>}
+    {failed && <p className="streaming-status" role="status">Availability is temporarily unavailable. {selected.length ? "Some matches may be missing." : "You can still explore and save films."} <button type="button" onClick={retry} disabled={retryQueued}>Retry</button>{retryQueued && " Waiting to retry…"}</p>}
     {storageNotice && <p role="status" className="streaming-status">{storageNotice}</p>}
     <ProviderAttribution/>
   </section>;
@@ -111,7 +131,7 @@ export function TmdbAttribution() {
 }
 
 export function WatchAvailability({ movie, detailed = false }: { movie: DiscoveryMovie; detailed?: boolean }) {
-  const { preferences, availability, services, load, retry } = useStreaming();
+  const { preferences, availability, services, load, retry, retryQueued } = useStreaming();
   const key = movieKey(movie);
   useEffect(() => { void load([movie]); }, [movie, load]);
   const item = availability[key];
@@ -127,6 +147,6 @@ export function WatchAvailability({ movie, detailed = false }: { movie: Discover
     {detailed && <h3>Where to watch in {countryName}</h3>}
     {!item ? <p>Checking streams in {countryName}…</p> : item.status === "unavailable" ? <p>Streaming availability unavailable.</p> : groups.length ? <>{groups.map(group => <p key={group.label}><span>{group.label}</span> {collapseProviderVariants(group.providers).map(provider => <a className={providerMatchesServices(provider, preferences.services, services) ? "provider-match" : undefined} key={provider.id} href={watchUrl} target="_blank" rel="noopener noreferrer">{provider.name}</a>)}</p>)}</> : <p>{item.rent.length || item.buy.length ? "Rent / buy only" : "No streams listed"} in {countryName}.</p>}
     {!detailed && matchesServices(item, preferences.services, services) && <p className="streaming-match">On your services</p>}
-    {detailed && <>{item?.status === "unavailable" && <button className="text-link" type="button" onClick={retry}>Retry availability</button>}<a className="watch-link" href={watchUrl} target="_blank" rel="noopener noreferrer">Check offers in {countryName} <ExternalLink size={15}/></a><ProviderAttribution/></>}
+    {detailed && <>{item?.status === "unavailable" && <><button className="text-link" type="button" onClick={retry} disabled={retryQueued}>Retry availability</button><p role="status">{retryQueued && "Waiting to retry availability…"}</p></>}<a className="watch-link" href={watchUrl} target="_blank" rel="noopener noreferrer">Check offers in {countryName} <ExternalLink size={15}/></a><ProviderAttribution/></>}
   </div>;
 }
