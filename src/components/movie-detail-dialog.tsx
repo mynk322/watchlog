@@ -2,17 +2,44 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Bookmark, Check, Loader2, Share2, X } from "lucide-react";
-import type { DiscoveryMovie, TasteAction, WatchLog, WatchReaction } from "@/lib/discovery-types";
+import { movieKey, type DiscoveryMovie, type TasteAction, type WatchLog, type WatchReaction } from "@/lib/discovery-types";
 import { MovieArt } from "./movie-art";
+import { MovieDetailExtras } from "./movie-detail-extras";
 import { WatchAvailability } from "./streaming-provider";
 import { WatchLogControls } from "./watch-log-controls";
 
-export function MovieDetailDialog({ movie, saved, reason, onClose, onAction, onShare, watchLog, onLog }: {
+interface MovieDetailProps {
   movie: DiscoveryMovie; saved: boolean; reason: string; onClose: () => void;
   onAction: (movie: DiscoveryMovie, action: TasteAction) => void; onShare: (movie: DiscoveryMovie) => Promise<{ message: string; manualUrl?: string } | undefined>;
   watchLog?: WatchLog; onLog: (movie: DiscoveryMovie, reaction: WatchReaction, note: string) => Promise<boolean>;
-}) {
+  day: string; onSelect: (movie: DiscoveryMovie) => void;
+}
+
+export function MovieDetailDialog(props: MovieDetailProps) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const closeButton = useRef<HTMLButtonElement>(null);
+  const key = movieKey(props.movie);
+  useEffect(() => {
+    const el = dialog.current;
+    const previous = document.activeElement as HTMLElement | null;
+    el?.showModal();
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => { document.body.style.overflow = overflow; el?.close(); previous?.focus(); };
+  }, []);
+  useEffect(() => {
+    if (dialog.current) dialog.current.scrollTop = 0;
+    closeButton.current?.focus({ preventScroll: true });
+  }, [key]);
+  return <dialog ref={dialog} className="movie-dialog" onCancel={props.onClose} onClick={e => { if (e.target === e.currentTarget) props.onClose(); }} aria-labelledby="movie-dialog-title">
+    <div className="dialog-inner">
+      <div className="dialog-art"><MovieArt movie={props.movie} backdrop eager/><button ref={closeButton} autoFocus className="icon-button close-dialog" onClick={props.onClose} aria-label="Close movie details"><X size={20}/></button></div>
+      <MovieDetailContent key={key} {...props}/>
+    </div>
+  </dialog>;
+}
+
+function MovieDetailContent({ movie, saved, reason, onClose, onAction, onShare, watchLog, onLog, day, onSelect }: MovieDetailProps) {
   const copyField = useRef<HTMLTextAreaElement>(null);
   const [shareStatus, setShareStatus] = useState<{ message: string; manualUrl?: string }>();
   const sharing = useRef(false);
@@ -26,28 +53,17 @@ export function MovieDetailDialog({ movie, saved, reason, onClose, onAction, onS
     finally { sharing.current = false; setSharePending(false); }
   }
   useEffect(() => { if (shareStatus?.manualUrl) { copyField.current?.focus(); copyField.current?.select(); } }, [shareStatus]);
-  useEffect(() => {
-    const el = dialog.current;
-    const previous = document.activeElement as HTMLElement | null;
-    el?.showModal();
-    const overflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => { document.body.style.overflow = overflow; el?.close(); previous?.focus(); };
-  }, []);
-  return <dialog ref={dialog} className="movie-dialog" onCancel={onClose} onClick={e => { if (e.target === e.currentTarget) onClose(); }} aria-labelledby="movie-dialog-title">
-    <div className="dialog-inner">
-      <div className="dialog-art"><MovieArt movie={movie} backdrop eager/><button autoFocus className="icon-button close-dialog" onClick={onClose} aria-label="Close movie details"><X size={20}/></button></div>
-      <div className="dialog-copy"><p className="eyebrow">A closer look</p><h2 id="movie-dialog-title">{movie.title}</h2><MovieMeta movie={movie}/>
+  return <div className="dialog-copy"><p className="eyebrow">A closer look</p><h2 id="movie-dialog-title">{movie.title}</h2><MovieMeta movie={movie}/>
         <WatchLogControls movie={movie} log={watchLog} onLog={onLog} onDone={onClose}/>
         <p className="reason-line"><span/> {reason}</p><p className="movie-synopsis">{movie.overview || "Open TMDB for the full story and more details about this title."}</p>
         <div className="genre-chips">{movie.genres.map(g => <span key={g}>{g}</span>)}</div>
-        <div className="dialog-primary-actions"><button className="primary-button" onClick={() => onAction(movie,"save")}>{saved ? <Check size={18}/> : <Bookmark size={18}/>} {saved ? "Saved to your library" : "Want to watch"}</button><button className="secondary-button" disabled={sharePending} aria-busy={sharePending} onClick={() => void share()} aria-label={`Share ${movie.title}`}>{sharePending ? <Loader2 size={18} className="animate-spin"/> : <Share2 size={18}/>}</button></div>
-        {shareStatus && <p className="dialog-share-status" role="status">{shareStatus.message}</p>}
-        {shareStatus?.manualUrl && <textarea ref={copyField} readOnly rows={3} value={shareStatus.manualUrl} aria-label="Film link to copy" className="taste-share-copy"/>}
-        <WatchAvailability movie={movie} detailed/>
-      </div>
-    </div>
-  </dialog>;
+        <MovieDetailExtras movie={movie} day={day} onSelect={onSelect}>
+          <div className="dialog-primary-actions"><button className="primary-button" onClick={() => onAction(movie,"save")}>{saved ? <Check size={18}/> : <Bookmark size={18}/>} {saved ? "Saved to your library" : "Want to watch"}</button><button className="secondary-button" disabled={sharePending} aria-busy={sharePending} onClick={() => void share()} aria-label={`Share ${movie.title}`}>{sharePending ? <Loader2 size={18} className="animate-spin"/> : <Share2 size={18}/>}</button></div>
+          {shareStatus && <p className="dialog-share-status" role="status">{shareStatus.message}</p>}
+          {shareStatus?.manualUrl && <textarea ref={copyField} readOnly rows={3} value={shareStatus.manualUrl} aria-label="Film link to copy" className="taste-share-copy"/>}
+          <WatchAvailability movie={movie} detailed/>
+        </MovieDetailExtras>
+  </div>;
 }
 
 export function MovieMeta({ movie }: { movie: DiscoveryMovie }) {
