@@ -1,5 +1,5 @@
 import { buildCoLikeIndex, type Like } from "@/lib/co-likes";
-import { DISCOVERY_BLEND, prepareDiscoveryRanking, rankPreparedDiscovery } from "@/lib/discovery-ranking";
+import { DISCOVERY_BLEND, prepareDiscoveryRanking, rankPreparedDiscovery, type DiscoveryBlend } from "@/lib/discovery-ranking";
 import { movieKey, type DiscoveryMovie, type TasteEntry } from "@/lib/discovery-types";
 import { isRecommendationEligible } from "@/lib/pick-eligibility";
 import voteCounts from "./tmdb-vote-counts.json";
@@ -18,14 +18,32 @@ export type PeerData = {
   keywords: Record<number, string[]>;
   peers: number[][];
 };
-export type Metadata = Record<number, { directors: number[]; cast: number[]; keywords: string[] } | null>;
+export type MetadataRecord = {
+  directors: number[];
+  cast: number[];
+  keywords: string[];
+  language?: string | null;
+  runtime?: number | null;
+};
+export type Metadata = Record<number, MetadataRecord | null>;
 export const HYBRIDS = {
-  prior: { neighborhood: 0.16, warmGenre: 0.07, coldGenre: 0.08, negative: 0.07, metadata: 0.08 },
-  balanced: { neighborhood: 0.4, warmGenre: 0.13, coldGenre: 0.20, negative: 0.12, metadata: 0.16 },
-  taste: { neighborhood: 0.50, warmGenre: 0.29, coldGenre: 0.34, negative: 0.19, metadata: 0.22 },
-  neighborhood: { neighborhood: 0.75, warmGenre: 0.08, coldGenre: 0.15, negative: 0.08, metadata: 0.11 },
+  light: { director: 0.40, cast: 0.35, keyword: 0.70, language: 0.15, runtime: 0.05 },
+  medium: { director: 0.80, cast: 0.70, keyword: 1.40, language: 0.20, runtime: 0.08 },
+  strong: { director: 1.20, cast: 1.00, keyword: 2.00, language: 0.25, runtime: 0.10 },
+  balanced: { director: 1.40, cast: 1.15, keyword: 2.40, language: 0.20, runtime: 0.10 },
+  xstrong: { director: 1.60, cast: 1.30, keyword: 2.60, language: 0.30, runtime: 0.12 },
+  thematic: { director: 1.00, cast: 0.80, keyword: 3.00, language: 0.25, runtime: 0.10 },
 } as const;
 export type Hybrid = keyof typeof HYBRIDS;
+
+const PRE_HYBRID_BLEND: DiscoveryBlend = {
+  ...DISCOVERY_BLEND,
+  director: 0,
+  cast: 0,
+  keyword: 0,
+  language: 0,
+  runtime: 0,
+};
 
 export function historySignals(history: RatingRow[], mode: Mode) {
   const recent = history.filter(([, rating]) => rating >= 4)
@@ -54,7 +72,7 @@ function overlap(a: string[], b: string[]) {
   return common / (a.length + b.length - common || 1);
 }
 
-function affinity<T>(seeds: RatingRow[], values: (id: number) => readonly T[]) {
+function affinity<T>(seeds: RatingRow[], values: (id: number) => readonly T[], idf?: ReadonlyMap<T, number>) {
   const total = new Map<T, number>();
   let evidence = 0;
   for (const [id, rating] of seeds) {
@@ -62,12 +80,36 @@ function affinity<T>(seeds: RatingRow[], values: (id: number) => readonly T[]) {
     if (!features.length) continue;
     const weight = rating === 5 ? 1 : 0.6;
     evidence += weight;
-    for (const feature of new Set(features)) total.set(feature, (total.get(feature) ?? 0) + weight);
+    for (const feature of new Set(features)) {
+      const boost = idf ? (idf.get(feature) ?? 1) : 1;
+      total.set(feature, (total.get(feature) ?? 0) + weight * boost);
+    }
   }
   return (id: number) => {
     const features = values(id);
+    if (!features.length) return 0;
     return features.reduce((sum, feature) => sum + (total.get(feature) ?? 0), 0) /
       ((evidence + 3) * Math.sqrt(Math.max(1, features.length)));
+  };
+}
+
+function runtimeAffinity(seeds: RatingRow[], metadata: Metadata) {
+  let weightSum = 0;
+  let runtimeSum = 0;
+  for (const [id, rating] of seeds) {
+    const runtime = metadata[id]?.runtime;
+    if (!runtime || runtime <= 0) continue;
+    const weight = rating === 5 ? 1 : 0.6;
+    weightSum += weight;
+    runtimeSum += weight * runtime;
+  }
+  if (weightSum === 0) return () => 0;
+  const meanRuntime = (runtimeSum + 3 * 108) / (weightSum + 3);
+  const confidence = weightSum / (weightSum + 3);
+  return (id: number) => {
+    const runtime = metadata[id]?.runtime;
+    if (!runtime || runtime <= 0) return 0;
+    return confidence * Math.exp(-(((runtime - meanRuntime) / 30) ** 2));
   };
 }
 
@@ -80,7 +122,7 @@ export function createGenreRankers({ movies: input, stats, peers, keywords }: Pe
     const movie: DiscoveryMovie = {
       tmdbId, title, genres, releaseYear: year, releaseDate: year === null ? null : `${year}-12-31`, mediaType: "MOVIE",
       voteAverage: 2 * (sum + 15) / (ratings + 5), voteCount: counts[tmdbId] ?? 0, popularity: 200 * likes / highest,
-      livePopularity: true, posterUrl: null, backdropUrl: null, overview: "", runtime: null,
+      livePopularity: true, posterUrl: null, backdropUrl: null, overview: "", runtime: metadata[tmdbId]?.runtime ?? null,
     };
     return [tmdbId, movie];
   }));
@@ -90,10 +132,6 @@ export function createGenreRankers({ movies: input, stats, peers, keywords }: Pe
   const trending = popular.toSorted((a, b) => stats[b][3] - stats[a][3]);
   const eligibleWeek = popular.filter(id => stats[id][3] > 0);
   if (eligibleWeek.length < 10) throw new Error("Not enough peer weekly likes for a distinct trending baseline");
-  const genrePrior = new Map<string, number>();
-  for (const { genres } of catalog) for (const genre of genres) {
-    genrePrior.set(genre, (genrePrior.get(genre) ?? 0) + 1 / catalog.length);
-  }
   const likeRows = peers.flatMap((ids, i) => ids.flatMap(id => {
     const movie = movies.get(id);
     return movie ? [{ ...movie, userId: String(i) } satisfies Like] : [];
@@ -101,12 +139,25 @@ export function createGenreRankers({ movies: input, stats, peers, keywords }: Pe
   const neighborhood = buildCoLikeIndex(likeRows, [], 1);
   const themes = new Map([...movies.keys()].map(id => [id,
     [...new Set([...(keywords[id] ?? []), ...(metadata[id]?.keywords ?? [])])]]));
+  const keywordDf = new Map<string, number>();
+  for (const movie of catalog) {
+    for (const term of new Set(themes.get(movie.tmdbId) ?? [])) {
+      keywordDf.set(term, (keywordDf.get(term) ?? 0) + 1);
+    }
+  }
+  const keywordIdf = new Map<string, number>();
+  const denom = Math.log(catalog.length + 1) || 1;
+  for (const [term, df] of keywordDf) {
+    keywordIdf.set(term, Math.log((catalog.length + 1) / (df + 1)) / denom);
+  }
 
   return {
     coverage: {
       candidates: catalog.length,
       metadataCandidates: catalog.filter(movie => metadata[movie.tmdbId]).length,
       keywordCandidates: catalog.filter(movie => themes.get(movie.tmdbId)?.length).length,
+      languageCandidates: catalog.filter(movie => Boolean(metadata[movie.tmdbId]?.language)).length,
+      runtimeCandidates: catalog.filter(movie => Boolean(metadata[movie.tmdbId]?.runtime)).length,
       weeklyTitles: eligibleWeek.length,
       weeklyLikes: eligibleWeek.reduce((sum, id) => sum + stats[id][3], 0),
       peers: neighborhood.peerCount,
@@ -129,35 +180,40 @@ export function createGenreRankers({ movies: input, stats, peers, keywords }: Pe
         ...movie, coLikeScore: coLikes.get(movie.tmdbId),
         tmdbAffinity: Math.max(0, ...affinitySeeds.map(genres => overlap(movie.genres, genres))),
       }));
-      const prepared = prepareDiscoveryRanking(candidates, entries, "For you", DAY);
-      const shipped = rankPreparedDiscovery(prepared, DISCOVERY_BLEND, 10).map(movie => movie.tmdbId);
+      const cast = affinity(positives, id => metadata[id]?.cast ?? []);
+      const director = affinity(positives, id => metadata[id]?.directors ?? []);
+      const keyword = affinity(positives, id => themes.get(id) ?? [], keywordIdf);
+      const language = affinity(positives, id => {
+        const lang = metadata[id]?.language;
+        return lang ? [lang] : [];
+      });
+      const runtime = runtimeAffinity(positives, metadata);
+      const prepared = prepareDiscoveryRanking(candidates, entries, "For you", DAY, movie => ({
+        director: director(movie.tmdbId),
+        cast: cast(movie.tmdbId),
+        keyword: keyword(movie.tmdbId),
+        language: language(movie.tmdbId),
+        runtime: runtime(movie.tmdbId),
+        decade: 0,
+      }));
+      const shipped = rankPreparedDiscovery(prepared, PRE_HYBRID_BLEND, 10).map(movie => movie.tmdbId);
       const baselines = {
         popular: popular.filter(id => !seen.has(id)).slice(0, 10),
         trending: trending.filter(id => !seen.has(id)).slice(0, 10),
         shipped,
       };
-      const cast = affinity(positives, id => metadata[id]?.cast ?? []);
-      const director = affinity(positives, id => metadata[id]?.directors ?? []);
-      const keyword = affinity(positives, id => themes.get(id) ?? []);
-      const genre = affinity(positives, id => movies.get(id)!.genres);
-      const rows = prepared.candidates.map(({ movie, coLike, quality, avoid }) => {
-        const id = movie.tmdbId;
-        const expected = movie.genres.reduce((sum, name) => sum + (genrePrior.get(name) ?? 0), 0) /
-          Math.sqrt(movie.genres.length || 1);
-        const calibration = genre(id) - expected * positives.length / (positives.length + 6);
-        return {
-          id, prior: Math.log1p(stats[id][2]) / Math.log1p(highest) + quality * 0.05, coLike, avoid,
-          genre: mode === "cold" ? calibration : genre(id),
-          peopleAndThemes: director(id) + 0.5 * cast(id) + 0.7 * keyword(id),
-        };
-      });
       const rankings: Record<string, number[]> = { ...baselines };
       for (const hybrid of hybrids) {
         const weights = HYBRIDS[hybrid];
-        rankings[hybrid] = rows.map(({ id, prior, coLike, avoid, genre, peopleAndThemes }) => ({
-          id, score: prior + weights.neighborhood * coLike + weights[mode === "cold" ? "coldGenre" : "warmGenre"] * genre -
-            weights.negative * avoid + weights.metadata * peopleAndThemes,
-        })).sort((a, b) => b.score - a.score || a.id - b.id).slice(0, 10).map(({ id }) => id);
+        const blend: DiscoveryBlend = {
+          ...PRE_HYBRID_BLEND,
+          director: weights.director,
+          cast: weights.cast,
+          keyword: weights.keyword,
+          language: weights.language,
+          runtime: weights.runtime,
+        };
+        rankings[hybrid] = rankPreparedDiscovery(prepared, blend, 10).map(movie => movie.tmdbId);
       }
       return {
         scores: Object.fromEntries(Object.entries(rankings).map(([name, ids]) => [name, scoreTop10(ids, heldOut)])),

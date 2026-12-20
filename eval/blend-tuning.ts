@@ -10,7 +10,7 @@ const LOCKED_BLEND: DiscoveryBlend = {
   warmPopularity: 0.70, warmQuality: 0.12, warmGenre: 0.38, coLike: 0.95,
   coldPopularity: 0.95, coldConfidenceDiscount: 0.30, coldQuality: 0.20, coldGenre: 0.30,
   tmdbAffinity: 0.28, avoid: 0.23, freshness: 0.045, diversity: 0.10,
-  director: 0, cast: 0, keyword: 0.10, decade: 0, narrowGenre: 0.025,
+  director: 0, cast: 0, keyword: 0.10, language: 0, runtime: 0, decade: 0, narrowGenre: 0.025,
 };
 
 const CHOICE_FILE = `${BLEND_DIR}/chosen.json`;

@@ -89,4 +89,35 @@ describe("rankDiscovery", () => {
     expect(fitsMood({ ...title, runtime: 120 }, "Under 2 hours")).toBe(false);
     expect(fitsMood(movie(2, []), "Under 2 hours")).toBe(false);
   });
+
+  it("boosts candidates matching director, cast, keywords, language, and runtime when metadata is present", () => {
+    const loved = {
+      ...movie(100, ["Drama"], 50),
+      directorIds: [701],
+      castIds: [801, 802],
+      keywords: ["slow burn", "paris"],
+      originalLanguage: "fr",
+      runtime: 96,
+    };
+    const popular = {
+      ...movie(1, ["Drama"], 180),
+      directorIds: [999],
+      castIds: [998],
+      keywords: ["blockbuster"],
+      originalLanguage: "en",
+      runtime: 165,
+    };
+    const match = {
+      ...movie(2, ["Drama"], 40),
+      directorIds: [701],
+      castIds: [801],
+      keywords: ["slow burn", "paris"],
+      originalLanguage: "fr",
+      runtime: 98,
+    };
+    expect(rankDiscovery([popular, match], [feedback(loved, "love")], "For you", day)[0]).toBe(match);
+    const plainPopular = movie(1, ["Drama"], 180);
+    const plainMatch = movie(2, ["Drama"], 40);
+    expect(rankDiscovery([plainPopular, plainMatch], [feedback(movie(100, ["Drama"], 50), "love")], "For you", day)[0]).toBe(plainPopular);
+  });
 });

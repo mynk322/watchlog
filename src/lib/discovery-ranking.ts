@@ -81,14 +81,101 @@ export const DISCOVERY_BLEND = {
   avoid: 0.23,
   freshness: 0.045,
   diversity: 0.10,
-  director: 0,
-  cast: 0,
-  keyword: 0,
+  director: 1.00,
+  cast: 0.80,
+  keyword: 3.00,
+  language: 0.25,
+  runtime: 0.10,
   decade: 0,
   narrowGenre: 0,
 };
 export type DiscoveryBlend = typeof DISCOVERY_BLEND;
-export type DiscoveryExtraSignals = Pick<DiscoveryBlend, "director" | "cast" | "keyword" | "decade">;
+export type DiscoveryExtraSignals = Pick<DiscoveryBlend, "director" | "cast" | "keyword" | "decade"> & {
+  language?: number;
+  runtime?: number;
+};
+
+function positiveWeight({ action, watchLog }: TasteEntry) {
+  if (action === "love") return watchLog?.reaction === "liked" ? 0.6 : 1;
+  return action === "save" ? 0.2 : 0;
+}
+
+function metadataAffinity<T>(
+  positives: { movie: DiscoveryMovie; weight: number }[],
+  values: (movie: DiscoveryMovie) => readonly T[],
+  idf?: ReadonlyMap<T, number>,
+) {
+  const total = new Map<T, number>();
+  let evidence = 0;
+  for (const { movie, weight } of positives) {
+    const features = values(movie);
+    if (!features.length) continue;
+    evidence += weight;
+    for (const feature of new Set(features)) {
+      const boost = idf ? (idf.get(feature) ?? 1) : 1;
+      total.set(feature, (total.get(feature) ?? 0) + weight * boost);
+    }
+  }
+  if (evidence === 0) return () => 0;
+  return (movie: DiscoveryMovie) => {
+    const features = values(movie);
+    if (!features.length) return 0;
+    return features.reduce((sum, feature) => sum + (total.get(feature) ?? 0), 0) /
+      ((evidence + 3) * Math.sqrt(Math.max(1, features.length)));
+  };
+}
+
+function runtimeAffinity(positives: { movie: DiscoveryMovie; weight: number }[]) {
+  let weightSum = 0;
+  let runtimeSum = 0;
+  for (const { movie, weight } of positives) {
+    if (!movie.runtime || movie.runtime <= 0) continue;
+    weightSum += weight;
+    runtimeSum += weight * movie.runtime;
+  }
+  if (weightSum === 0) return () => 0;
+  const meanRuntime = (runtimeSum + 3 * 108) / (weightSum + 3);
+  const confidence = weightSum / (weightSum + 3);
+  return (movie: DiscoveryMovie) => {
+    if (!movie.runtime || movie.runtime <= 0) return 0;
+    return confidence * Math.exp(-(((movie.runtime - meanRuntime) / 30) ** 2));
+  };
+}
+
+function buildMetadataExtras(eligible: DiscoveryMovie[], entries: TasteEntry[]) {
+  const positives = entries
+    .map(entry => ({ movie: entry.movie, weight: positiveWeight(entry) }))
+    .filter(({ weight }) => weight > 0);
+  if (!positives.length) return undefined;
+  const hasMetadata = positives.some(({ movie }) =>
+    movie.directorIds?.length || movie.castIds?.length || movie.keywords?.length ||
+    movie.originalLanguage || (movie.runtime && movie.runtime > 0));
+  if (!hasMetadata) return undefined;
+  const keywordDf = new Map<string, number>();
+  for (const movie of eligible) {
+    for (const term of new Set(movie.keywords ?? [])) {
+      keywordDf.set(term, (keywordDf.get(term) ?? 0) + 1);
+    }
+  }
+  const keywordIdf = new Map<string, number>();
+  const denom = Math.log(eligible.length + 1) || 1;
+  for (const [term, df] of keywordDf) {
+    keywordIdf.set(term, Math.log((eligible.length + 1) / (df + 1)) / denom);
+  }
+  const director = metadataAffinity(positives, movie => movie.directorIds ?? []);
+  const cast = metadataAffinity(positives, movie => movie.castIds ?? []);
+  const keyword = metadataAffinity(positives, movie => movie.keywords ?? [], keywordIdf);
+  const language = metadataAffinity(positives, movie => (movie.originalLanguage ? [movie.originalLanguage] : []));
+  const runtime = runtimeAffinity(positives);
+  return (movie: DiscoveryMovie): DiscoveryExtraSignals => ({
+    director: director(movie),
+    cast: cast(movie),
+    keyword: keyword(movie),
+    language: language(movie),
+    runtime: runtime(movie),
+    decade: 0,
+  });
+}
 
 export function prepareDiscoveryRanking(catalog: DiscoveryMovie[], entries: TasteEntry[], mood: Mood, day: string,
   extras?: (movie: DiscoveryMovie) => DiscoveryExtraSignals) {
@@ -108,6 +195,7 @@ export function prepareDiscoveryRanking(catalog: DiscoveryMovie[], entries: Tast
     seen.add(key);
     return true;
   });
+  const resolveExtras = extras ?? buildMetadataExtras(eligible, entries);
   const hasCoLikes = eligible.some((movie) => (movie.coLikeScore ?? 0) > 0);
   const focus = mood === "For you" ? concentratedGenre(entriesByTitle.values(), eligible) : undefined;
   const candidates = eligible.map(movie => {
@@ -122,7 +210,7 @@ export function prepareDiscoveryRanking(catalog: DiscoveryMovie[], entries: Tast
       taste: positive(movie),
       avoid: negative(movie),
       itemAffinity: Math.max(0, Math.min(1, movie.tmdbAffinity ?? 0)),
-      extras: extras?.(movie),
+      extras: resolveExtras?.(movie),
       narrowGenre: Number(focus !== undefined && movie.genres.includes(focus)),
     };
   });
@@ -139,7 +227,8 @@ export function rankPreparedDiscovery({ focus, confidence, hasCoLikes, candidate
       : (weights.coldPopularity - weights.coldConfidenceDiscount * confidence) * popularity + weights.coldQuality * quality +
         weights.coldGenre * taste + weights.tmdbAffinity * confidence * itemAffinity - weights.avoid * avoid + rotation;
     return { movie, score: score + weights.narrowGenre * narrowGenre + (extras ? weights.director * extras.director +
-      weights.cast * extras.cast + weights.keyword * extras.keyword + weights.decade * extras.decade : 0) };
+      weights.cast * extras.cast + weights.keyword * extras.keyword + weights.language * (extras.language ?? 0) +
+      weights.runtime * (extras.runtime ?? 0) + weights.decade * extras.decade : 0) };
   }).sort((a,b) => b.score - a.score || a.movie.tmdbId - b.movie.tmdbId);
   const result: DiscoveryMovie[] = [];
   while (ranked.length && result.length < limit) {
