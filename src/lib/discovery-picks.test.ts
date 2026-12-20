@@ -69,6 +69,11 @@ it("opens with the recognizable starter cards both online and offline and skips 
   expect(offline.slice(0, 3).map(movie => movie.title)).toEqual(["Inception", "Interstellar", "The Dark Knight"]);
   expect(offline.slice(0, 12)).toHaveLength(12);
   expect(offline.slice(0, 12).every(movie => (movie.voteCount ?? 0) >= 25000)).toBe(true);
+  const titles = offline.map(movie => movie.title);
+  for (const title of ["Dune", "Everything Everywhere All at Once"]) {
+    expect(titles).toContain(title);
+    expect(titles.indexOf(title)).toBeLessThan(titles.indexOf("Columbus"));
+  }
   const online = buildSwipeDeck([...unsafe, liveOnly, tv, genreless, ...STARTER_CATALOG], day);
   expect(online.slice(0, 12)).toEqual(offline.slice(0, 12));
   expect(online[12]).toBe(liveOnly);

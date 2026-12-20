@@ -17,7 +17,13 @@ export function rankDiscoveryPicks(catalog: DiscoveryMovie[], entries: TasteEntr
   return [...ranked.filter(movie => strong.has(movie)), ...ranked.filter(movie => !strong.has(movie))];
 }
 
-const byVoteCount = (a: DiscoveryMovie, b: DiscoveryMovie) => (b.voteCount ?? 0) - (a.voteCount ?? 0);
+const editorialWithoutVotes = new Set(STARTER_CATALOG.filter(movie => movie.voteCount === undefined).map(movieKey));
+
+function voteOrder(movie: DiscoveryMovie) {
+  return movie.voteCount ?? (editorialWithoutVotes.has(movieKey(movie)) ? 1500 : 0);
+}
+
+const byVoteCount = (a: DiscoveryMovie, b: DiscoveryMovie) => voteOrder(b) - voteOrder(a);
 const starterReach = [...STARTER_CATALOG].sort(byVoteCount);
 
 export function buildSwipeDeck(catalog: DiscoveryMovie[], day: string) {
