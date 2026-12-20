@@ -38,3 +38,20 @@ it("rejects creation when availability is insufficient, budgets are exhausted, o
   expect((await POST(request())).status).toBe(429);
   expect((await POST(request())).status).toBe(503);
 });
+
+it("uses only the Vercel-provided client address when hosted on Vercel", async () => {
+  configured();
+  vi.mocked(createPoll).mockResolvedValue({ status: "limited" });
+  const forwarded = () => {
+    const input = request();
+    input.headers.set("x-vercel-forwarded-for", "192.0.2.19");
+    input.headers.set("x-forwarded-for", "192.0.2.20");
+    return input;
+  };
+  vi.stubEnv("VERCEL", "");
+  await POST(forwarded());
+  expect(createPoll).toHaveBeenLastCalledWith(expect.anything(), "unknown");
+  vi.stubEnv("VERCEL", "1");
+  await POST(forwarded());
+  expect(createPoll).toHaveBeenLastCalledWith(expect.anything(), "192.0.2.19");
+});

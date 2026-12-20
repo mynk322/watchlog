@@ -1,5 +1,5 @@
 import "server-only";
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, createHmac, randomBytes } from "node:crypto";
 import { homeWatchOffers } from "./blend-watchability";
 import { POLL_LIFETIME_MS, type parsePollCreate, type PollChoice, type PollResult } from "./movie-night-poll";
 import { prisma } from "./prisma";
@@ -9,6 +9,7 @@ import { isWatchCountry } from "./watch-providers";
 
 const hash = (value: string) => createHash("sha256").update(value).digest("hex");
 const MINUTE = 60_000;
+const CREATE_WINDOW = 10 * MINUTE;
 const MAX_VOTES = 500;
 const CLEANUP_BATCH = 40;
 export const newPollToken = () => randomBytes(32).toString("hex");
@@ -37,8 +38,12 @@ async function cleanupExpired() {
   ]);
 }
 
-export async function createPoll({ filmIds, country, title }: NonNullable<ReturnType<typeof parsePollCreate>>) {
-  if (!await takePollBudget("create", 40, 10 * MINUTE)) return { status: "limited" } as const;
+export async function createPoll({ filmIds, country, title }: NonNullable<ReturnType<typeof parsePollCreate>>, address: string) {
+  const secret = process.env.TMDB_API_KEY;
+  if (!secret) throw new Error("Poll availability is not configured");
+  const now = Date.now();
+  const bucket = createHmac("sha256", secret).update(`poll-create:${Math.floor(now / CREATE_WINDOW)}:${address}`).digest("hex");
+  if (!await takePollBudget(`create-client:${bucket}`, 5, CREATE_WINDOW, prisma, now)) return { status: "limited" } as const;
   await cleanupExpired();
   const today = new Date().toISOString().slice(0, 10);
   const candidates = await Promise.all(filmIds.map(async (tmdbId, position) => {
@@ -50,6 +55,7 @@ export async function createPoll({ filmIds, country, title }: NonNullable<Return
   }));
   const confirmed = candidates.filter(candidate => candidate !== null);
   if (confirmed.length < 3) return { status: "not-enough" } as const;
+  if (!await takePollBudget("create", 40, CREATE_WINDOW)) return { status: "limited" } as const;
   const id = randomBytes(16).toString("hex");
   const deleteToken = newPollToken();
   await prisma.movieNightPoll.create({ data: {
