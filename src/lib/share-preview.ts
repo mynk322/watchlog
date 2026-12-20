@@ -30,10 +30,10 @@ function imageUrl(params: Record<string, string>) {
 
 export const TASTE_PREVIEW: SharePreview = {
   kind: "taste",
-  title: "How well do our film tastes match? · Watchlog",
+  title: "Check our movie compatibility · Watchlog",
   heading: "Your taste. Their taste. Movie night, sorted.",
-  description: "Rate a few films, compare your taste and find something you’ll both love. No signup needed.",
-  detail: "A few quick ratings. A pick for both of you.",
+  description: "Five quick swipes, a taste match, and three picks for both of you. No signup needed.",
+  detail: "Five quick swipes. Three picks for movie night.",
   url: new URL("/taste/blend", WATCHLOG_SHARE_URL).toString(),
   image: imageUrl({ kind: "taste" }),
   posterUrl: null,
