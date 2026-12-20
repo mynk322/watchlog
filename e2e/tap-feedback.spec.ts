@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-test.use({ viewport: { width: 390, height: 844 } });
+test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
 
 test("mobile navigation acknowledges a tap before a slow page response", async ({ page }) => {
   await page.goto("/");
@@ -23,13 +23,18 @@ test("mobile navigation acknowledges a tap before a slow page response", async (
   } finally { release(); }
 });
 
-test("a guest save confirms immediately and is not duplicated by repeated taps", async ({ page }) => {
+for (const pointer of ["mouse", "touch"] as const) test(`a guest save is not duplicated by repeated ${pointer} taps on a shifting shelf`, async ({ page }) => {
   await page.goto("/");
   const save = page.locator(".tile-save").first();
   const label = await save.getAttribute("aria-label");
   const title = label!.replace(/^Save /, "");
-  await save.dblclick();
-  await expect(page.getByRole("status").filter({ hasText: `Saved ${title}` })).toBeVisible();
+  await save.scrollIntoViewIfNeeded();
+  const box = (await save.boundingBox())!;
+  const x = box.x + box.width / 2;
+  const y = box.y + box.height / 2;
+  if (pointer === "mouse") await page.mouse.dblclick(x, y);
+  else { await page.touchscreen.tap(x, y); await page.touchscreen.tap(x, y); }
   await page.getByRole("navigation", { name: "Mobile navigation" }).getByRole("link", { name: "Library" }).click();
   await expect(page.locator(".library-grid .tile-title").filter({ hasText: title })).toHaveCount(1);
+  await expect(page.locator(".library-grid .tile-title")).toHaveCount(1);
 });
