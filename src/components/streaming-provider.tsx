@@ -6,7 +6,7 @@ import Image from "next/image";
 import { movieKey, type DiscoveryMovie } from "@/lib/discovery-types";
 import { loadProviderItems } from "@/lib/provider-lookup";
 import { DEFAULT_STREAMING, getStreamingPreferences, saveStreamingPreferences, subscribeStreaming, validStreamingPreferences, type StreamingPreferences } from "@/lib/streaming-preferences";
-import { WATCH_COUNTRIES, collapseProviderVariants, isWatchCountry, matchesServices, providerMatchesServices, type WatchAvailability, type WatchProvider } from "@/lib/watch-providers";
+import { WATCH_COUNTRIES, collapseProviderVariants, isWatchCountry, matchesServices, providerMatchesServices, searchWatchServices, type WatchAvailability, type WatchProvider } from "@/lib/watch-providers";
 import "./streaming.css";
 
 const EMPTY: Record<string, WatchAvailability> = {};
@@ -82,6 +82,7 @@ export function StreamingControls({ onChange }: { onChange?: () => void }) {
   const { preferences, change: persist, services, status, availability, retry, storageNotice } = useStreaming();
   function change(value: StreamingPreferences) { persist(value); onChange?.(); }
   const [search, setSearch] = useState("");
+  const matchingServices = searchWatchServices(services, search);
   const selected = preferences.services;
   const failed = status === "unavailable" || Object.values(availability).some(item => item.status === "unavailable");
   return <section className="streaming-controls" aria-labelledby="streaming-title">
@@ -91,7 +92,7 @@ export function StreamingControls({ onChange }: { onChange?: () => void }) {
     <details className="streaming-picker"><summary><span>{selected.length ? `${selected.length} ${selected.length === 1 ? "service" : "services"} selected` : "Pick your streaming services"}</span><ChevronDown size={16}/></summary>
       <p>Pick your subscription services. Rentals and purchases don’t count as included.</p>
       {status === "loading" && <p role="status">Loading services…</p>}
-      {status === "available" && <><input type="search" aria-label="Find a streaming service" placeholder="Find Netflix, Prime Video…" value={search} onChange={event => setSearch(event.target.value)}/><div className="streaming-options" role="group" aria-label="Your streaming services">{services.filter(provider => provider.name.toLowerCase().includes(search.toLowerCase())).map(provider => <button key={provider.id} type="button" aria-pressed={selected.includes(provider.id)} onClick={() => change({ ...preferences, services: selected.includes(provider.id) ? selected.filter(id => id !== provider.id) : [...selected, provider.id] })}>{provider.name}</button>)}</div>{!services.some(provider => provider.name.toLowerCase().includes(search.toLowerCase())) && <p>No services found. Try another name or country.</p>}</>}
+      {status === "available" && <><input type="search" aria-label="Find a streaming service" placeholder="Find Netflix, Prime Video…" value={search} onChange={event => setSearch(event.target.value)}/><div className="streaming-options" role="group" aria-label="Your streaming services">{matchingServices.map(provider => <button key={provider.id} type="button" aria-pressed={selected.includes(provider.id)} onClick={() => change({ ...preferences, services: selected.includes(provider.id) ? selected.filter(id => id !== provider.id) : [...selected, provider.id] })}>{provider.name}</button>)}</div>{!matchingServices.length && <p>No services found. Try another name or country.</p>}</>}
       <p>Preferences stay in this browser{preferences.country === "IN" ? ". India is the default country" : ""}. Changing country clears your service selection.</p>
     </details>
     {selected.length > 0 && <div className="streaming-selection"><label><input type="checkbox" checked={preferences.only} onChange={event => change({ ...preferences, only: event.target.checked })}/>Only my services</label><button type="button" onClick={() => change({ ...preferences, services: [], only: false })}>Clear services</button><p role="status">{preferences.only ? "Showing confirmed streams on your services only." : "Your services first; other picks stay below."}</p></div>}

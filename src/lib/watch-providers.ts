@@ -34,6 +34,14 @@ export function planProviderName(name: string) {
 
 export const providerKey = (provider: WatchProvider) => baseProviderName(provider.name).normalize("NFKC").toLowerCase().replace(/\bplus\b/g, "+").replace(/[\s-]+/g, "");
 
+const providerSearchKey = (name: string) => name.normalize("NFKC").toLowerCase().replaceAll("+", "plus").replace(/[\s-]+/g, "");
+
+export function searchWatchServices(services: WatchProvider[], search: string) {
+  const query = search.trim().toLowerCase();
+  const key = providerSearchKey(query);
+  return services.filter(service => service.name.toLowerCase().includes(query) || (key && providerSearchKey(service.name).includes(key)));
+}
+
 export function collapseProviderVariants<T extends WatchProvider>(providers: T[]) {
   const seen = new Set<string>();
   return providers.flatMap(provider => {

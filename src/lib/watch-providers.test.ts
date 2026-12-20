@@ -1,11 +1,22 @@
 import { expect, it } from "vitest";
 import { movieKey } from "./discovery-types";
 import { STARTER_CATALOG } from "./starter-catalog";
-import { collapseProviderVariants, matchesServices, preferStreaming, type WatchAvailability } from "./watch-providers";
+import { collapseProviderVariants, matchesServices, preferStreaming, searchWatchServices, type WatchAvailability } from "./watch-providers";
 import { parseStreamingPreferences, validStreamingPreferences } from "./streaming-preferences";
 
 const offer: WatchAvailability = { status: "available", link: null, subscription: [], free: [], ads: [], rent: [], buy: [] };
 const service = { id: 8, name: "Netflix" };
+
+it("finds service names with either a plus sign or the spelled-out word", () => {
+  const paramount = { id: 2303, name: "Paramount+" };
+  const disney = { id: 337, name: "Disney Plus" };
+  const providers = [service, paramount, disney];
+  expect(searchWatchServices(providers, "Paramount Plus")).toEqual([paramount]);
+  expect(searchWatchServices(providers, " paramount pl ")).toEqual([paramount]);
+  expect(searchWatchServices(providers, "Disney+")).toEqual([disney]);
+  expect(searchWatchServices(providers, "netf")).toEqual([service]);
+  expect(searchWatchServices(providers, "Showtime")).toEqual([]);
+});
 
 it("prefers included streams without changing taste order within either group", () => {
   const ranked = STARTER_CATALOG.slice(0, 5);
