@@ -12,6 +12,15 @@ const saved = (tmdbId: number, runtime: number | null, updatedAt = "2026-12-20",
   action: "save", updatedAt, movie: { ...STARTER_CATALOG[0], tmdbId, runtime, shortRuntime },
 });
 
+it("keeps only confirmed service matches when streaming-only is active and services are selected", () => {
+  const entries = [saved(1, 140), saved(2, 85), saved(3, 180)];
+  const availability = { [movieKey(entries[0].movie)]: stream };
+  const picks = watchlistRescuePicks(entries, availability, [netflix.id], [netflix], undefined, true);
+  expect(picks.items.map(({ movie }) => movie.tmdbId)).toEqual([1]);
+  expect(watchlistRescuePicks(entries, {}, [netflix.id], [netflix], undefined, true).items).toEqual([]);
+  expect(watchlistRescuePicks(entries, availability, [], [netflix], undefined, true).items).toHaveLength(3);
+});
+
 it("ranks saved titles by streaming and runtime, then by recency within each tier", () => {
   const entries = [saved(1, 150), saved(2, 98), saved(3, 120), saved(4, 102), saved(5, null, "2026-12-21", true)];
   const availability = Object.fromEntries([entries[1], entries[2]].map(({ movie }) => [movieKey(movie), stream]));

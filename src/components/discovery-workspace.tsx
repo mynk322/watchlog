@@ -85,8 +85,8 @@ function DiscoveryWorkspaceContent({ initialView, catalog, library, signedIn, au
     void load(saved.map(({ movie }) => movie), controller.signal);
     return () => controller.abort();
   }, [initialView, hasSelectedServices, saved, load]);
-  const rescue = useMemo(() => initialView === "discover" ? watchlistRescuePicks(saved, availability, streaming.services, services) : null,
-    [initialView, saved, availability, streaming.services, services]);
+  const rescue = useMemo(() => initialView === "discover" ? watchlistRescuePicks(saved, availability, streaming.services, services, undefined, streaming.only) : null,
+    [initialView, saved, availability, streaming.services, streaming.only, services]);
   const genres = tasteGenres(entries);
   const includeGems = filters.mood === "Hidden gems" || filters.reach === "gems";
   const allRanked = useMemo(() => rankDiscoveryPicks(catalog, entries, "For you", rankingDay, includeGems), [catalog, entries, rankingDay, includeGems]);
@@ -393,7 +393,7 @@ function DiscoveryWorkspaceContent({ initialView, catalog, library, signedIn, au
           <p className={`rescue-cue${onServices || quickWatch ? " is-match" : ""}`}>{cue}</p>
           <WatchAvailability movie={movie}/>
         </article>)}</div>
-      </section> : <section className="watchlist-strip"><span className="strip-icon"><Bookmark size={24}/></span><div><h3>Your “we should watch that” list. Finally, in one place.</h3><p>Tap + on any film. Less remembering, more watching.</p></div><Link href="/library" className="text-link">My watchlist <ArrowRight size={16}/></Link></section>}
+      </section> : <section className="watchlist-strip"><span className="strip-icon"><Bookmark size={24}/></span><div><h3>{saved.length ? "No watchlist films confirmed on your services yet." : "Your “we should watch that” list. Finally, in one place."}</h3><p>{saved.length ? "See everything you’ve saved in your library, regardless of where it’s streaming." : "Tap + on any film. Less remembering, more watching."}</p></div><Link href="/library" className="text-link">My watchlist <ArrowRight size={16}/></Link></section>}
       <section className="search-section" aria-labelledby="search-title"><div className="section-title"><div><p className="eyebrow">Something in mind?</p><h2 id="search-title">Find an old love. Or a new one.</h2></div></div><div className="catalog-search"><Search size={20}/><input ref={searchRef} id="find-film" type="search" value={query} onChange={e => {setQuery(e.target.value);setSearchResults([]);}} placeholder={authEnabled ? "Search movies and series…" : "Search the starter collection…"} aria-label="Search movies and series"/>{query && <button aria-label="Clear search" onClick={() => {setQuery("");setSearchResults([]);}}><X size={18}/></button>}</div>{query && <><p className="search-feedback" role="status">{searchState || `${found.length} ${found.length === 1 ? "film" : "films"} found`}{!authEnabled && " · Preview searches the starter collection."}</p><div className="movie-grid">{found.map(m => movieCard(m,false))}</div>{!found.length && !searchState.startsWith("Searching") && <div className="search-empty"><p>Try a title, genre, or a broader phrase. {live ? "Search may be temporarily unavailable." : "This preview covers our handpicked collection, not every film."}</p><button className="text-link" onClick={() => {setQuery("");searchRef.current?.focus();}}>Clear and try again</button><Link className="text-link" href="/swipe">Explore the taste cards <ArrowRight size={15}/></Link></div>}</>}</section>
     </>}
     {initialView === "swipe" && <><div className="together-solo-invite"><span>Picking a film with friends?</span><Link href="/swipe-together">Try Swipe Together →</Link></div><TasteDeck catalog={swipeDeck} entries={entries} onAction={action} onUndo={undoLast} busy={pending} skipped={skipped} onResetSkipped={revisitSkipped} canUndo={!!undo.length && !busy}/></>}

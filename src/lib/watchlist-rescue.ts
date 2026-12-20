@@ -9,7 +9,8 @@ export interface RescuedWatchlistItem {
 }
 
 export function watchlistRescuePicks(saved: TasteEntry[], availability: Record<string, WatchAvailability>,
-  selectedServices: number[], services: WatchProvider[], limit = 6) {
+  selectedServices: number[], services: WatchProvider[], limit = 6, onlyMyServices = false) {
+  const requireServiceMatch = onlyMyServices && selectedServices.length > 0;
   const ranked = saved.filter(({ action }) => action === "save").map(({ movie, updatedAt }) => {
     const onServices = selectedServices.length > 0 && matchesServices(availability[movieKey(movie)], selectedServices, services);
     const quickWatch = movie.runtime === null ? movie.shortRuntime === true : movie.runtime > 0 && movie.runtime < 120;
@@ -18,7 +19,7 @@ export function watchlistRescuePicks(saved: TasteEntry[], availability: Record<s
       : quickWatch ? `Quick watch · ${duration}` : "Saved for tonight";
     const item: RescuedWatchlistItem = { movie, onServices, quickWatch, cue };
     return { item, tier: Number(onServices) * 2 + Number(quickWatch), updatedAt: Date.parse(updatedAt) };
-  }).sort((a, b) => b.tier - a.tier ||
+  }).filter(({ item }) => !requireServiceMatch || item.onServices).sort((a, b) => b.tier - a.tier ||
     (Number.isFinite(b.updatedAt) ? b.updatedAt : -Infinity) - (Number.isFinite(a.updatedAt) ? a.updatedAt : -Infinity));
   return {
     items: ranked.slice(0, Math.max(0, limit)).map(({ item }) => item),
