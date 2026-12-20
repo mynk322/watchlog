@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import { auth } from "@clerk/nextjs/server";
 import { SharedListView } from "@/components/shared-list-view";
 import { authConfigured } from "@/lib/app-mode";
@@ -7,13 +8,64 @@ import {
   listSlug,
   resolveSharedListMovies,
   type ResolvedSharedList,
+  type SharedCustomListPayload,
 } from "@/lib/custom-list-share";
-import type { DiscoveryLibraryItem, TasteEntry } from "@/lib/discovery-types";
+import { movieKey, type DiscoveryLibraryItem, type DiscoveryMovie, type TasteEntry } from "@/lib/discovery-types";
 import { parseTasteEntry } from "@/lib/discovery-validation";
 import { WATCHLOG_SHARE_URL } from "@/lib/share-links";
 import { listPreview, previewMetadata } from "@/lib/share-preview";
+import { STARTER_CATALOG } from "@/lib/starter-catalog";
 
 export const dynamic = "force-dynamic";
+
+async function resolveSharedMoviesWithTmdb(
+  payload: SharedCustomListPayload,
+  signedIn: boolean
+): Promise<DiscoveryMovie[]> {
+  const catalogByKey = new Map(STARTER_CATALOG.map((m) => [movieKey(m), m]));
+  const missing = payload.films.filter((ref) => !catalogByKey.has(`${ref.tmdbId}:${ref.mediaType}`));
+  if (missing.length === 0 || !process.env.TMDB_API_KEY) {
+    return resolveSharedListMovies(payload, STARTER_CATALOG);
+  }
+
+  try {
+    const { getDiscoveryCandidates, getListItemDetails } = await import("@/lib/tmdb");
+    const candidates = await getDiscoveryCandidates().catch(() => []);
+    for (const candidate of candidates) {
+      const movie: DiscoveryMovie = { ...candidate, mediaType: "MOVIE" };
+      catalogByKey.set(movieKey(movie), movie);
+    }
+
+    const stillMissing = missing.filter((ref) => !catalogByKey.has(`${ref.tmdbId}:${ref.mediaType}`));
+    if (stillMissing.length > 0) {
+      let allowed = true;
+      if (!signedIn) {
+        const incoming = await headers();
+        const ip = incoming.get("x-forwarded-for")?.split(",")[0]?.trim() || incoming.get("x-real-ip") || "unknown";
+        const { rateLimit } = await import("@/lib/rate-limit");
+        ({ allowed } = await rateLimit(`search:${ip}`, 10, 10 * 60 * 1000));
+      }
+      if (allowed) {
+        const fetched = await Promise.allSettled(
+          stillMissing.map(async (ref) => {
+            const details = await getListItemDetails(ref.tmdbId, ref.mediaType === "TV" ? "tv" : "movie");
+            if (details.tmdbId !== ref.tmdbId) return null;
+            return { ...details, mediaType: ref.mediaType } satisfies DiscoveryMovie;
+          })
+        );
+        for (const result of fetched) {
+          if (result.status === "fulfilled" && result.value) {
+            catalogByKey.set(movieKey(result.value), result.value);
+          }
+        }
+      }
+    }
+  } catch {
+    /* Fall back to starter catalog metadata when TMDB is unavailable. */
+  }
+
+  return resolveSharedListMovies(payload, [...catalogByKey.values()]);
+}
 
 export async function generateMetadata({
   params,
@@ -83,7 +135,7 @@ export default async function SharedCustomListPage({
       slug: canonicalSlug,
       name: payload.name,
       description: payload.description,
-      movies: resolveSharedListMovies(payload),
+      movies: await resolveSharedMoviesWithTmdb(payload, !!userId),
       token,
       shareUrl: shareUrl.toString(),
     };
