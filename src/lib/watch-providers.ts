@@ -18,13 +18,31 @@ export const streamingProviders = (availability?: WatchAvailability) => availabi
 
 export function baseProviderName(name: string) {
   const trimmed = name.trim();
-  return /^the roku channel$/i.test(trimmed) ? trimmed
+  const base = /^the roku channel$/i.test(trimmed) ? trimmed
     : trimmed.replace(/\s+(?:Apple TV|Amazon(?: Prime Video)?|Roku(?: Premium)?|YouTube(?: TV)?) Channels?$/i, "");
+  return planProviderName(base);
+}
+
+export function planProviderName(name: string) {
+  if (/^Netflix (?:Standard with Ads|Basic with Ads|with Ads|Premium)$/i.test(name)) return "Netflix";
+  if (/^Amazon Prime Video with Ads$/i.test(name)) return "Amazon Prime Video";
+  if (/^Paramount(?:\+| Plus)(?: Essential| Premium| with Showtime)?$/i.test(name)) return "Paramount+";
+  if (/^Peacock Premium(?: Plus)?$/i.test(name)) return "Peacock";
+  if (/^fubo$/i.test(name)) return "fuboTV";
+  return name;
 }
 
 export const providerKey = (provider: WatchProvider) => baseProviderName(provider.name).normalize("NFKC").toLowerCase().replace(/\bplus\b/g, "+").replace(/[\s-]+/g, "");
 
-export function collapseProviderChannels<T extends WatchProvider>(providers: T[]) {
+const providerSearchKey = (name: string) => name.normalize("NFKC").toLowerCase().replaceAll("+", "plus").replace(/[\s-]+/g, "");
+
+export function searchWatchServices(services: WatchProvider[], search: string) {
+  const query = search.trim().toLowerCase();
+  const key = providerSearchKey(query);
+  return services.filter(service => service.name.toLowerCase().includes(query) || (key && providerSearchKey(service.name).includes(key)));
+}
+
+export function collapseProviderVariants<T extends WatchProvider>(providers: T[]) {
   const seen = new Set<string>();
   return providers.flatMap(provider => {
     const key = providerKey(provider);
