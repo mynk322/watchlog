@@ -19,10 +19,14 @@ export function WeekInFilm({ entries, day, storageScope, onDetails }: { entries:
     <h3 id="week-title">Your Week <em>in Film.</em></h3>
     <p className="week-archetype">{week.archetype}</p>
     <p className="week-reason">{week.reason}</p>
-    <div className="week-numbers"><div><strong>{String(week.count).padStart(2, "0")}</strong><span>{week.count === 1 ? "film logged" : "films logged"}</span></div><div><strong>{week.rhythm}</strong><span>Miss a day? Milestones stay.</span></div></div>
+    <div className="week-numbers">
+      <div><strong>{String(week.count).padStart(2, "0")}</strong><span>{week.count === 1 ? "film logged" : "films logged"}</span></div>
+      <div><strong>{week.rhythm}</strong><span>Daily edit visits. Miss a day? Milestones stay.</span></div>
+      <div><strong>{week.watchRhythm}</strong><span>One film a week. Miss a week? Your best stays.</span></div>
+    </div>
     {week.top ? <button className="week-top-pick" onClick={() => onDetails(week.top!)}><span className="week-poster"><MovieArt movie={week.top}/></span><span><small>{week.pickLabel}</small><strong>{week.top.title}</strong><span>{week.top.releaseYear}</span></span><ArrowUpRight size={18}/></button> : <Link className="week-empty-link" href="/#find-film">Find a film for your next chapter <ArrowUpRight size={17}/></Link>}
     <button className="primary-button week-share-button" onClick={() => setSharing(true)}><Share2 size={17}/>{week.count ? "Share my week" : "Preview my week"}</button>
-    <p className="week-footnote">Last 7 days · UTC · Films only. Loved, Liked and Meh count; skips don’t. Top pick: your strongest reaction, then most recent watch. Streak: visits to your daily edit, not films watched.</p>
+    <p className="week-footnote">Film recap: last 7 days, UTC. Loved, Liked and Meh count; skips don’t. Top pick: your strongest reaction, then most recent watch. The discovery streak counts daily edit visits. The watch streak counts weeks with a logged film (Monday–Sunday, UTC).</p>
     {sharing && <TasteShareDialog movies={week.top ? [week.top] : []} genres={week.genres} week={week} onClose={() => setSharing(false)}/>}
   </section>;
 }
