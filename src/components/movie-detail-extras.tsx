@@ -47,7 +47,7 @@ export function MovieDetailExtras({ movie, day, onSelect, children }: {
           {playing ? <><X size={17}/> Close trailer</> : <><Play size={17}/> Play trailer</>}
         </button>
         {playing && <iframe className="detail-trailer-player" title={`${movie.title} trailer`}
-          src={`https://www.youtube-nocookie.com/embed/${trailerId}?autoplay=1`}
+          src={`https://www.youtube-nocookie.com/embed/${trailerId}?autoplay=1&playsinline=1`}
           allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen/>}
       </> : <p role="status">{extras ? "No trailer available." : "Looking for a trailer…"}</p>}
     </section>
