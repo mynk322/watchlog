@@ -46,9 +46,12 @@ export function MovieDetailExtras({ movie, day, onSelect, children }: {
         <button type="button" className="secondary-button" aria-expanded={playing} onClick={() => setPlaying(value => !value)}>
           {playing ? <><X size={17}/> Close trailer</> : <><Play size={17}/> Play trailer</>}
         </button>
-        {playing && <iframe className="detail-trailer-player" title={`${movie.title} trailer`}
-          src={`https://www.youtube-nocookie.com/embed/${trailerId}?autoplay=1&playsinline=1`}
-          allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen/>}
+        {playing && <>
+          <iframe className="detail-trailer-player" title={`${movie.title} trailer`}
+            src={`https://www.youtube-nocookie.com/embed/${trailerId}?autoplay=1&playsinline=1`}
+            allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen/>
+          <a className="text-link" href={`https://www.youtube.com/watch?v=${trailerId}`} target="_blank" rel="noopener noreferrer">Watch on YouTube</a>
+        </>}
       </> : <p role="status">{extras ? "No trailer available." : "Looking for a trailer…"}</p>}
     </section>
     {children}
