@@ -1,6 +1,6 @@
 import { isDiscoveryDay } from "./discovery-day";
 import type { DiscoveryMovie } from "./discovery-types";
-import { preferStreaming, type WatchAvailability } from "./watch-providers";
+import { preferStreaming, type WatchAvailability, type WatchProvider } from "./watch-providers";
 
 export const DISCOVERY_MOODS = ["For you", "Comfort watch", "Mind-bending", "On the edge", "Hidden gems"] as const;
 export const DISCOVERY_LENGTHS = ["Any length", "Under 95 minutes", "Under 2 hours"] as const;
@@ -58,15 +58,15 @@ function tune(movies: DiscoveryMovie[], filters: DiscoveryFilters) {
 }
 
 export function discoveryShelf(ranked: DiscoveryMovie[], filters: DiscoveryFilters, day: string,
-  availability: Record<string, WatchAvailability> = {}, services: number[] = [], only = false) {
+  availability: Record<string, WatchAvailability> = {}, services: number[] = [], only = false, serviceCatalog?: WatchProvider[]) {
   const released = ranked.filter(movie => isReleasedDiscoveryFilm(movie, day));
-  const onServices = preferStreaming(released, availability, services, only);
+  const onServices = preferStreaming(released, availability, services, only, serviceCatalog);
   const matches = onServices.filter(movie => fitsDiscoveryFilters(movie, filters));
   const elsewhere = released.filter(movie => fitsDiscoveryFilters(movie, filters));
   const fallback: DiscoveryFallback = matches.length ? null : onServices.length ? "filters" : elsewhere.length ? "services" : released.length ? "services-and-filters" : null;
   const pool = matches.length ? matches : onServices.length ? onServices : elsewhere.length ? elsewhere : released;
   // Keep service matches first even when tuning reorders the pool. In the explicit
   // no-service fallback these are alternatives, never claimed as included streams.
-  const items = preferStreaming(tune(pool, filters), availability, services, fallback?.startsWith("services") ? false : only);
+  const items = preferStreaming(tune(pool, filters), availability, services, fallback?.startsWith("services") ? false : only, serviceCatalog);
   return { items, fallback, matchingCount: matches.length };
 }

@@ -5,8 +5,12 @@ export const DEFAULT_STREAMING: StreamingPreferences = { country: "IN", services
 
 export function validStreamingPreferences(preferences: StreamingPreferences, available: WatchProvider[]): StreamingPreferences {
   if (!preferences.services.length) return preferences;
-  const services = preferences.services.filter(id => available.some(provider => provider.id === id));
-  return services.length === preferences.services.length ? preferences : { ...preferences, services, only: preferences.only && services.length > 0 };
+  const services = [...new Set(preferences.services.flatMap(id => {
+    const service = available.find(provider => provider.id === id) ?? available.find(provider => provider.channelIds?.includes(id));
+    return service ? [service.id] : [];
+  }))];
+  return services.length === preferences.services.length && services.every((id, index) => id === preferences.services[index])
+    ? preferences : { ...preferences, services, only: preferences.only && services.length > 0 };
 }
 const EVENT = "watchlog:streaming-changed";
 const cache = new Map<string, { raw: string | null; value: StreamingPreferences }>();

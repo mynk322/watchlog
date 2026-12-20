@@ -1,5 +1,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { getWatchAvailability, getWatchServices } from "./tmdb-watch-providers";
+import { validStreamingPreferences } from "./streaming-preferences";
+import { matchesServices } from "./watch-providers";
 
 afterEach(() => { vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
@@ -63,6 +65,20 @@ it("ranks subscriptions by regional priority and excludes stores, free apps and 
   ] })));
   expect((await getWatchServices("IN")).services.map(service => service.name)).toEqual(["Netflix", "Apple TV"]);
   expect((await getWatchServices("GB")).services.map(service => service.name)).toEqual(["Apple TV", "Netflix"]);
+});
+
+it("keeps saved channel IDs matchable without showing channel variants in the picker", async () => {
+  vi.stubEnv("TMDB_API_KEY", "unit-test-placeholder");
+  const base = { provider_id: 561, provider_name: "Lionsgate Play" };
+  const channel = { provider_id: 2053, provider_name: "Lionsgate Play Apple TV Channel" };
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => Response.json(url.endsWith("/watch/providers")
+    ? { results: { AU: { flatrate: [base] } } }
+    : { results: [base, channel] })));
+  const { services } = await getWatchServices("AU");
+  expect(services).toEqual([{ id: base.provider_id, name: base.provider_name, channelIds: [channel.provider_id] }]);
+  const preferences = validStreamingPreferences({ country: "AU", services: [channel.provider_id], only: true }, services);
+  expect(preferences).toEqual({ country: "AU", services: [base.provider_id], only: true });
+  expect(matchesServices(await getWatchAvailability(405, "MOVIE", "AU"), preferences.services, services)).toBe(true);
 });
 
 it("refreshes from upstream after 24 hours without renewing stale Next cache data", async () => {

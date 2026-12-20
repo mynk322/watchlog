@@ -1,5 +1,5 @@
 import "server-only";
-import type { WatchAvailability, WatchCountry, WatchProvider } from "./watch-providers";
+import { baseProviderName, providerKey, type WatchAvailability, type WatchCountry, type WatchProvider } from "./watch-providers";
 
 interface RawProvider { provider_id: number; provider_name: string; display_priority?: number; display_priorities?: Partial<Record<WatchCountry, number>> }
 interface RawRegion { link?: string; flatrate?: RawProvider[]; free?: RawProvider[]; ads?: RawProvider[]; rent?: RawProvider[]; buy?: RawProvider[] }
@@ -46,8 +46,14 @@ export async function getWatchServices(country: WatchCountry) {
   try {
     const [movies, tv] = await Promise.all(["movie", "tv"].map(type => request<{ results: RawProvider[] }>(`/watch/providers/${type}?language=en-US&watch_region=${country}`)));
     const priority = (provider: RawProvider) => provider.display_priorities?.[country] ?? provider.display_priority ?? Number.MAX_SAFE_INTEGER;
-    const subscriptions = [...movies.results, ...tv.results].filter(row => subscriptionIds.has(row.provider_id));
-    return { status: "available" as const, services: providers(subscriptions.sort((a, b) => priority(a) - priority(b))) };
+    const rows = [...movies.results, ...tv.results];
+    const subscriptions = rows.filter(row => subscriptionIds.has(row.provider_id));
+    const channels = providers(rows).filter(provider => !subscriptionIds.has(provider.id) && baseProviderName(provider.name) !== provider.name.trim());
+    const services = providers(subscriptions.sort((a, b) => priority(a) - priority(b))).map(service => {
+      const channelIds = channels.filter(channel => providerKey(channel) === providerKey(service)).map(channel => channel.id);
+      return channelIds.length ? { ...service, channelIds } : service;
+    });
+    return { status: "available" as const, services };
   } catch { return { status: "unavailable" as const, services: [] }; }
 }
 
