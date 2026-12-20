@@ -25,7 +25,9 @@ import { DailyDrop } from "./daily-drop";
 import { filmForWatchlist, watchlistMovieWithKnownRuntime } from "@/lib/tonight-plan";
 import { TasteDiary } from "./taste-diary";
 import { diaryEntries } from "@/lib/watch-log";
+import { decodeCustomListToken, listSlug, resolveSharedListMovies } from "@/lib/custom-list-share";
 import "./taste-diary.css";
+import "./custom-lists.css";
 
 export type DiscoveryView = "discover" | "swipe" | "library" | "taste";
 interface Props { initialView: DiscoveryView; catalog: DiscoveryMovie[]; library: DiscoveryLibraryItem[]; signedIn: boolean; authEnabled: boolean; live: boolean; libraryUnavailable: boolean; storageScope?: string; initialTaste: TasteEntry[]; sharedMovie?: DiscoveryMovie | null; rankingDay: string; pollsEnabled: boolean }
@@ -83,7 +85,11 @@ function DiscoveryWorkspaceContent({ initialView, catalog, library, signedIn, au
   // account's first daily edit freezes, with existing account choices winning.
   const dropEntries = useMemo(() => signedIn && guest.length ? mergeTasteEntries(guest, entries, []) : entries, [signedIn, guest, entries]);
   const dropRanked = useMemo(() => rankDiscovery(catalog, dropEntries, "For you", rankingDay), [catalog, dropEntries, rankingDay]);
-  const swipeDeck = useMemo(() => initialView === "swipe" ? buildSwipeDeck(catalog, rankingDay) : [], [catalog, rankingDay, initialView]);
+  const sharedListToken = initialView === "swipe" ? searchParams.get("list") : null;
+  const sharedListSlugParam = initialView === "swipe" ? searchParams.get("slug") : null;
+  const sharedListPayload = useMemo(() => sharedListToken ? decodeCustomListToken(sharedListToken) : null, [sharedListToken]);
+  const sharedListDeck = useMemo(() => sharedListPayload ? resolveSharedListMovies(sharedListPayload, catalog) : null, [sharedListPayload, catalog]);
+  const swipeDeck = useMemo(() => initialView === "swipe" ? (sharedListDeck ?? buildSwipeDeck(catalog, rankingDay)) : [], [catalog, rankingDay, initialView, sharedListDeck]);
   const discovery = useMemo(() => discoveryShelf(allRanked, filters, rankingDay, availability, streaming.services, streaming.only, services), [allRanked, filters, rankingDay, availability, streaming, services]);
   const ranked = discovery.items;
   const hero = ranked[shuffle % Math.max(ranked.length,1)];
@@ -376,9 +382,24 @@ function DiscoveryWorkspaceContent({ initialView, catalog, library, signedIn, au
       <section className="watchlist-strip"><span className="strip-icon"><Bookmark size={24}/></span><div><h3>{saved.length ? "Your next movie night is already taking shape." : "Your “we should watch that” list. Finally, in one place."}</h3><p>{saved.length ? `${saved.length} ${saved.length === 1 ? "film" : "films"} saved for whenever the mood strikes.` : "Tap + on any film. Less remembering, more watching."}</p></div><Link href="/library" className="text-link">My watchlist <ArrowRight size={16}/></Link></section>
       <section className="search-section" aria-labelledby="search-title"><div className="section-title"><div><p className="eyebrow">Something in mind?</p><h2 id="search-title">Find an old love. Or a new one.</h2></div></div><div className="catalog-search"><Search size={20}/><input ref={searchRef} id="find-film" type="search" value={query} onChange={e => {setQuery(e.target.value);setSearchResults([]);}} placeholder={authEnabled ? "Search movies and series…" : "Search the starter collection…"} aria-label="Search movies and series"/>{query && <button aria-label="Clear search" onClick={() => {setQuery("");setSearchResults([]);}}><X size={18}/></button>}</div>{query && <><p className="search-feedback" role="status">{searchState || `${found.length} ${found.length === 1 ? "film" : "films"} found`}{!authEnabled && " · Preview searches the starter collection."}</p><div className="movie-grid">{found.map(m => movieCard(m,false))}</div>{!found.length && !searchState.startsWith("Searching") && <div className="search-empty"><p>Try a title, genre, or a broader phrase. {live ? "Search may be temporarily unavailable." : "This preview covers our handpicked collection, not every film."}</p><button className="text-link" onClick={() => {setQuery("");searchRef.current?.focus();}}>Clear and try again</button><Link className="text-link" href="/swipe">Explore the taste cards <ArrowRight size={15}/></Link></div>}</>}</section>
     </>}
-    {initialView === "swipe" && <><div className="together-solo-invite"><span>Picking a film with friends?</span><Link href="/swipe-together">Try Swipe Together →</Link></div><TasteDeck catalog={swipeDeck} entries={entries} onAction={action} onUndo={undoLast} busy={pending} skipped={skipped} onResetSkipped={revisitSkipped} canUndo={!!undo.length && !busy}/></>}
+    {initialView === "swipe" && <>
+      {sharedListPayload && sharedListToken && <div className="list-swipe-banner" role="status">
+        <span>Swiping list: <strong>{sharedListPayload.name}</strong> ({swipeDeck.length} {swipeDeck.length === 1 ? "title" : "titles"})</span>
+        <div className="list-swipe-banner-links">
+          <Link href={`/lists/s/${sharedListSlugParam && /^[a-z0-9-]+$/.test(sharedListSlugParam) ? sharedListSlugParam : listSlug(sharedListPayload.name)}?d=${sharedListToken}`}>Back to list</Link>
+          <Link href="/swipe">All picks →</Link>
+        </div>
+      </div>}
+      {sharedListToken && !sharedListPayload && <div className="list-swipe-banner" role="alert">
+        <span>That shared list link looked incomplete, so we loaded your regular swipe deck instead.</span>
+        <div className="list-swipe-banner-links"><Link href="/lists">Browse custom lists →</Link></div>
+      </div>}
+      <div className="together-solo-invite"><span>Picking a film with friends?</span><Link href="/swipe-together">Try Swipe Together →</Link></div>
+      <TasteDeck catalog={swipeDeck} entries={entries} onAction={action} onUndo={undoLast} busy={pending} skipped={skipped} onResetSkipped={revisitSkipped} canUndo={!!undo.length && !busy}/>
+    </>}
     {initialView === "library" && <>
       <div className="page-heading"><div><p className="eyebrow">Your own little cinema</p><h1>Good films. <em>Kept close.</em></h1><p>For a quiet Tuesday. For a big night in. For you.</p></div><Link href="/#find-film" className="secondary-button"><Plus size={17}/>Find a film</Link></div>
+      <div className="library-lists-banner"><span>Curate themed movie lists (e.g. “Date Night”) and share them with one link.</span><Link href="/lists">My custom lists <ArrowRight size={15}/></Link></div>
       {!signedIn && <div className="device-notice"><Bookmark size={17}/><p>Saved on this device.{authEnabled ? <> <Link href="/sign-up">Create a free account</Link> to sync your collection.</> : " Your collection stays in this browser."}</p></div>}
       {signedIn && <div className="device-notice"><Bookmark size={17}/><p>Your discovery collection syncs with your account. Historical ratings and progress stay untouched.</p><button className="text-link" disabled={busy} onClick={syncDeviceChoices}>{pending ? "Syncing…" : "Sync device choices"}</button></div>}
       {libraryTab === "Watchlist" && <TonightPlanner entries={mergeTasteEntries(serverEntries,accountTaste,local)} catalog={catalog} storageScope={storageScope} ready={!libraryUnavailable} onDetails={setSelected} pollsEnabled={pollsEnabled} country={streaming.country}/>}

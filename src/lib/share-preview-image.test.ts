@@ -3,7 +3,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 const encode = vi.hoisted(() => vi.fn());
 vi.mock("next/og", () => ({ ImageResponse: class { arrayBuffer = encode; } }));
 import { previewPoster, renderSharePreview } from "./share-preview-image";
-import { filmPreview } from "./share-preview";
+import { filmPreview, listPreview } from "./share-preview";
+import { encodeCustomListToken } from "./custom-list-share";
+import { STARTER_CATALOG } from "./starter-catalog";
 
 afterEach(() => { vi.unstubAllGlobals(); vi.resetAllMocks(); });
 
@@ -44,6 +46,18 @@ describe("preview artwork resilience", () => {
     expect(result.status).toBe(200);
     expect(result.headers.get("content-type")).toBe("image/png");
     expect(result.headers.get("cache-control")).toContain("s-maxage=86400");
+    expect(await result.arrayBuffer()).toEqual(png);
+  });
+
+  it("renders a poster-collage PNG for shared lists and degrades cleanly on corrupt poster bytes", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("bad bytes", { headers: { "content-type": "image/jpeg" } })));
+    const png = new Uint8Array([137, 80, 78, 71]).buffer;
+    encode.mockRejectedValueOnce(new Error("Cannot decode collage poster")).mockResolvedValueOnce(png);
+    const token = encodeCustomListToken({ name: "Date Night", movies: STARTER_CATALOG.slice(0, 4) });
+    const result = await renderSharePreview(listPreview(token, "date-night"));
+    expect(encode).toHaveBeenCalledTimes(2);
+    expect(result.status).toBe(200);
+    expect(result.headers.get("content-type")).toBe("image/png");
     expect(await result.arrayBuffer()).toEqual(png);
   });
 });
