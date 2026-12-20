@@ -42,5 +42,5 @@ it("reports a gentle weekly watch streak independently of daily discovery visits
     watchStreak: { thisWeek: false, thisWeekCount: 0, current: 2, best: 2, activeWeeks: 2 },
   });
   expect(weekInFilm(entries, "2026-12-28").watchRhythm).toBe("Best watch streak: 2 weeks");
-  expect(weekInFilm([], "2026-12-21").watchRhythm).toBe("Start with 1 logged watch");
+  expect(weekInFilm([], "2026-12-21").watchRhythm).toBe("Start with 1 logged film");
 });

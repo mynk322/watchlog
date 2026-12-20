@@ -153,3 +153,16 @@ it("uses the original watch date, ignores skips and malformed logs, and handles 
   expect(weeklyWatchStreak([lateEdit], day)).toEqual({ ...empty, activeWeeks: 1, best: 1 });
   expect(() => weeklyWatchStreak([], "2026-02-30")).toThrow("A valid watch streak day is required.");
 });
+
+it("does not extend a film streak with a logged TV series", () => {
+  const filmDate = "2026-12-06T12:00:00Z";
+  const seriesDate = "2026-12-13T12:00:00Z";
+  const film: TasteEntry = { movie, action: "love", updatedAt: filmDate,
+    watchLog: { reaction: "loved", loggedAt: filmDate, note: "" } };
+  const series: TasteEntry = { movie: { ...movie, mediaType: "TV" }, action: "love", updatedAt: seriesDate,
+    watchLog: { reaction: "liked", loggedAt: seriesDate, note: "" } };
+  expect(weeklyWatchStreak([film, series], "2026-12-13")).toEqual({
+    thisWeek: false, thisWeekCount: 0, current: 1, best: 1, activeWeeks: 1,
+  });
+  expect(weeklyWatchStreak([series], "2026-12-13").activeWeeks).toBe(0);
+});

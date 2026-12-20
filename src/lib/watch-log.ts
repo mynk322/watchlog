@@ -36,7 +36,8 @@ export function weeklyWatchStreak(entries: TasteEntry[], day: string) {
   const end = Date.parse(day) + DAY_MS;
   const thisWeekStart = utcWeekStart(end - DAY_MS);
   const counts = new Map<number, number>();
-  for (const { watchLog } of diaryEntries(entries)) {
+  for (const { movie, watchLog } of diaryEntries(entries)) {
+    if (movie.mediaType !== "MOVIE") continue;
     const timestamp = Date.parse(watchLog.watchedAt ?? watchLog.loggedAt);
     if (watchLog.reaction === "skip" || timestamp >= end) continue;
     const week = utcWeekStart(timestamp);

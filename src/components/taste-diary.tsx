@@ -14,8 +14,8 @@ export function TasteDiary({ entries, day, storageScope, onDetails }: { entries:
   const watchRhythm = current > 0 ? `${current}-week watch streak`
     : best > 0 ? `Best watch streak: ${best} ${best === 1 ? "week" : "weeks"}` : "Your weekly watch streak";
   const watchNote = current > 0
-    ? thisWeek ? `${thisWeekCount} watched this week` : "One watch this week keeps it going"
-    : best > 0 ? "Pick back up whenever you’re ready" : "Start with your first logged watch. No daily pressure.";
+    ? thisWeek ? `${thisWeekCount} watched this week` : "One film this week keeps it going"
+    : best > 0 ? "Pick back up whenever you’re ready" : "Start with your first logged film. No daily pressure.";
   return <section className="taste-diary" aria-labelledby="diary-title">
     <div className="section-title"><div><p className="eyebrow">After the credits</p><h2 id="diary-title">Your taste diary<span className="section-dot">.</span></h2></div><Link className="text-link" href="/">Find my next film →</Link></div>
     <p className="diary-intro">A few words, a little reflection. Watch at your own pace.</p>

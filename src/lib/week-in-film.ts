@@ -43,7 +43,7 @@ export function weekInFilm(entries: TasteEntry[], day: string, visitDays: string
     watchStreak,
     watchRhythm: watchStreak.current > 0 ? `${watchStreak.current}-week watch streak`
       : watchStreak.best > 0 ? `Best watch streak: ${watchStreak.best} ${watchStreak.best === 1 ? "week" : "weeks"}`
-      : "Start with 1 logged watch",
+      : "Start with 1 logged film",
   };
 }
 
