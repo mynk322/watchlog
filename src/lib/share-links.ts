@@ -19,5 +19,5 @@ export function sharedFilm(params: Pick<URLSearchParams, "get">) {
 export function tasteInvite(movies: DiscoveryMovie[], genres: string[]) {
   const favourites = movies.slice(0, 6).map(movie => movie.title).join(" · ");
   const taste = genres.slice(0, 3).join(" · ");
-  return `My kind of stories${taste ? `: ${taste}` : "."}\n${favourites}\nHow well do our tastes match? Rate a few films and find a pick for both of us. No signup.\n${tasteBlendUrl(movies)}`;
+  return `My kind of stories${taste ? `: ${taste}` : "."}\n${favourites}\nCheck our movie compatibility in five quick swipes. No signup.\n${tasteBlendUrl(movies)}`;
 }

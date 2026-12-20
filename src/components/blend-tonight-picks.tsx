@@ -10,7 +10,9 @@ import { MovieArt } from "./movie-art";
 import { MovieMeta } from "./movie-detail-dialog";
 import { ProviderAttribution, TmdbAttribution } from "./streaming-provider";
 import { CreateMovieNightPoll } from "./create-movie-night-poll";
+import { CreateSeededSwipeRoom } from "./create-swipe-room";
 import { movieShareUrl } from "@/lib/share-links";
+import { ROOM_SEED_SIZE } from "@/lib/swipe-room";
 import "./taste-diary.css";
 
 export function BlendTonightPicks({ ranked, country, onCountryChange, pollsEnabled }: { ranked: DiscoveryMovie[]; country: WatchCountry; onCountryChange: (country: WatchCountry) => void; pollsEnabled: boolean }) {
@@ -37,14 +39,14 @@ function WatchableResults({ ranked, country, onRetry, pollsEnabled }: { ranked: 
     // Safari 16 has AbortController, but not AbortSignal.any. A timeout is still a
     // completed lookup, unlike unmounting or changing country.
     const timeout = setTimeout(() => controller.abort(), 30000);
-    void loadWatchableBlend(ranked, country, controller.signal)
+    void loadWatchableBlend(ranked, country, controller.signal, ROOM_SEED_SIZE)
       .then(data => { if (active) setResult(data); })
       .finally(() => clearTimeout(timeout));
     return () => { active = false; clearTimeout(timeout); controller.abort(); };
   }, [ranked, country]);
   if (!result) return <p className="blend-availability-status" role="status">Checking at-home offers in {WATCH_COUNTRIES[country]}…</p>;
-  const picks = displayBlendPicks(ranked, result);
-  const films = result.picks.filter(movie => movie.mediaType === "MOVIE");
+  const picks = displayBlendPicks(ranked, result, ROOM_SEED_SIZE);
+  const filmIds = result.picks.map(movie => movie.tmdbId);
   return <>
     {result.failed && <p className="blend-availability-status" role="status">Some availability checks couldn’t finish.{!result.picks.length && " These are taste picks, not confirmed offers."}</p>}
     {picks.length > 0 ? <>
@@ -58,8 +60,12 @@ function WatchableResults({ ranked, country, onRetry, pollsEnabled }: { ranked: 
         </button>;
       })}</div>
     </> : <div className="blend-empty"><p>We couldn’t confirm any at-home offers in {WATCH_COUNTRIES[country]}. Try another country or check again later. We won’t substitute unavailable films.</p></div>}
-    {(result.failed || result.picks.length < 6) && <button className="text-link blend-retry" onClick={onRetry}>Check availability again</button>}
-    <CreateMovieNightPoll enabled={pollsEnabled} country={country} canCreate={films.length >= 3} filmIds={() => films.map(movie => movie.tmdbId)}/>
+    {(result.failed || result.picks.length < ROOM_SEED_SIZE) && <button className="text-link blend-retry" onClick={onRetry}>Check availability again</button>}
+    <div className="blend-next">
+      <CreateSeededSwipeRoom enabled={pollsEnabled} country={country} filmIds={filmIds}/>
+      {pollsEnabled ? <CreateMovieNightPoll enabled={pollsEnabled} country={country} canCreate={filmIds.length === ROOM_SEED_SIZE} filmIds={() => filmIds}/>
+        : <div className="poll-create"><h3>Movie Night Poll</h3><p className="poll-note">Shared polls aren’t available here.</p></div>}
+    </div>
     {selected && <BlendMovieDialog movie={selected} availability={result.availability[movieKey(selected)]} country={country} onClose={() => setSelected(null)}/>}
   </>;
 }

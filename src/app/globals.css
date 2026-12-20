@@ -500,7 +500,7 @@ button, a { touch-action: manipulation; }
   .header-actions .icon-button { border: none; min-width: 32px; width: 32px; }
   .header-actions>button:first-child { display: none; }
   .more-menu { top: 58px; right: 16px; }
-  .bottom-nav { position: fixed; bottom: 0; left: 0; right: 0; z-index: 45; background: var(--background); border-top: 1px solid var(--border); display: grid; grid-template-columns: repeat(4,1fr); padding: 9px 12px max(9px,env(safe-area-inset-bottom)); }
+  .bottom-nav { position: fixed; bottom: 0; left: 0; right: 0; z-index: 45; background: var(--background); border-top: 1px solid var(--border); display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); padding: 9px 6px max(9px,env(safe-area-inset-bottom)); }
   .bottom-nav a { min-height: 46px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; color: var(--muted); font-size: 9px; }
   .bottom-nav a[aria-current] { color: var(--accent); }
   .bottom-nav a[aria-current] svg { stroke-width: 2.3; }

@@ -23,7 +23,7 @@ async function cleanupExpired() {
   ]);
 }
 
-export async function createRoom(input: NonNullable<ReturnType<typeof parseRoomCreate>>, address?: string) {
+export async function createRoom({ country, title, seedIds }: NonNullable<ReturnType<typeof parseRoomCreate>>, address?: string) {
   // Rate limits are database-backed and checked BEFORE any upstream requests, failing closed on errors.
   if (address) {
     const secret = process.env.TMDB_API_KEY;
@@ -34,12 +34,12 @@ export async function createRoom(input: NonNullable<ReturnType<typeof parseRoomC
   }
   if (!await budget("create", 20, 10 * MINUTE)) return { status: "limited" } as const;
   await cleanupExpired();
-  const films = await loadRoomDeck(input.country);
+  const films = await loadRoomDeck(country, seedIds);
   if (films.length < 3) return { status: "not-enough" } as const;
   const id = randomBytes(16).toString("hex");
   const deleteToken = newRoomToken();
   await prisma.swipeRoom.create({ data: {
-    id, ...input, deleteTokenHash: hash(deleteToken), expiresAt: new Date(Date.now() + ROOM_LIFETIME_MS),
+    id, country, title, deleteTokenHash: hash(deleteToken), expiresAt: new Date(Date.now() + ROOM_LIFETIME_MS),
     films: { create: films.map((film, position) => ({ ...film, position })) },
   } });
   return { status: "created", id, deleteToken } as const;
