@@ -1,4 +1,7 @@
+import { homeWatchOffers } from "./blend-watchability";
 import { movieKey, type DiscoveryMovie } from "./discovery-types";
+import { loadProviderItems } from "./provider-lookup";
+import type { WatchCountry } from "./watch-providers";
 
 export interface TonightPlan { id: string; movieKey: string; startsAt: string }
 export type DurationFilter = "any" | "90" | "120" | "long";
@@ -73,6 +76,22 @@ export function tonightCandidates(movies: DiscoveryMovie[], genre: string, durat
   const matches = films.filter(({ runtime }) => runtime && runtime > 0 && (duration === "long" ? runtime > 120 : runtime <= Number(duration)));
   return matches.length ? matches : films.filter(({ runtime }) => !runtime || runtime <= 0);
 }
+
+export async function loadTonightPollFilms(movies: DiscoveryMovie[], country: WatchCountry) {
+  const shortlist = [...new Map(movies.map(movie => [movie.tmdbId, movie])).values()].slice(0, 200);
+  const confirmed: number[] = [];
+  for (let index = 0; index < shortlist.length && confirmed.length < 5; index += 20) {
+    const batch = shortlist.slice(index, index + 20);
+    const offers = await loadProviderItems(country, batch.map(movieKey));
+    if (!Object.keys(offers).length) break;
+    for (const movie of batch) {
+      if (homeWatchOffers(offers[movieKey(movie)]).length) confirmed.push(movie.tmdbId);
+      if (confirmed.length === 5) break;
+    }
+  }
+  return confirmed;
+}
+
 export function chooseTonight(movies: DiscoveryMovie[], currentKey?: string, random = Math.random) {
   const alternatives = movies.filter(movie => movieKey(movie) !== currentKey);
   const pool = alternatives.length ? alternatives : movies;
