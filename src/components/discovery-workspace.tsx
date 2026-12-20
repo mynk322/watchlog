@@ -32,7 +32,7 @@ export function DiscoveryWorkspace(props: Props) {
 }
 
 function DiscoveryWorkspaceContent({ initialView, catalog, library, signedIn, authEnabled, live, libraryUnavailable, storageScope, initialTaste, sharedMovie, rankingDay: initialRankingDay }: Props) {
-  const { preferences: streaming, availability } = useStreaming();
+  const { preferences: streaming, availability, services } = useStreaming();
   const { day: rankingDay, confirmed: dayConfirmed } = useDiscoveryDay(initialRankingDay);
   const searchParams = useSearchParams();
   const shared = sharedFilm(searchParams);
@@ -75,7 +75,7 @@ function DiscoveryWorkspaceContent({ initialView, catalog, library, signedIn, au
   // account's first daily edit freezes, with existing account choices winning.
   const dropEntries = useMemo(() => signedIn && guest.length ? mergeTasteEntries(guest, entries, []) : entries, [signedIn, guest, entries]);
   const dropRanked = useMemo(() => dropEntries === entries ? allRanked : rankDiscovery(catalog, dropEntries, "For you", rankingDay), [catalog, dropEntries, entries, allRanked, rankingDay]);
-  const discovery = useMemo(() => discoveryShelf(allRanked, filters, rankingDay, availability, streaming.services, streaming.only), [allRanked, filters, rankingDay, availability, streaming]);
+  const discovery = useMemo(() => discoveryShelf(allRanked, filters, rankingDay, availability, streaming.services, streaming.only, services), [allRanked, filters, rankingDay, availability, streaming, services]);
   const ranked = discovery.items;
   const hero = ranked[shuffle % Math.max(ranked.length,1)];
   // A one-film result belongs in the shelf too, rather than leaving a blank row.

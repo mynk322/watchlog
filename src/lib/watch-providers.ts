@@ -15,11 +15,35 @@ export interface WatchAvailability {
   buy: WatchProvider[];
 }
 export const streamingProviders = (availability?: WatchAvailability) => availability?.status === "available" ? [...availability.subscription, ...availability.free, ...availability.ads] : [];
-export const matchesServices = (availability: WatchAvailability | undefined, services: number[]) => streamingProviders(availability).some(provider => services.includes(provider.id));
+
+function baseProviderName(name: string) {
+  const trimmed = name.trim();
+  return /^the roku channel$/i.test(trimmed) ? trimmed
+    : trimmed.replace(/\s+(?:Apple TV|Amazon(?: Prime Video)?|Roku(?: Premium)?|YouTube(?: TV)?) Channels?$/i, "");
+}
+
+const providerKey = (provider: WatchProvider) => baseProviderName(provider.name).normalize("NFKC").toLowerCase().replace(/\bplus\b/g, "+").replace(/[\s-]+/g, "");
+
+export function collapseProviderChannels<T extends WatchProvider>(providers: T[]) {
+  const seen = new Set<string>();
+  return providers.flatMap(provider => {
+    const key = providerKey(provider);
+    if (seen.has(key)) return [];
+    seen.add(key);
+    return [{ ...provider, name: baseProviderName(provider.name) }];
+  });
+}
+
+export function providerMatchesServices(provider: WatchProvider, services: number[], catalog: WatchProvider[] = []) {
+  return services.includes(provider.id) || (services.length > 0 && catalog.some(service => services.includes(service.id) && providerKey(service) === providerKey(provider)));
+}
+
+export const matchesServices = (availability: WatchAvailability | undefined, services: number[], catalog?: WatchProvider[]) =>
+  streamingProviders(availability).some(provider => providerMatchesServices(provider, services, catalog));
 
 /** Stable partition AFTER taste/mood ranking: no shipped weights or exclusions change. */
-export function preferStreaming<T extends DiscoveryMovie>(movies: T[], availability: Record<string, WatchAvailability>, services: number[], only: boolean): T[] {
+export function preferStreaming<T extends DiscoveryMovie>(movies: T[], availability: Record<string, WatchAvailability>, services: number[], only: boolean, catalog?: WatchProvider[]): T[] {
   if (!services.length) return movies;
-  const matches = (movie: T) => matchesServices(availability[`${movie.tmdbId}:${movie.mediaType}`], services);
+  const matches = (movie: T) => matchesServices(availability[`${movie.tmdbId}:${movie.mediaType}`], services, catalog);
   return only ? movies.filter(matches) : [...movies.filter(matches), ...movies.filter(movie => !matches(movie))];
 }
