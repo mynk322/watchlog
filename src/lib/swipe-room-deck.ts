@@ -1,4 +1,5 @@
 import "server-only";
+import { randomInt } from "node:crypto";
 import { homeWatchOffers } from "./blend-watchability";
 import { buildSwipeDeck } from "./discovery-picks";
 import { isRecommendationEligible } from "./pick-eligibility";
@@ -14,7 +15,7 @@ async function buildDeck(country: WatchCountry) {
   const today = new Date().toISOString().slice(0, 10);
   const candidates = buildSwipeDeck(STARTER_CATALOG, today).slice(0, 32);
   const deck: RoomFilm[] = [];
-  for (let offset = 0; offset < candidates.length && deck.length < ROOM_DECK_SIZE; offset += 4) {
+  for (let offset = 0; offset < candidates.length && deck.length < ROOM_DECK_SIZE * 2; offset += 4) {
     const films = await Promise.all(candidates.slice(offset, offset + 4).map(async candidate => {
       try {
         const [film, availability] = await Promise.all([
@@ -35,18 +36,29 @@ async function buildDeck(country: WatchCountry) {
     }));
     deck.push(...films.filter((film): film is RoomFilm => film !== null));
   }
-  return deck.slice(0, ROOM_DECK_SIZE);
+  return deck;
+}
+
+export function sampleRoomDeck(pool: RoomFilm[], nextIndex: (maximum: number) => number = randomInt) {
+  const films = [...pool];
+  for (let index = films.length - 1; index > 0; index--) {
+    const other = nextIndex(index + 1);
+    [films[index], films[other]] = [films[other], films[index]];
+  }
+  return films.slice(0, ROOM_DECK_SIZE);
 }
 
 export async function loadRoomDeck(country: WatchCountry) {
   const existing = cache.get(country);
-  if (existing && existing.until > Date.now()) return existing.deck;
+  if (existing && existing.until > Date.now()) return sampleRoomDeck(await existing.deck);
   const entry = { until: Date.now() + 60 * 60_000, deck: buildDeck(country) };
   cache.set(country, entry);
   try {
     const deck = await entry.deck;
     if (deck.length < 3 && cache.get(country) === entry) cache.delete(country);
-    return deck;
+    // Cache the confirmed pool, not a room's choices: restarts get a fresh subset/order.
+    // The chosen deck is then frozen in Postgres so every friend sees exactly the same films.
+    return sampleRoomDeck(deck);
   } catch (error) {
     if (cache.get(country) === entry) cache.delete(country);
     throw error;
