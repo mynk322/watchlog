@@ -16,8 +16,8 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { movieKey, type DiscoveryMovie } from "@/lib/discovery-types";
-import { getTasteServerSnapshot, getTasteSnapshot, subscribeTaste } from "@/lib/discovery-store";
+import { movieKey, type DiscoveryLibraryItem, type DiscoveryMovie, type TasteEntry } from "@/lib/discovery-types";
+import { getTasteServerSnapshot, getTasteSnapshot, mergeTasteEntries, subscribeTaste } from "@/lib/discovery-store";
 import {
   CUSTOM_LIST_PRESETS,
   getCustomListsServerSnapshot,
@@ -64,10 +64,14 @@ export function CustomListsStudio({
   catalog,
   storageScope,
   authEnabled,
+  library = [],
+  initialTaste = [],
 }: {
   catalog: DiscoveryMovie[];
   storageScope?: string;
   authEnabled: boolean;
+  library?: DiscoveryLibraryItem[];
+  initialTaste?: TasteEntry[];
 }) {
   const listsStore = useMemo(
     () => ({
@@ -85,7 +89,27 @@ export function CustomListsStudio({
   );
 
   const lists = useSyncExternalStore(listsStore.subscribe, listsStore.snapshot, getCustomListsServerSnapshot);
-  const tasteEntries = useSyncExternalStore(tasteStore.subscribe, tasteStore.snapshot, getTasteServerSnapshot);
+  const localTasteEntries = useSyncExternalStore(tasteStore.subscribe, tasteStore.snapshot, getTasteServerSnapshot);
+  const serverEntries = useMemo<TasteEntry[]>(
+    () =>
+      library.map((m) => ({
+        movie: m,
+        action:
+          m.status === "WATCHLIST"
+            ? "save"
+            : (m.rating ?? 0) >= 4
+              ? "love"
+              : m.rating !== null && m.rating <= 2
+                ? "dislike"
+                : "seen",
+        updatedAt: "",
+      })),
+    [library]
+  );
+  const tasteEntries = useMemo(
+    () => mergeTasteEntries(serverEntries, initialTaste, localTasteEntries),
+    [serverEntries, initialTaste, localTasteEntries]
+  );
 
   const [composerOpen, setComposerOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | undefined>(undefined);

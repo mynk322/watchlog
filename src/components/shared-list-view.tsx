@@ -14,10 +14,11 @@ import {
   Plus,
   Share2,
 } from "lucide-react";
-import { movieKey, type DiscoveryMovie } from "@/lib/discovery-types";
+import { movieKey, type DiscoveryLibraryItem, type DiscoveryMovie, type TasteEntry } from "@/lib/discovery-types";
 import {
   getTasteServerSnapshot,
   getTasteSnapshot,
+  mergeTasteEntries,
   recordTaste,
   subscribeTaste,
 } from "@/lib/discovery-store";
@@ -49,10 +50,16 @@ export function SharedListView({
   list,
   storageScope,
   signedIn,
+  library = [],
+  initialTaste = [],
+  libraryUnavailable = false,
 }: {
   list: ResolvedSharedList | null;
   storageScope?: string;
   signedIn: boolean;
+  library?: DiscoveryLibraryItem[];
+  initialTaste?: TasteEntry[];
+  libraryUnavailable?: boolean;
 }) {
   const tasteStore = useMemo(
     () => ({
@@ -61,7 +68,27 @@ export function SharedListView({
     }),
     [storageScope]
   );
-  const entries = useSyncExternalStore(tasteStore.subscribe, tasteStore.snapshot, getTasteServerSnapshot);
+  const localEntries = useSyncExternalStore(tasteStore.subscribe, tasteStore.snapshot, getTasteServerSnapshot);
+  const serverEntries = useMemo<TasteEntry[]>(
+    () =>
+      library.map((m) => ({
+        movie: m,
+        action:
+          m.status === "WATCHLIST"
+            ? "save"
+            : (m.rating ?? 0) >= 4
+              ? "love"
+              : m.rating !== null && m.rating <= 2
+                ? "dislike"
+                : "seen",
+        updatedAt: "",
+      })),
+    [library]
+  );
+  const entries = useMemo(
+    () => mergeTasteEntries(serverEntries, initialTaste, localEntries),
+    [serverEntries, initialTaste, localEntries]
+  );
   const [bulkStatus, setBulkStatus] = useState("");
   const [copied, setCopied] = useState(false);
   const [remixed, setRemixed] = useState(false);
@@ -116,7 +143,7 @@ export function SharedListView({
   const swipeHref = customListSwipePath(list.token, list.slug);
 
   async function syncSavedMovie(movie: DiscoveryMovie, updatedAt: string) {
-    if (!signedIn) return;
+    if (!signedIn || libraryUnavailable) return;
     await fetch("/api/discovery/feedback", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },

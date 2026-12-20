@@ -8,6 +8,8 @@ import {
   resolveSharedListMovies,
   type ResolvedSharedList,
 } from "@/lib/custom-list-share";
+import type { DiscoveryLibraryItem, TasteEntry } from "@/lib/discovery-types";
+import { parseTasteEntry } from "@/lib/discovery-validation";
 import { WATCHLOG_SHARE_URL } from "@/lib/share-links";
 import { listPreview, previewMetadata } from "@/lib/share-preview";
 
@@ -41,6 +43,37 @@ export default async function SharedCustomListPage({
   const enabled = authConfigured();
   const { userId } = enabled ? await auth() : { userId: null };
 
+  let library: DiscoveryLibraryItem[] = [];
+  let initialTaste: TasteEntry[] = [];
+  let libraryUnavailable = !!userId && !process.env.DATABASE_URL;
+  if (userId && process.env.DATABASE_URL) {
+    try {
+      const { prisma } = await import("@/lib/prisma");
+      const [titles, signals] = await Promise.all([
+        prisma.title.findMany({ where: { userId }, orderBy: { addedAt: "desc" } }),
+        prisma.tasteSignal.findMany({ where: { userId }, orderBy: { updatedAt: "desc" } }),
+      ]);
+      library = titles.map((t) => ({
+        ...t,
+        releaseDate: t.releaseDate?.toISOString().slice(0, 10) ?? null,
+        overview: t.overview ?? "",
+        voteAverage: t.voteAverage ?? 0,
+      }));
+      initialTaste = signals
+        .map((s) =>
+          parseTasteEntry({
+            movie: s.movie,
+            action: s.action,
+            watchLog: s.watchLog,
+            updatedAt: s.updatedAt.toISOString(),
+          })
+        )
+        .filter((e): e is TasteEntry => e !== null);
+    } catch {
+      libraryUnavailable = true;
+    }
+  }
+
   let resolved: ResolvedSharedList | null = null;
   if (payload && token) {
     const canonicalSlug = /^[a-z0-9-]+$/.test(slug) ? slug.slice(0, 48) : listSlug(payload.name);
@@ -56,5 +89,14 @@ export default async function SharedCustomListPage({
     };
   }
 
-  return <SharedListView list={resolved} storageScope={userId ?? undefined} signedIn={!!userId} />;
+  return (
+    <SharedListView
+      list={resolved}
+      storageScope={userId ?? undefined}
+      signedIn={!!userId}
+      library={library}
+      initialTaste={initialTaste}
+      libraryUnavailable={libraryUnavailable}
+    />
+  );
 }
