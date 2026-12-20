@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { ExternalLink, X } from "lucide-react";
 import { movieKey, type DiscoveryMovie } from "@/lib/discovery-types";
 import { displayBlendPicks, homeWatchOffers, loadWatchableBlend, type WatchableBlend } from "@/lib/blend-watchability";
@@ -8,6 +9,8 @@ import { WATCH_COUNTRIES, isWatchCountry, type WatchAvailability, type WatchCoun
 import { MovieArt } from "./movie-art";
 import { MovieMeta } from "./movie-detail-dialog";
 import { ProviderAttribution, TmdbAttribution } from "./streaming-provider";
+import { movieShareUrl } from "@/lib/share-links";
+import "./taste-diary.css";
 
 export function BlendTonightPicks({ ranked, country, onCountryChange }: { ranked: DiscoveryMovie[]; country: WatchCountry; onCountryChange: (country: WatchCountry) => void }) {
   // The parent comparison retains country across extra ratings, never in a profile/store.
@@ -71,6 +74,8 @@ function BlendMovieDialog({ movie, availability, country, onClose }: { movie: Di
   return <dialog ref={dialog} className="movie-dialog" aria-labelledby="blend-movie-title" onCancel={onClose} onClick={event => { if (event.target === event.currentTarget) onClose(); }}>
     <div className="dialog-inner"><div className="dialog-art"><MovieArt movie={movie} backdrop eager/><button autoFocus className="icon-button close-dialog" onClick={onClose} aria-label="Close movie details"><X size={20}/></button></div>
       <div className="dialog-copy"><p className="eyebrow">Your movie night shortlist</p><h2 id="blend-movie-title">{movie.title}</h2><MovieMeta movie={movie}/><p className="movie-synopsis">{movie.overview || "Open TMDB for the full story and more details about this title."}</p><div className="genre-chips">{movie.genres.map(genre => <span key={genre}>{genre}</span>)}</div>
+        <Link className="primary-button blend-log-link" href={movieShareUrl(movie, "https://watchlog.local").replace("https://watchlog.local", "")}>Watched it? Log in my diary →</Link>
+        <p className="diary-footnote">Only an explicit diary reaction enters your own taste. Your comparison stays separate.</p>
         <h3>At-home offers in {WATCH_COUNTRIES[country]}</h3>
         {homeWatchOffers(availability).map(group => <p className="blend-detail-offer" key={group.label}><strong>{group.label}</strong> · {group.providers.map(provider => provider.name).join(", ")}</p>)}
         {homeWatchOffers(availability).length === 0 && <p>Availability unknown.</p>}

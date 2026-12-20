@@ -1,0 +1,54 @@
+.watch-log-controls { margin: 22px 0; padding: 18px; border: 1px solid var(--border); border-radius: 16px; background: var(--surface); }
+.watch-log-heading { display: flex; justify-content: space-between; flex-wrap: wrap; align-items: baseline; gap: 6px; margin-bottom: 14px; }
+.watch-log-heading h3 { font-size: 18px; font-weight: 650; }
+.watch-log-heading span, .watch-log-controls label, .watch-log-help, .watch-log-status { font-size: 12px; color: var(--muted); }
+.watch-log-controls label { display: block; margin-bottom: 7px; }
+.watch-log-controls input { width: 100%; min-height: 44px; border: 1px solid var(--border); border-radius: 8px; padding: 10px; font: inherit; font-size: 14px; color: var(--foreground); background: var(--background); }
+.watch-reactions { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 7px; margin: 12px 0; }
+.watch-reactions button { min-height: 44px; font-size: 13px; font-weight: 600; border-radius: 9px; border: 1px solid var(--border); background: var(--background); }
+.watch-reactions button:hover, .watch-reactions button[aria-pressed=true] { background: var(--accent); color: white; border-color: var(--accent); }
+.watch-log-help { line-height: 1.6; }
+.watch-log-status { color: var(--foreground); margin-top: 10px; }
+.watch-log-links { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 10px; margin-top: 12px; font-size: 12px; }
+.watch-log-links a, .watch-note-save { color: var(--accent); }
+.watch-log-links a, .watch-log-links button { min-height: 44px; display: inline-flex; align-items: center; }
+.diary-return { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; padding: 18px 20px; margin: 22px 0; border: 1px solid var(--border); border-radius: 14px; font-size: 13px; }
+.diary-return span { color: var(--muted); }
+.diary-return strong { color: var(--accent); font-weight: 550; }
+.taste-diary { margin-top: 30px; max-width: 800px; }
+.taste-diary .section-title { align-items: flex-start; flex-wrap: wrap; gap: 16px; }
+.diary-intro, .diary-month > p:not(.eyebrow) { font-size: 13px; line-height: 1.7; color: var(--muted); }
+.diary-intro { margin-bottom: 24px; }
+.diary-month { border: 1px solid var(--border); border-radius: 20px; padding: 24px; }
+.diary-month h3 { font-size: 22px; font-weight: 600; margin: 6px 0 8px; letter-spacing: -.5px; }
+.diary-genres { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; margin: 24px 0; }
+.diary-genres li > div:first-child { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 6px; font-size: 13px; }
+.diary-genres strong { font-weight: 550; }
+.diary-genres span, .diary-genres small { color: var(--muted); }
+.diary-genres small { display: block; font-size: 11px; line-height: 1.5; }
+.diary-genre-track { height: 4px; background: var(--border); border-radius: 8px; margin: 10px 0 8px; overflow: hidden; }
+.diary-genre-track i { display: block; height: 100%; background: var(--accent); border-radius: inherit; }
+.diary-footnote { color: var(--muted); font-size: 11px; line-height: 1.7; margin-top: 18px; }
+.diary-list { list-style: none; padding: 0; margin: 28px 0; }
+.diary-list li { display: flex; align-items: flex-start; gap: 20px; padding: 24px 0; border-bottom: 1px solid var(--border); }
+.diary-art { position: relative; width: 82px; flex: 0 0 82px; aspect-ratio: 2/3; overflow: hidden; border-radius: 10px; }
+.diary-entry { min-width: 0; }
+.diary-entry time { display: block; font-size: 11px; color: var(--muted); }
+.diary-title { display: block; text-align: left; font-size: 19px; font-weight: 600; margin: 5px 0; overflow-wrap: anywhere; }
+.diary-reaction { font-size: 12px; color: var(--accent); }
+.diary-skip { color: var(--muted); }
+.diary-note { font-size: 14px; line-height: 1.6; margin-top: 10px; overflow-wrap: anywhere; }
+.diary-entry .text-link { margin-top: 8px; min-height: 44px; font-size: 11px; }
+.blend-log-link { margin: 16px 0 0; }
+@media (max-width: 480px) {
+  .watch-log-controls { padding: 13px; }
+  .watch-reactions { gap: 5px; }
+  .watch-reactions button { font-size: 12px; }
+  .diary-month { padding: 18px; }
+  .diary-genres { grid-template-columns: 1fr; gap: 18px; }
+  .diary-list li { gap: 14px; }
+  .diary-art { width: 64px; flex-basis: 64px; }
+  .diary-title { font-size: 17px; }
+  .library-tabs { overflow-x: auto; }
+  .library-tabs button { white-space: nowrap; flex-shrink: 0; }
+}
