@@ -1,3 +1,7 @@
+import voteCounts from "./tmdb-vote-counts.json";
+
+const knownVoteCounts: Readonly<Record<number, number>> = voteCounts;
+
 const GENRE_IDS: Record<string, number> = {
   Adventure: 12, Fantasy: 14, Animation: 16, Drama: 18, Horror: 27, Action: 28,
   Comedy: 35, Western: 37, Thriller: 53, Crime: 80, Documentary: 99, "Science Fiction": 878,
@@ -21,12 +25,17 @@ export function mockTmdb({ movies, stats, popular, catalog }: ReturnType<typeof 
       poster_path: null,
       backdrop_path: null,
       vote_average: stat ? 2 * (stat.sum + 15) / (stat.ratings + 5) : 6,
+      vote_count: knownVoteCounts[movie.tmdbId] ?? 0,
       popularity: stat?.likes ?? 0,
     }];
   }));
 
   return {
     get requests() { return requests; },
+    voteCountCoverage: () => ({
+      titles: rows.size,
+      atLeast500: [...rows.values()].filter(row => row.vote_count >= 500).length,
+    }),
     respond(url: URL) {
       requests++;
       const page = (Number(url.searchParams.get("page") ?? 1) - 1) * 20;
@@ -35,11 +44,19 @@ export function mockTmdb({ movies, stats, popular, catalog }: ReturnType<typeof 
       if (url.pathname === "/3/discover/movie") {
         const genres = url.searchParams.get("with_genres")?.split("|").map(Number);
         const maxRuntime = Number(url.searchParams.get("with_runtime.lte"));
-        return list(popular.filter((id) => {
+        const minVotes = Number(url.searchParams.get("vote_count.gte") ?? 0);
+        const maxVotes = Number(url.searchParams.get("vote_count.lte") ?? Infinity);
+        const minAverage = Number(url.searchParams.get("vote_average.gte") ?? 0);
+        const matching = popular.filter((id) => {
           const row = rows.get(id)!;
           return (!genres || row.genre_ids.some((genre) => genres.includes(genre))) &&
-            (!maxRuntime || row.runtime <= maxRuntime);
-        }));
+            (!maxRuntime || row.runtime <= maxRuntime) && row.vote_count >= minVotes &&
+            row.vote_count <= maxVotes && row.vote_average >= minAverage;
+        });
+        if (url.searchParams.get("sort_by") === "vote_count.desc") {
+          matching.sort((a, b) => rows.get(b)!.vote_count - rows.get(a)!.vote_count);
+        }
+        return list(matching);
       }
       const match = /^\/3\/movie\/(\d+)(?:\/(recommendations|credits|watch\/providers))?$/.exec(url.pathname);
       if (!match) return new Response(null, { status: 404 });

@@ -10,10 +10,13 @@ import { PATCH } from "@/app/api/titles/[id]/route";
 import { GET } from "@/app/api/recommendations/route";
 import { DiscoveryPage } from "@/components/discovery-page";
 import { rankDiscovery, MOODS } from "@/lib/discovery-ranking";
+import { rankDiscoveryPicks } from "@/lib/discovery-picks";
+import { DEFAULT_DISCOVERY_FILTERS, discoveryShelf } from "@/lib/discovery-filters";
+import { isRecommendationEligible } from "@/lib/pick-eligibility";
 import { STARTER_CATALOG } from "@/lib/starter-catalog";
 import { movieKey, type DiscoveryLibraryItem, type DiscoveryMovie, type TasteEntry } from "@/lib/discovery-types";
 import type { TrendingDTO } from "@/lib/types";
-import { loadMovieLens, splitTasteUser, summarize, type TasteUser } from "./movielens";
+import { hitAt10Interval, loadMovieLens, splitTasteUser, summarize, weeklyPeerTrending, type TasteUser } from "./movielens";
 import { blendListResponses, budgetedTmdb } from "./live-tmdb";
 import { observeLiveQuality, summarizeLiveQuality } from "./live-quality";
 import { mockTmdb } from "./tmdb-fixture";
@@ -134,6 +137,7 @@ test("evaluates taste accounts against held-out MovieLens likes", async () => {
     chronologicalUsers: !SHARED_CUTOFF,
   } : undefined, chronological?.users.map(({ id }) => id));
   const { movies, popular, peerLikes } = dataset;
+  const trending = weeklyPeerTrending(popular, peerLikes, temporal ? TEMPORAL_CUTOFF : undefined);
   const cohort = INDEPENDENT_COHORT ? await readIndependentCohort() : null;
   const users = cohort ? cohort.map(({ id, ratings }) => {
     const user = splitTasteUser(id.slice("ml32m-".length), ratings, movies, SEED,
@@ -202,6 +206,8 @@ test("evaluates taste accounts against held-out MovieLens likes", async () => {
   const starters = new Set(ids(STARTER_CATALOG));
   const scoredStarterCatalog = freeze(STARTER_CATALOG);
   const starterPopular = popular.filter((id) => starters.has(id));
+  const shelf = (catalog: DiscoveryMovie[], entries: TasteEntry[], day: string) =>
+    discoveryShelf(rankDiscoveryPicks(catalog, entries, "For you", day), DEFAULT_DISCOVERY_FILTERS, day).items;
   const unseen = (pool: number[], user: TasteUser) => {
     const owned = new Set(user.train.map((r) => r.id));
     return pool.filter((id) => !owned.has(id)).slice(0, 20);
@@ -225,19 +231,29 @@ test("evaluates taste accounts against held-out MovieLens likes", async () => {
     expect(library.length).toBe(user.train.length);
     const entries: TasteEntry[] = library.map((movie) => ({ movie, action: "love", updatedAt: DAY }));
     const scoredCatalog = freeze(catalog);
-    const ranked = rankDiscovery(scoredCatalog, entries, "For you", DAY);
+    const ranked = shelf(scoredCatalog, entries, DAY);
     const full = ids(ranked);
-    const unfiltered = temporal ? ids(rankDiscovery(catalog, entries, "For you", DAY)) : full;
-    const nextDay = new Set(ids(rankDiscovery(scoredCatalog, entries, "For you", "2026-07-17")).slice(0, 10));
+    const unfiltered = temporal ? ids(shelf(catalog, entries, DAY)) : full;
+    const nextDay = new Set(ids(shelf(scoredCatalog, entries, "2026-07-17")).slice(0, 10));
     const top10 = MATCHED_TMDB_SAMPLE ? ranked.slice(0, 10) : [];
+    const owned = new Set(entries.map(({ movie }) => movieKey(movie)));
+    const unseenCandidates = scoredCatalog.filter(movie => !owned.has(movieKey(movie)));
+    const eligible = unseenCandidates.filter(movie => isRecommendationEligible(movie, DAY));
+    const voteFloorDrops = unseenCandidates.filter(movie => movie.voteCount !== undefined && movie.voteCount < 500 &&
+      isRecommendationEligible({ ...movie, voteCount: 500 }, DAY));
+    const eligibleKeys = new Set(eligible.map(movieKey));
+    expect(ranked.every(movie => eligibleKeys.has(movieKey(movie)))).toBe(true);
     return {
-      user, api: ids(result.items), full, unfiltered, candidates: ids(scoredCatalog), top10, entries: LIVE_QUALITY ? entries : [],
-      blend: CAPTURE_BLEND || INDEPENDENT_COHORT ? { catalog: scoredCatalog, entries } : null,
+      user, api: ids(result.items), full, unfiltered, candidates: ids(eligible), voteFloorDrops: ids(voteFloorDrops),
+      top10, entries: LIVE_QUALITY ? entries : [],
+      blend: CAPTURE_BLEND || INDEPENDENT_COHORT ? {
+        catalog: scoredCatalog, entries, shipped: ids(rankDiscovery(scoredCatalog, entries, "For you", DAY)).slice(0, 10),
+      } : null,
       personalized: result.personalized,
       dayChange: full.slice(0, 10).filter((id) => !nextDay.has(id)).length / 10,
       usedCoLikes: result.items.some((item) => item.coLikeScore !== undefined),
-      starter: ids(rankDiscovery(scoredStarterCatalog, entries, "For you", DAY)),
-      popular: unseen(popular, user), starterPopular: unseen(starterPopular, user),
+      starter: ids(shelf(scoredStarterCatalog, entries, DAY)),
+      popular: unseen(popular, user), trending: unseen(trending.ids, user), starterPopular: unseen(starterPopular, user),
       metadata: catalog.filter((m) => !starters.has(m.tmdbId) && m.genres.length > 0).length,
       liveItems: catalog.filter((m) => !starters.has(m.tmdbId)).length,
     };
@@ -306,9 +322,9 @@ test("evaluates taste accounts against held-out MovieLens likes", async () => {
       const snapshot = {
         day: DAY,
         keywords: dataset.keywords(),
-        rows: results.map(({ user, blend, full, popular }) => ({
+        rows: results.map(({ user, blend, popular }) => ({
           ...blend!, id: user.id, dominantGenre: user.genres[0] ?? "Unknown",
-          heldOut: [...user.heldOut], shipped: full.slice(0, 10), popular: popular.slice(0, 10),
+          heldOut: [...user.heldOut], popular: popular.slice(0, 10),
         })),
       };
       if (cohort) {
@@ -321,9 +337,10 @@ test("evaluates taste accounts against held-out MovieLens likes", async () => {
       }
       return;
     }
-    const columns = ["api", "full", "popular", "starter", "starterPopular"] as const;
+    const columns = ["api", "full", "popular", "trending", "starter", "starterPopular"] as const;
     console.log("Baseline dataset:", JSON.stringify({
       mode: MODE, accounts: users.length, peers: trained.peerCount, coLikeAccounts: usingCoLikes,
+      personalized: results.filter((row) => row.personalized).length,
       ratingPeers: new Set(ratings.map(({ userId }) => userId)).size,
       swipePeers: new Set(swipes.map(({ userId }) => userId)).size,
       watched, heldOut: users.reduce((sum, user) => sum + user.heldOut.size, 0),
@@ -336,6 +353,25 @@ test("evaluates taste accounts against held-out MovieLens likes", async () => {
         movies, new Map(popular.map((id, index) => [id, index + 1]))),
     ])));
     const popularity = new Map(popular.map((id, index) => [id, index + 1]));
+    const { titles: fixtureTitles, atLeast500 } = upstream.voteCountCoverage();
+    console.log("Vote-floor audit:", JSON.stringify({
+      fixtureTitles, fixtureTitlesBelowFloor: fixtureTitles - atLeast500,
+      uniqueShelfCandidatesDroppedByVoteFloor: new Set(results.flatMap(row => row.voteFloorDrops)).size,
+      shelfCandidateExposuresDroppedByVoteFloor: results.reduce((sum, row) => sum + row.voteFloorDrops.length, 0),
+    }));
+    const hitReport = (group: typeof results) => Object.fromEntries((["full", "popular", "trending"] as const).map(column =>
+      [column, hitAt10Interval(group.map(row => ({ user: row.user, recommendations: row[column] })))]));
+    console.log("Hit@10 with Wilson intervals:", JSON.stringify({
+      all: { accounts: results.length, ...hitReport(results) },
+      trendingProxy: { recentPeerLikes: trending.observations, recentTitles: trending.titles },
+      affinity: Object.fromEntries(["Romance", "Horror"].map(genre => {
+        const group = results.filter(({ user }) => {
+          const count = user.train.filter(({ id }) => movies.get(id)?.genres.includes(genre)).length;
+          return count >= 5 && count / user.train.length >= 0.30;
+        });
+        return [genre, { accounts: group.length, ...hitReport(group) }];
+      })),
+    }));
     if (temporal) {
       const hash = createHash("sha256").update(JSON.stringify(users.map(({ id, train, heldOut }) => [id, train, [...heldOut]]))).digest("hex");
       expect(results.every(({ full }) => full.every((id) => historicalIds.has(id)))).toBe(true);
@@ -463,6 +499,16 @@ test("evaluates taste accounts against held-out MovieLens likes", async () => {
     await prisma.$disconnect();
   }
 }, 180_000);
+
+test("scores a seven-day peer trending proxy and reports uncertainty for single-account cohorts", () => {
+  const cutoff = 10 * 86_400;
+  const likes = [[1, 0], [2, cutoff - 1], [2, cutoff - 7 * 86_400], [3, cutoff - 2], [4, cutoff]]
+    .map(([id, timestamp]) => ({ id, rating: 5, timestamp }));
+  expect(weeklyPeerTrending([1, 3, 2, 4], likes, cutoff)).toEqual({ ids: [2, 3, 1, 4], observations: 3, titles: 2 });
+  const user: TasteUser = { id: "test", train: [], heldOut: new Set([2]), dislikes: new Set(), genres: [] };
+  expect(hitAt10Interval([{ user, recommendations: [2] }])).toEqual({ hits: 1, percent: 100, wilson95: [20.65, 100] });
+  expect(hitAt10Interval([])).toBeNull();
+});
 
 test("blend tuning aligns deterministic disjoint splits and counts paired outcomes", () => {
   const accounts = Array.from({ length: 200 }, (_, index) => ({

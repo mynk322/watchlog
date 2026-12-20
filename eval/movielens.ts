@@ -130,6 +130,35 @@ export function loadMovieLens(count: number, seed: number, temporal?: Temporal, 
   };
 }
 
+export function weeklyPeerTrending(popular: number[], likes: readonly RatedMovie[], cutoff?: number) {
+  const end = cutoff ?? likes.reduce((latest, { timestamp }) => Math.max(latest, timestamp + 1), 0);
+  const week = new Map<number, number>();
+  let observations = 0;
+  for (const { id, timestamp } of likes) {
+    if (timestamp < end - 7 * 86_400 || timestamp >= end) continue;
+    week.set(id, (week.get(id) ?? 0) + 1);
+    observations++;
+  }
+  return {
+    ids: popular.toSorted((a, b) => (week.get(b) ?? 0) - (week.get(a) ?? 0)),
+    observations,
+    titles: week.size,
+  };
+}
+
+export function hitAt10Interval(rows: { user: TasteUser; recommendations: number[] }[]) {
+  const n = rows.length;
+  if (!n) return null;
+  const hits = rows.filter(({ user, recommendations }) => recommendations.slice(0, 10).some(id => user.heldOut.has(id))).length;
+  const p = hits / n;
+  const z = 1.95996398454;
+  const divisor = 1 + z ** 2 / n;
+  const center = (p + z ** 2 / (2 * n)) / divisor;
+  const margin = z * Math.sqrt(p * (1 - p) / n + z ** 2 / (4 * n ** 2)) / divisor;
+  const percent = (value: number) => Number((100 * value).toFixed(2));
+  return { hits, percent: percent(p), wilson95: [percent(Math.max(0, center - margin)), percent(Math.min(1, center + margin))] };
+}
+
 function jaccard<T>(a: Set<T>, b: Set<T>) {
   const intersection = [...a].filter((value) => b.has(value)).length;
   return intersection / (a.size + b.size - intersection || 1);
