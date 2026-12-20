@@ -29,6 +29,7 @@ export function SwipeTogetherRoom({ id, enabled, valid }: { id: string; enabled:
   const acting = useRef(false);
   const reducedMotion = useReducedMotion();
   const endpoint = `/api/swipe-rooms/${id}`;
+  const invalidateRequests = useCallback(() => { ++sequence.current; }, []);
 
   const refresh = useCallback(async () => {
     const request = ++sequence.current;
@@ -44,8 +45,6 @@ export function SwipeTogetherRoom({ id, enabled, valid }: { id: string; enabled:
 
   useEffect(() => {
     if (!enabled || !valid || missing || deleted) return;
-    setShareUrl(`${window.location.origin}/swipe-together/${id}`);
-    setDeleteToken(roomCreatorToken(id));
     let disposed = false;
     let timer: ReturnType<typeof setTimeout>;
     async function sync() {
@@ -58,9 +57,14 @@ export function SwipeTogetherRoom({ id, enabled, valid }: { id: string; enabled:
       }
       if (!disposed) timer = setTimeout(sync, delay);
     }
-    void sync();
-    return () => { disposed = true; clearTimeout(timer); ++sequence.current; };
-  }, [enabled, valid, id, refresh, missing, deleted]);
+    queueMicrotask(() => {
+      if (disposed) return;
+      setShareUrl(`${window.location.origin}/swipe-together/${id}`);
+      setDeleteToken(roomCreatorToken(id));
+      void sync();
+    });
+    return () => { disposed = true; clearTimeout(timer); invalidateRequests(); };
+  }, [enabled, valid, id, refresh, missing, deleted, invalidateRequests]);
 
   async function act(method: "POST" | "PUT", swipe?: { tmdbId: number; liked: boolean }) {
     if (acting.current) return;
