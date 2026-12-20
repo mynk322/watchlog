@@ -1,0 +1,55 @@
+.together-page { width: min(100%, 560px); margin: 0 auto; padding: 22px 16px 60px; display: grid; gap: 20px; overflow-wrap: anywhere; }
+.together-page h1 { font-size: clamp(1.8rem, 7vw, 2.8rem); line-height: 1.1; letter-spacing: -.04em; font-weight: 780; margin: 8px 0 12px; }
+.together-page h2 { font-size: 1.2rem; line-height: 1.25; font-weight: 730; }
+.together-page p { line-height: 1.55; }
+.together-back { display: inline-flex; align-items: center; gap: 8px; color: var(--muted); font-size: .85rem; min-height: 32px; justify-self: start; }
+.together-intro { padding-top: 8px; }
+.together-intro > p:last-child { color: var(--muted); margin-top: 12px; }
+.together-symbol { display: flex; gap: 10px; color: var(--accent); margin-bottom: 18px; }
+.together-note { color: var(--muted); font-size: .8rem; }
+.together-steps { display: grid; gap: 16px; padding: 20px 0; border-block: 1px solid var(--border); }
+.together-steps li { display: flex; gap: 12px; align-items: center; color: var(--accent); }
+.together-steps span { display: grid; color: var(--muted); font-size: .8rem; }
+.together-steps strong { color: var(--foreground); font-size: .9rem; }
+.together-panel { display: grid; gap: 12px; min-width: 0; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 18px; }
+.together-form label { display: grid; gap: 5px; font-size: .9rem; font-weight: 600; }
+.together-form label > span { display: contents; color: var(--muted); font-weight: 400; }
+.together-page input, .together-page select { width: 100%; min-width: 0; min-height: 44px; padding: 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--background); color: var(--foreground); font-size: 16px; }
+.together-page .primary-button, .together-page .secondary-button { min-height: 46px; justify-content: center; text-align: center; white-space: normal; gap: 8px; }
+.together-page button:disabled { opacity: .55; cursor: wait; }
+.together-page button:focus-visible, .together-page a:focus-visible, .together-page input:focus-visible, .together-page select:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+.together-error { font-size: .875rem; padding: 12px; border: 1px solid var(--accent); background: var(--accent-soft); border-radius: 10px; }
+.together-room-info { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: .78rem; color: var(--muted); }
+.together-room-info span { display: inline-flex; align-items: center; gap: 5px; }
+.together-invite > p { color: var(--muted); font-size: .9rem; }
+.together-deck { min-width: 0; }
+.together-deck-progress { display: flex; justify-content: space-between; gap: 8px; font-size: .75rem; color: var(--muted); margin-bottom: 10px; }
+.together-deck-progress span:first-child { color: var(--accent); font-weight: 700; white-space: nowrap; }
+.together-film { border: 1px solid var(--border); background: var(--surface); border-radius: 16px; overflow: hidden; touch-action: pan-y; cursor: grab; }
+.together-film:active { cursor: grabbing; }
+.together-poster { height: clamp(170px, 44vw, 235px); background: var(--surface-elevated); display: flex; justify-content: center; overflow: hidden; }
+.together-poster img { height: 100%; width: 100%; object-fit: cover; object-position: center 30%; pointer-events: none; }
+.together-art-fallback { display: grid; place-content: center; height: 100%; padding: 16px; background: var(--accent-soft); font-weight: 700; }
+.together-film-copy { display: grid; gap: 8px; padding: 14px; }
+.together-film-copy h2 { font-size: 1.45rem; letter-spacing: -.03em; }
+.together-overview, .together-offers { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; -webkit-line-clamp: 3; font-size: .83rem; }
+.together-offers { color: var(--muted); -webkit-line-clamp: 2; font-size: .75rem; }
+.together-swipe-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 14px; }
+.together-hint { text-align: center; margin-top: 10px; min-height: 38px; }
+.together-share h2 { font-size: 1rem; }
+.together-share-controls { display: grid; gap: 8px; min-width: 0; }
+.together-share-controls input { font-size: .8rem; }
+.together-share-controls button { justify-self: start; }
+.together-match { display: grid; gap: 14px; padding: 24px 18px; background: var(--accent-soft); border: 1px solid var(--accent); border-radius: 18px; text-align: center; }
+.together-match-heart { color: var(--accent); display: flex; justify-content: center; align-items: center; gap: 8px; }
+.together-match h2 { font-size: clamp(2.2rem, 9vw, 3.2rem); letter-spacing: -.05em; }
+.together-match > p:not(.eyebrow):not(.together-note) { font-size: .9rem; }
+.together-match-film { display: flex; align-items: center; gap: 16px; text-align: left; margin: 8px 0; }
+.together-match-film > img, .together-match-film > .together-art-fallback { width: 76px; height: 114px; object-fit: cover; border-radius: 8px; flex-shrink: 0; }
+.together-match-film h3 { font-weight: 750; font-size: 1.2rem; line-height: 1.3; }
+.together-match-film p { color: var(--muted); font-size: .8rem; margin-top: 6px; }
+.together-delete { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; font-size: .85rem; }
+.together-delete button { min-height: 44px; }
+.together-solo-invite { margin: 0 auto 18px; max-width: 560px; padding: 12px 16px; border: 1px solid var(--border); border-radius: 12px; font-size: .85rem; display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.together-solo-invite a { color: var(--accent); font-weight: 650; min-height: 32px; display: inline-flex; align-items: center; }
+@media (min-width: 430px) { .together-share-controls { grid-template-columns: minmax(0, 1fr) auto; align-items: center; } }

@@ -1,0 +1,54 @@
+import "server-only";
+import { homeWatchOffers } from "./blend-watchability";
+import { buildSwipeDeck } from "./discovery-picks";
+import { isRecommendationEligible } from "./pick-eligibility";
+import { STARTER_CATALOG } from "./starter-catalog";
+import { ROOM_DECK_SIZE, type RoomFilm } from "./swipe-room";
+import { getListItemDetails } from "./tmdb";
+import { getWatchAvailability } from "./tmdb-watch-providers";
+import type { WatchCountry } from "./watch-providers";
+
+// Country is an allowlisted enum: bounded cache, shared upstream work, no user input in TMDB paths.
+const cache = new Map<WatchCountry, { until: number; deck: Promise<RoomFilm[]> }>();
+async function buildDeck(country: WatchCountry) {
+  const today = new Date().toISOString().slice(0, 10);
+  const candidates = buildSwipeDeck(STARTER_CATALOG, today).slice(0, 32);
+  const deck: RoomFilm[] = [];
+  for (let offset = 0; offset < candidates.length && deck.length < ROOM_DECK_SIZE; offset += 4) {
+    const films = await Promise.all(candidates.slice(offset, offset + 4).map(async candidate => {
+      try {
+        const [film, availability] = await Promise.all([
+          getListItemDetails(candidate.tmdbId, "movie"), getWatchAvailability(candidate.tmdbId, "MOVIE", country),
+        ]);
+        const offers = homeWatchOffers(availability);
+        if (film.tmdbId !== candidate.tmdbId || !film.title.trim() ||
+          !isRecommendationEligible({ ...film, mediaType: "MOVIE" }, today) || !offers.length ||
+          !availability.link || availability.link.length > 500) return null;
+        return {
+          tmdbId: film.tmdbId, title: [...film.title].slice(0, 150).join(""),
+          posterUrl: film.posterUrl?.startsWith("https://image.tmdb.org/") ? film.posterUrl.slice(0, 500) : null,
+          overview: [...film.overview].slice(0, 600).join(""), releaseYear: film.releaseYear,
+          rating: film.voteAverage, watchUrl: availability.link,
+          offers: offers.map(group => `${group.label}: ${group.providers.map(provider => provider.name).join(", ")}`).join(" · ").slice(0, 500),
+        } satisfies RoomFilm;
+      } catch { return null; } // Unknown release/quality/availability never enters a room.
+    }));
+    deck.push(...films.filter((film): film is RoomFilm => film !== null));
+  }
+  return deck.slice(0, ROOM_DECK_SIZE);
+}
+
+export async function loadRoomDeck(country: WatchCountry) {
+  const existing = cache.get(country);
+  if (existing && existing.until > Date.now()) return existing.deck;
+  const entry = { until: Date.now() + 60 * 60_000, deck: buildDeck(country) };
+  cache.set(country, entry);
+  try {
+    const deck = await entry.deck;
+    if (deck.length < 3 && cache.get(country) === entry) cache.delete(country);
+    return deck;
+  } catch (error) {
+    if (cache.get(country) === entry) cache.delete(country);
+    throw error;
+  }
+}
