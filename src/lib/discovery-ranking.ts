@@ -129,7 +129,7 @@ function runtimeAffinity(positives: { movie: DiscoveryMovie; weight: number }[])
   let weightSum = 0;
   let runtimeSum = 0;
   for (const { movie, weight } of positives) {
-    if (!movie.runtime || movie.runtime <= 0) continue;
+    if (movie.mediaType !== "MOVIE" || !movie.runtime || movie.runtime <= 0) continue;
     weightSum += weight;
     runtimeSum += weight * movie.runtime;
   }
@@ -137,7 +137,7 @@ function runtimeAffinity(positives: { movie: DiscoveryMovie; weight: number }[])
   const meanRuntime = (runtimeSum + 3 * 108) / (weightSum + 3);
   const confidence = weightSum / (weightSum + 3);
   return (movie: DiscoveryMovie) => {
-    if (!movie.runtime || movie.runtime <= 0) return 0;
+    if (movie.mediaType !== "MOVIE" || !movie.runtime || movie.runtime <= 0) return 0;
     return confidence * Math.exp(-(((movie.runtime - meanRuntime) / 30) ** 2));
   };
 }

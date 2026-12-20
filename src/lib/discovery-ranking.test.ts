@@ -120,4 +120,11 @@ describe("rankDiscovery", () => {
     const plainMatch = movie(2, ["Drama"], 40);
     expect(rankDiscovery([plainPopular, plainMatch], [feedback(movie(100, ["Drama"], 50), "love")], "For you", day)[0]).toBe(plainPopular);
   });
+
+  it("ignores TV episode runtimes when computing film runtime affinity", () => {
+    const tvShow = { ...movie(200, ["Drama"], 50), mediaType: "TV" as const, runtime: 22 };
+    const shortFilm = { ...movie(1, ["Drama"], 100), runtime: 60 };
+    const featureFilm = { ...movie(2, ["Drama"], 110), runtime: 130 };
+    expect(rankDiscovery([shortFilm, featureFilm], [feedback(tvShow, "love")], "For you", day)[0]).toBe(featureFilm);
+  });
 });
