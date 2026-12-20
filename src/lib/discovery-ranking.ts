@@ -142,25 +142,26 @@ function runtimeAffinity(positives: { movie: DiscoveryMovie; weight: number }[])
   };
 }
 
-function buildMetadataExtras(eligible: DiscoveryMovie[], entries: TasteEntry[]) {
+function buildMetadataExtras(catalog: DiscoveryMovie[], entries: TasteEntry[]) {
   const positives = entries
     .map(entry => ({ movie: entry.movie, weight: positiveWeight(entry) }))
     .filter(({ weight }) => weight > 0);
   if (!positives.length) return undefined;
   const hasMetadata = positives.some(({ movie }) =>
     movie.directorIds?.length || movie.castIds?.length || movie.keywords?.length ||
-    movie.originalLanguage || (movie.runtime && movie.runtime > 0));
+    movie.originalLanguage || (movie.mediaType === "MOVIE" && movie.runtime && movie.runtime > 0));
   if (!hasMetadata) return undefined;
+  const uniqueCatalog = [...new Map(catalog.map(movie => [movieKey(movie), movie])).values()];
   const keywordDf = new Map<string, number>();
-  for (const movie of eligible) {
+  for (const movie of uniqueCatalog) {
     for (const term of new Set(movie.keywords ?? [])) {
       keywordDf.set(term, (keywordDf.get(term) ?? 0) + 1);
     }
   }
   const keywordIdf = new Map<string, number>();
-  const denom = Math.log(eligible.length + 1) || 1;
+  const denom = Math.log(uniqueCatalog.length + 1) || 1;
   for (const [term, df] of keywordDf) {
-    keywordIdf.set(term, Math.log((eligible.length + 1) / (df + 1)) / denom);
+    keywordIdf.set(term, Math.log((uniqueCatalog.length + 1) / (df + 1)) / denom);
   }
   const director = metadataAffinity(positives, movie => movie.directorIds ?? []);
   const cast = metadataAffinity(positives, movie => movie.castIds ?? []);
@@ -195,7 +196,7 @@ export function prepareDiscoveryRanking(catalog: DiscoveryMovie[], entries: Tast
     seen.add(key);
     return true;
   });
-  const resolveExtras = extras ?? buildMetadataExtras(eligible, entries);
+  const resolveExtras = extras ?? buildMetadataExtras(catalog, entries);
   const hasCoLikes = eligible.some((movie) => (movie.coLikeScore ?? 0) > 0);
   const focus = mood === "For you" ? concentratedGenre(entriesByTitle.values(), eligible) : undefined;
   const candidates = eligible.map(movie => {
