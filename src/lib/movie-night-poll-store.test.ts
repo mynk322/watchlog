@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { createPoll } from "./movie-night-poll-store";
+import { createPoll, setPollVote } from "./movie-night-poll-store";
 
 const mocks = vi.hoisted(() => ({
   query: vi.fn(), execute: vi.fn(), transaction: vi.fn(), create: vi.fn(),
@@ -61,4 +61,12 @@ it("charges the global budget for a verified shortlist before writing the poll",
     expect.stringMatching(/^poll:create-client:/), expect.stringMatching(/^poll:create:\d+$/),
   ]);
   expect(mocks.create).not.toHaveBeenCalled();
+});
+
+it("locks only a poll whose expiry is later than the same UTC instant used for reads", async () => {
+  mocks.query.mockResolvedValueOnce([{ count: 2 }]);
+  const lock = vi.fn().mockResolvedValue([]);
+  mocks.transaction.mockImplementation(callback => callback({ $queryRaw: lock }));
+  expect(await setPollVote("poll-id", 1, "voter", "UPVOTE")).toBe("missing");
+  expect(lock).toHaveBeenCalledWith(expect.anything(), "poll-id", new Date("2026-12-20T12:05:00Z"));
 });
