@@ -1,9 +1,9 @@
 "use client";
 
-import Link from "next/link";
+import { PendingLink as Link } from "./pending-link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { ArrowRight, ArrowUpRight, Bookmark, Check, Compass, Heart, Layers3, Plus, RotateCcw, Search, Share2, Shuffle, SlidersHorizontal, Sparkles, X } from "lucide-react";
+import { ArrowRight, ArrowUpRight, Bookmark, Check, Compass, Heart, Layers3, Loader2, Plus, RotateCcw, Search, Share2, Shuffle, SlidersHorizontal, Sparkles, X } from "lucide-react";
 import { movieKey, type DiscoveryLibraryItem, type DiscoveryMovie, type TasteAction, type TasteEntry, type WatchReaction } from "@/lib/discovery-types";
 import { rankDiscovery, recommendationReason, tasteGenres } from "@/lib/discovery-ranking";
 import { buildSwipeDeck, rankDiscoveryPicks } from "@/lib/discovery-picks";
@@ -344,7 +344,8 @@ function DiscoveryWorkspaceContent({ initialView, catalog, library, signedIn, au
     return <article className="movie-tile" key={movieKey(movie)}><div className="tile-art"><button className="poster-open" onClick={() => setSelected(movie)} aria-label={`Details for ${movie.title}`}><MovieArt movie={movie}/></button><button className={`tile-save ${isSaved ? "is-saved" : ""}`} aria-label={isSaved ? `${movie.title} is saved` : `Save ${movie.title}`} onClick={() => action(movie,"save")}>{isSaved ? <Check size={17}/> : <Plus size={18}/>}</button><span className="tile-rating">★ {movie.voteAverage.toFixed(1)}</span></div><button className="tile-title" onClick={() => setSelected(movie)}>{movie.title}</button><p className="tile-subtitle">{movie.releaseYear} <span>·</span> {movie.genres[0] || (movie.mediaType === "TV" ? "Series" : "Film")}</p>{context && <p className="tile-reason"><Sparkles size={11}/>{reason(movie)}</p>}{context && <WatchAvailability movie={movie}/>}</article>;
   }
 
-  return <div className="discovery-workspace" aria-busy={busy}>
+  return <div className="discovery-workspace">
+    {busy && <div className="action-progress" role="status"><Loader2 size={16} className="animate-spin" aria-hidden="true"/>Saving your changes…</div>}
     {libraryUnavailable && <div className="service-notice" role="status">Your account library couldn’t load. Your existing titles haven’t changed. Please refresh to retry.</div>}
     {initialView === "discover" && <>
       <div className="page-heading"><div><p className="eyebrow"><span className="live-dot"/> Your next good movie night</p><h1>Less scrolling. <em>More cinema.</em></h1><p>Films you’ll love. Not just what everyone’s watching.</p></div><button className="heading-search" onClick={() => { searchRef.current?.focus(); searchRef.current?.scrollIntoView({behavior:"smooth",block:"center"}); }}><Search size={17}/>Find a film <kbd>/</kbd></button></div>

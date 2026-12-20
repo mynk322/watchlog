@@ -1,9 +1,9 @@
 "use client";
 
-import Link from "next/link";
+import { PendingLink as Link } from "./pending-link";
 import { useEffect, useRef, useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
-import { ArrowDown, ArrowLeft, ArrowRight, Bookmark, Check, Heart, RotateCcw, SkipForward, ThumbsDown } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowRight, Bookmark, Check, Heart, Loader2, RotateCcw, SkipForward, ThumbsDown } from "lucide-react";
 import { movieKey, type DiscoveryMovie, type TasteAction, type TasteEntry } from "@/lib/discovery-types";
 import { MovieArt } from "./movie-art";
 import { MovieMeta } from "./movie-detail-dialog";
@@ -20,6 +20,7 @@ export function TasteDeck({ catalog, entries, onAction, onUndo, canUndo, busy, s
   const loves = entries.filter(e => e.action === "love").length;
   const [completed, setCompleted] = useState(false);
   const [transitioning, setTransitioning] = useState(false);
+  const [pendingAction, setPendingAction] = useState<TasteAction | "skip" | null>(null);
   const locked = useRef(false);
   const cancelled = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -31,11 +32,13 @@ export function TasteDeck({ catalog, entries, onAction, onUndo, canUndo, busy, s
     // Lock synchronously: React state alone lets a second tap rate an unseen next card.
     if (!movie || busy || locked.current) return;
     locked.current = true;
+    setPendingAction(action);
     setTransitioning(true);
     setDirection(action === "love" ? 1 : action === "dislike" ? -1 : 0);
     try {
       if (await onAction(movie, action === "skip" ? "pass" : action)) { if (action === "love" && loves === 2) setCompleted(true); }
     } finally {
+      setPendingAction(null);
       timer.current = setTimeout(() => { locked.current = false; setTransitioning(false); }, reduceMotion ? 0 : 220);
     }
   }
@@ -64,6 +67,7 @@ export function TasteDeck({ catalog, entries, onAction, onUndo, canUndo, busy, s
         </motion.article></div>
         <div className="swipe-controls"><button className="swipe-dislike" disabled={disabled} onClick={() => act("dislike")}><span><ThumbsDown size={23}/></span>Not for me</button><button className="swipe-save" disabled={disabled} onClick={() => act("save")}><span><Bookmark size={22}/></span>Want to watch</button><button className="swipe-love" disabled={disabled} onClick={() => act("love")}><span><Heart size={25}/></span>Loved it</button></div>
         <div className="deck-secondary"><button disabled={!canUndo || disabled} onClick={onUndo}><RotateCcw size={15}/>Undo</button><button disabled={disabled} onClick={() => act("skip")}>Haven’t seen it <SkipForward size={16}/></button></div>
+        {pendingAction && <p className="deck-saving" role="status"><Loader2 size={14} className="animate-spin" aria-hidden="true"/>Saving your choice…</p>}
       </> : <div className="empty-state"><Check size={34}/><h2>You’ve explored this collection.</h2><p>Your choices are saved. {hasPicks ? "Your remaining suggestions are waiting on Discover." : savedCount ? "Your watchlist still has films for your next movie night." : "Search for more films, or review your hidden choices. You never need to rate a film you haven’t seen."}</p><Link href={hasPicks ? "/" : savedCount ? "/library" : "/#find-film"} className="primary-button">{hasPicks ? "See remaining suggestions" : savedCount ? "Choose from my watchlist" : "Find another film"} <ArrowRight size={17}/></Link>{skipped.length > 0 && <button className="text-link" onClick={onResetSkipped}>Revisit skipped films</button>}</div>}
       {!movie && canUndo && <button className="text-link end-undo" disabled={disabled} onClick={onUndo}><RotateCcw size={16}/>Undo last choice</button>}
     </section>
