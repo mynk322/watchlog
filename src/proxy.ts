@@ -36,8 +36,10 @@ const isPublicRoute = createRouteMatcher([
   "/api/discovery/day",
 ]);
 
+const isPollRoute = createRouteMatcher(["/movie-night-poll/:id", "/api/movie-night-polls", "/api/movie-night-polls/:id"]);
+
 const authenticatedProxy = clerkMiddleware(async (auth, req) => {
-  if (!isPublicRoute(req)) {
+  if (!isPublicRoute(req) && !isPollRoute(req)) {
     await auth.protect();
   }
 });
@@ -46,6 +48,7 @@ export default function proxy(req: NextRequest, event: NextFetchEvent) {
   // Old guest bookmarks now have a real successor, including the safe legacy import.
   if (req.nextUrl.pathname === "/list") return NextResponse.redirect(new URL("/library", req.url));
   if (authConfigured()) return authenticatedProxy(req, event);
+  if (isPollRoute(req)) return NextResponse.next();
   // Configuration-free preview is discovery only, never account data or write APIs.
   const publicPreview = ["/", "/swipe", "/taste", "/taste/blend", "/library", "/icon", "/apple-icon", "/manifest.webmanifest", "/opengraph-image", "/share/preview", "/api/discovery/day", "/api/discovery/runtime"];
   if (publicPreview.includes(req.nextUrl.pathname) || req.nextUrl.pathname === "/api/discovery/providers") return NextResponse.next();

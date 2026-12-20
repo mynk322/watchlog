@@ -9,7 +9,7 @@ import { createElement } from "react";
 import { isDailyPickEligible } from "@/lib/daily-drop";
 
 vi.mock("@clerk/nextjs/server", () => ({ auth: async () => ({ userId: null }) }));
-vi.mock("@/lib/app-mode", () => ({ authConfigured: () => false }));
+vi.mock("@/lib/app-mode", async importOriginal => ({ ...await importOriginal<typeof import("@/lib/app-mode")>(), authConfigured: () => false }));
 vi.mock("@/lib/tmdb", () => ({ getDiscoveryCandidates: vi.fn() }));
 vi.mock("@/lib/trending", () => ({ getTrendingItems: vi.fn().mockResolvedValue([]) }));
 vi.mock("./discovery-workspace", () => ({ DiscoveryWorkspace: () => null }));

@@ -9,10 +9,11 @@ import { WATCH_COUNTRIES, isWatchCountry, type WatchAvailability, type WatchCoun
 import { MovieArt } from "./movie-art";
 import { MovieMeta } from "./movie-detail-dialog";
 import { ProviderAttribution, TmdbAttribution } from "./streaming-provider";
+import { CreateMovieNightPoll } from "./create-movie-night-poll";
 import { movieShareUrl } from "@/lib/share-links";
 import "./taste-diary.css";
 
-export function BlendTonightPicks({ ranked, country, onCountryChange }: { ranked: DiscoveryMovie[]; country: WatchCountry; onCountryChange: (country: WatchCountry) => void }) {
+export function BlendTonightPicks({ ranked, country, onCountryChange, pollsEnabled }: { ranked: DiscoveryMovie[]; country: WatchCountry; onCountryChange: (country: WatchCountry) => void; pollsEnabled: boolean }) {
   // The parent comparison retains country across extra ratings, never in a profile/store.
   const [retry, setRetry] = useState(0);
   return <>
@@ -21,13 +22,13 @@ export function BlendTonightPicks({ ranked, country, onCountryChange }: { ranked
         {Object.entries(WATCH_COUNTRIES).map(([code, name]) => <option key={code} value={code}>{name}</option>)}
       </select>
     </label>
-    <WatchableResults key={`${country}:${retry}`} ranked={ranked} country={country} onRetry={() => setRetry(value => value + 1)}/>
+    <WatchableResults key={`${country}:${retry}`} ranked={ranked} country={country} onRetry={() => setRetry(value => value + 1)} pollsEnabled={pollsEnabled}/>
     <ProviderAttribution/>
     <TmdbAttribution/>
   </>;
 }
 
-function WatchableResults({ ranked, country, onRetry }: { ranked: DiscoveryMovie[]; country: WatchCountry; onRetry: () => void }) {
+function WatchableResults({ ranked, country, onRetry, pollsEnabled }: { ranked: DiscoveryMovie[]; country: WatchCountry; onRetry: () => void; pollsEnabled: boolean }) {
   const [result, setResult] = useState<WatchableBlend | null>(null);
   const [selected, setSelected] = useState<DiscoveryMovie | null>(null);
   useEffect(() => {
@@ -43,6 +44,7 @@ function WatchableResults({ ranked, country, onRetry }: { ranked: DiscoveryMovie
   }, [ranked, country]);
   if (!result) return <p className="blend-availability-status" role="status">Checking at-home offers in {WATCH_COUNTRIES[country]}…</p>;
   const picks = displayBlendPicks(ranked, result);
+  const films = result.picks.filter(movie => movie.mediaType === "MOVIE");
   return <>
     {result.failed && <p className="blend-availability-status" role="status">Some availability checks couldn’t finish.{!result.picks.length && " These are taste picks, not confirmed offers."}</p>}
     {picks.length > 0 ? <>
@@ -57,6 +59,7 @@ function WatchableResults({ ranked, country, onRetry }: { ranked: DiscoveryMovie
       })}</div>
     </> : <div className="blend-empty"><p>We couldn’t confirm any at-home offers in {WATCH_COUNTRIES[country]}. Try another country or check again later. We won’t substitute unavailable films.</p></div>}
     {(result.failed || result.picks.length < 6) && <button className="text-link blend-retry" onClick={onRetry}>Check availability again</button>}
+    <CreateMovieNightPoll enabled={pollsEnabled} country={country} canCreate={films.length >= 3} filmIds={() => films.map(movie => movie.tmdbId)}/>
     {selected && <BlendMovieDialog movie={selected} availability={result.availability[movieKey(selected)]} country={country} onClose={() => setSelected(null)}/>}
   </>;
 }
