@@ -54,7 +54,7 @@ const snapshot: DiscoveryMovie[] = extraShelf.map(m => ({
   posterUrl:m.poster_path ? `https://image.tmdb.org/t/p/w500${m.poster_path}` : null,
   backdropUrl:m.backdrop_path ? `https://image.tmdb.org/t/p/w1280${m.backdrop_path}` : null,
   overview:m.overview, genres:m.genres.split(", "), runtime:m.runtime ?? verifiedRuntimes[m.id] ?? null,
-  voteAverage:Number(m.vote_average), popularity:Number(m.popularity),
+  voteAverage:Number(m.vote_average), popularity:Number(m.popularity), voteCount:m.vote_count,
 }));
 const canonical = new Map(snapshot.map(m => [m.tmdbId,m]));
 const core = originalShelf.map(m => {

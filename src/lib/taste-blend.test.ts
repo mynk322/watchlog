@@ -46,6 +46,13 @@ describe("honest early compatibility", () => {
 });
 
 describe("a balanced shortlist", () => {
+  it("rejects unreleased and unrated candidates even when they match both viewers", () => {
+    const favourite = movie(1);
+    const released = { ...movie(2), releaseDate: "2020-01-01", releaseYear: 2020, voteCount: 2000 };
+    const future = { ...released, tmdbId: 3, releaseDate: "2027-01-01", releaseYear: 2027, popularity: 350 };
+    const unrated = { ...released, tmdbId: 4, voteAverage: 0, popularity: 350 };
+    expect(rankBlendCandidates([future, unrated, released], [favourite], [entry(favourite)], "2026-12-16")).toEqual([released]);
+  });
   it("excludes either person’s rated films, allows unseen skips and stays deterministic", () => {
     const sender = STARTER_CATALOG.slice(0, 3);
     const recipient = [entry(STARTER_CATALOG[3]), entry(STARTER_CATALOG[4], "dislike"), entry(STARTER_CATALOG[5], "pass")];

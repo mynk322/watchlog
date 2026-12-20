@@ -1,5 +1,6 @@
 import { movieKey, type DiscoveryMovie, type TasteEntry } from "./discovery-types";
 import { rankDiscovery } from "./discovery-ranking";
+import { isRecommendationEligible } from "./pick-eligibility";
 
 // Only public favourites travel. No account IDs, library history, ratings or artwork URLs.
 type SharedFavourite = [number, "MOVIE" | "TV", string, string[]];
@@ -57,7 +58,7 @@ export function tasteCompatibility(sender: DiscoveryMovie[], recipient: TasteEnt
 
 export function rankBlendCandidates(catalog: DiscoveryMovie[], sender: DiscoveryMovie[], recipient: TasteEntry[], day: string) {
   const excluded = new Set([...sender.map(movieKey), ...recipient.filter(entry => entry.action !== "pass" && entry.action !== "save").map(entry => movieKey(entry.movie))]);
-  const eligible = catalog.filter(movie => !excluded.has(movieKey(movie)));
+  const eligible = catalog.filter(movie => !excluded.has(movieKey(movie)) && isRecommendationEligible(movie, day));
   // Use the shipped ranker unchanged for each person; minimise the worse rank so neither dominates.
   const senderOrder = rankDiscovery(eligible, favouriteEntries(sender), "For you", day);
   const recipientOrder = rankDiscovery(eligible, recipient, "For you", day);

@@ -25,8 +25,9 @@ const dark = (movie: DiscoveryMovie) => movie.genres.some(genre => ["Horror", "T
 const light = (movie: DiscoveryMovie) => !dark(movie) && movie.genres.some(genre => ["Comedy", "Family", "Animation", "Romance", "Music"].includes(genre));
 const knownPopularity = (movie: DiscoveryMovie) => typeof movie.popularity === "number" && Number.isFinite(movie.popularity) && movie.popularity >= 0;
 // Popularity changes daily; a low value alone must not turn a blockbuster into a gem.
-const gem = (movie: DiscoveryMovie) => knownPopularity(movie) && movie.popularity! < 15 && (movie.dailyVoteAverage ?? movie.voteAverage) >= 7
-  && typeof movie.voteCount === "number" && movie.voteCount >= 100 && movie.voteCount <= 1500;
+export const MIN_GEM_VOTES = 100;
+export const isDiscoveryGem = (movie: DiscoveryMovie) => knownPopularity(movie) && movie.popularity! < 15 && (movie.dailyVoteAverage ?? movie.voteAverage) >= 7
+  && typeof movie.voteCount === "number" && movie.voteCount >= MIN_GEM_VOTES && movie.voteCount <= 1500;
 
 export function fitsDiscoveryFilters(movie: DiscoveryMovie, filters: DiscoveryFilters) {
   if (filters.length !== "Any length") {
@@ -38,7 +39,7 @@ export function fitsDiscoveryFilters(movie: DiscoveryMovie, filters: DiscoveryFi
     case "Comfort watch": return light(movie);
     case "Mind-bending": return !movie.genres.includes("Family") && movie.genres.some(genre => ["Science Fiction", "Mystery"].includes(genre));
     case "On the edge": return dark(movie) || movie.genres.includes("Action");
-    case "Hidden gems": return gem(movie);
+    case "Hidden gems": return isDiscoveryGem(movie);
     default: return true;
   }
 }
@@ -50,7 +51,7 @@ function tune(movies: DiscoveryMovie[], filters: DiscoveryFilters) {
   return [...movies].sort((a, b) => {
     const tone = Number(toneMatch(b)) - Number(toneMatch(a));
     if (tone || filters.reach === "balanced") return tone;
-    if (filters.reach === "gems" && gem(a) !== gem(b)) return Number(gem(b)) - Number(gem(a));
+    if (filters.reach === "gems" && isDiscoveryGem(a) !== isDiscoveryGem(b)) return Number(isDiscoveryGem(b)) - Number(isDiscoveryGem(a));
     // Unknown popularity never masquerades as a hidden gem.
     const known = Number(knownPopularity(b)) - Number(knownPopularity(a));
     return known || (filters.reach === "gems" ? a.popularity! - b.popularity! : b.popularity! - a.popularity!) || 0;
