@@ -60,12 +60,12 @@ function authHeaders(): HeadersInit {
   };
 }
 
-async function tmdbFetch<T>(path: string, params: Record<string, string> = {}): Promise<T> {
+async function tmdbFetch<T>(path: string, params: Record<string, string> = {}, revalidate = 0): Promise<T> {
   const url = new URL(`${TMDB_API_BASE}${path}`);
   for (const [key, value] of Object.entries(params)) {
     url.searchParams.set(key, value);
   }
-  const res = await fetch(url, { headers: authHeaders(), next: { revalidate: 0 } });
+  const res = await fetch(url, { headers: authHeaders(), next: { revalidate }, ...(revalidate > 0 ? { signal: AbortSignal.timeout(8000) } : {}) });
   if (!res.ok) {
     const body = await res.text().catch(() => "");
     throw new Error(`TMDB request failed (${res.status}): ${path} ${body}`);
@@ -124,6 +124,32 @@ function normalizeItem(item: RawSearchItem, mediaType: MediaType): TmdbListItem 
 function normalizeMulti(item: RawSearchItem): TmdbListItem | null {
   if (item.media_type !== "movie" && item.media_type !== "tv") return null;
   return normalizeItem(item, item.media_type);
+}
+
+interface RawVideo {
+  key: string;
+  site: string;
+  type: string;
+  official?: boolean;
+  published_at?: string;
+}
+
+export async function getDetailExtras(tmdbId: number, mediaType: MediaType) {
+  const data = await tmdbFetch<{
+    videos?: { results: RawVideo[] };
+    recommendations?: { results: RawSearchItem[] };
+  }>(`/${mediaType}/${tmdbId}`, {
+    append_to_response: mediaType === "movie" ? "videos,recommendations" : "videos",
+  }, 86_400);
+  const trailer = data.videos?.results.filter(video =>
+    video.site === "YouTube" && video.type === "Trailer" && /^[\w-]{11}$/.test(video.key))
+    .sort((a, b) => Number(!!b.official) - Number(!!a.official) || (b.published_at ?? "").localeCompare(a.published_at ?? ""))[0];
+  return {
+    trailerId: trailer?.key ?? null,
+    similar: mediaType === "movie" ? (data.recommendations?.results ?? [])
+      .filter(item => !item.media_type || item.media_type === "movie")
+      .map(item => ({ ...normalizeItem(item, "movie"), mediaType: "MOVIE" as const })) : [],
+  };
 }
 
 /**
