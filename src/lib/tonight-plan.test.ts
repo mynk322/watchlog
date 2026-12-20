@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { STARTER_CATALOG } from "./starter-catalog";
 import { movieKey } from "./discovery-types";
-import { chooseTonight, filmForWatchlist, getTonightPlan, movieNightCalendar, nextMovieNight, refreshPlanningMovie, tonightCandidates, writeTonightPlan } from "./tonight-plan";
+import * as providerLookup from "./provider-lookup";
+import { chooseTonight, filmForWatchlist, getTonightPlan, loadTonightPollFilms, movieNightCalendar, nextMovieNight, refreshPlanningMovie, tonightCandidates, writeTonightPlan } from "./tonight-plan";
 
 const movie = STARTER_CATALOG[0];
 const plan = { id: "night-1", movieKey: movieKey(movie), startsAt: "2026-12-20T14:00:00.000Z" };
@@ -70,6 +71,24 @@ describe("movie-night planning", () => {
     expect(chooseTonight(STARTER_CATALOG.slice(0, 2), movieKey(movie), () => 0)).toBe(STARTER_CATALOG[1]);
     expect(chooseTonight([movie], movieKey(movie), () => 0)).toBe(movie);
     expect(chooseTonight([])).toBeNull();
+  });
+  it("checks later watchlist batches for five confirmed poll candidates, with a 200-title limit", async () => {
+    const films = Array.from({ length: 220 }, (_, i) => ({ ...movie, tmdbId: i + 1 }));
+    let firstOffer = 81;
+    const lookup = vi.spyOn(providerLookup, "loadProviderItems").mockImplementation(async (_, keys) =>
+      Object.fromEntries(keys.map(key => [key, {
+        status: "available", link: "https://www.themoviedb.org/movie/watch",
+        free: Number(key.split(":")[0]) >= firstOffer ? [{ id: 1, name: "Service" }] : [],
+        subscription: [], ads: [], rent: [], buy: [],
+      }])));
+    try {
+      expect(await loadTonightPollFilms(films, "IN")).toEqual([81, 82, 83, 84, 85]);
+      expect(lookup).toHaveBeenCalledTimes(5);
+      firstOffer = 201;
+      lookup.mockClear();
+      expect(await loadTonightPollFilms(films, "IN")).toEqual([]);
+      expect(lookup).toHaveBeenCalledTimes(10);
+    } finally { lookup.mockRestore(); }
   });
   it("suggests the next local evening, not a time already past", () => {
     expect(nextMovieNight(new Date(2026, 11, 20, 10))).toBe("2026-12-20T19:30");

@@ -3,12 +3,15 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { ArrowRight, CalendarDays, Check, Clock3, Shuffle, X } from "lucide-react";
 import { movieKey, type DiscoveryMovie, type TasteEntry } from "@/lib/discovery-types";
-import { chooseTonight, getTonightPlan, getTonightServerSnapshot, movieNightCalendar, nextMovieNight, refreshPlanningMovie, subscribeTonight, toLocalDateTime, tonightCandidates, writeTonightPlan, type DurationFilter } from "@/lib/tonight-plan";
+import { chooseTonight, getTonightPlan, getTonightServerSnapshot, loadTonightPollFilms, movieNightCalendar, nextMovieNight, refreshPlanningMovie, subscribeTonight, toLocalDateTime, tonightCandidates, writeTonightPlan, type DurationFilter } from "@/lib/tonight-plan";
+import type { WatchCountry } from "@/lib/watch-providers";
+import { CreateMovieNightPoll } from "./create-movie-night-poll";
 import { MovieArt } from "./movie-art";
 import { MovieMeta } from "./movie-detail-dialog";
 
-export function TonightPlanner({ entries, catalog, storageScope, ready, onDetails }: {
+export function TonightPlanner({ entries, catalog, storageScope, ready, onDetails, pollsEnabled, country }: {
   entries: TasteEntry[]; catalog: DiscoveryMovie[]; storageScope?: string; ready: boolean; onDetails: (movie: DiscoveryMovie) => void;
+  pollsEnabled: boolean; country: WatchCountry;
 }) {
   const store = useMemo(() => ({ subscribe: (callback: () => void) => subscribeTonight(callback, storageScope), snapshot: () => getTonightPlan(storageScope) }), [storageScope]);
   const plan = useSyncExternalStore(store.subscribe, store.snapshot, getTonightServerSnapshot);
@@ -26,6 +29,7 @@ export function TonightPlanner({ entries, catalog, storageScope, ready, onDetail
   const trigger = useRef<HTMLButtonElement>(null);
   const confirmation = useRef<HTMLParagraphElement>(null);
   const choices = tonightCandidates(movies, genre, duration);
+  const pollChoices = choosing ? choices : movies;
   const unknownLength = duration !== "any" && choices.some(movie => !(movie.runtime && movie.runtime > 0));
   const choiceSummary = unknownLength ? "No confirmed runtime matches. These saved films have an unknown length."
     : choices.length ? `${choices.length} saved ${choices.length === 1 ? "film fits" : "films fit"}.` : "No saved films fit. Try any genre or any length.";
@@ -80,7 +84,6 @@ export function TonightPlanner({ entries, catalog, storageScope, ready, onDetail
       setFeedback("Calendar file downloaded. Open it in your calendar to add the event and reminder.");
     } catch { setFeedback("Couldn’t create the calendar file. Please try again."); }
   }
-
   return <section className="tonight-planner" aria-label="Plan your next movie night">
     <div className="planner-heading"><span className="planner-icon"><CalendarDays size={22}/></span><div><p className="eyebrow">From someday to movie night</p><h2>{plan ? logged ? "Movie night, logged." : past ? "Did movie night happen?" : "Your next movie night, sorted." : "Saved plenty. What’s on tonight?"}</h2><p>{plan ? logged ? "Your feedback helps shape what comes next." : "Your plan is kept here until you clear it." : `Choose from ${movies.length} saved ${movies.length === 1 ? "film" : "films"}. No more endless scrolling.`}</p></div><button ref={trigger} className="secondary-button" onClick={openPicker} aria-expanded={choosing} disabled={!movies.length && !choosing}>{choosing ? <><X size={16}/>Close picker</> : <>{!movies.length ? "Save a film to choose" : plan ? logged ? "Pick the next night" : "Change pick" : "Help me choose"}<ArrowRight size={16}/></>}</button></div>
     {plan && !choosing && <div className="planned-film">
@@ -92,6 +95,7 @@ export function TonightPlanner({ entries, catalog, storageScope, ready, onDetail
       {picked && <div className="planned-film picker-result" aria-live="polite"><button className="planned-poster" onClick={() => onDetails(picked)} aria-label={`Details for ${picked.title}`}><MovieArt movie={picked}/></button><div className="planned-copy"><p className="eyebrow">Already on your list. Now it’s your night.</p><h3>{picked.title}</h3><MovieMeta movie={picked}/><button className="text-link" onClick={() => onDetails(picked)}>Take a closer look <ArrowRight size={14}/></button></div><div className="planner-schedule"><label>Make time for it<input type="datetime-local" value={when} onChange={event => setWhen(event.target.value)} required/></label><button className="primary-button" onClick={() => pin(Date.now())}><Check size={17}/>That’s my movie night</button></div></div>}
     </div>}
     {(plan || choosing) && <p className="planner-hint">Plans stay in this browser. Calendar reminders are optional; manage imported events in your calendar.</p>}
+    {movies.length > 0 && <CreateMovieNightPoll enabled={pollsEnabled} country={country} canCreate={pollChoices.length >= 3} filmIds={() => loadTonightPollFilms(pollChoices, country)}/>}
     {feedback && <p className="planner-feedback" role="status">{feedback}</p>}
   </section>;
 }

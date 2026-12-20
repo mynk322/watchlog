@@ -1,4 +1,5 @@
 import { TasteBlend } from "@/components/taste-blend";
+import { pollsConfigured } from "@/lib/app-mode";
 import { STARTER_CATALOG } from "@/lib/starter-catalog";
 import { movieKey, type DiscoveryMovie } from "@/lib/discovery-types";
 import { previewMetadata, TASTE_PREVIEW } from "@/lib/share-preview";
@@ -19,5 +20,5 @@ export default async function TasteBlendPage() {
       }
     } catch { /* The labelled starter collection remains available. */ }
   }
-  return <TasteBlend catalog={catalog} day={new Date().toISOString().slice(0, 10)} live={live}/>;
+  return <TasteBlend catalog={catalog} day={new Date().toISOString().slice(0, 10)} live={live} pollsEnabled={pollsConfigured()}/>;
 }

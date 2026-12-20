@@ -1,5 +1,5 @@
 import { auth } from "@clerk/nextjs/server";
-import { authConfigured } from "@/lib/app-mode";
+import { authConfigured, pollsConfigured } from "@/lib/app-mode";
 import { STARTER_CATALOG } from "@/lib/starter-catalog";
 import { movieKey, type DiscoveryLibraryItem, type DiscoveryMovie, type TasteEntry } from "@/lib/discovery-types";
 import { parseTasteEntry } from "@/lib/discovery-validation";
@@ -77,5 +77,5 @@ export async function DiscoveryPage({ view = "discover", sharedKey }: { view?: D
     } catch { /* An editorial shelf remains useful during an upstream outage. */ }
   }
   const sharedMovie = await resolveSharedFilm(sharedKey, catalog, !!userId);
-  return <DiscoveryWorkspace key={userId ?? "guest"} storageScope={userId ?? undefined} rankingDay={rankingDay} sharedMovie={sharedMovie} initialTaste={initialTaste} initialView={view} catalog={catalog} library={library} signedIn={!!userId} authEnabled={enabled} live={live} libraryUnavailable={libraryUnavailable} />;
+  return <DiscoveryWorkspace key={userId ?? "guest"} storageScope={userId ?? undefined} rankingDay={rankingDay} sharedMovie={sharedMovie} initialTaste={initialTaste} initialView={view} catalog={catalog} library={library} signedIn={!!userId} authEnabled={enabled} live={live} libraryUnavailable={libraryUnavailable} pollsEnabled={pollsConfigured()} />;
 }
