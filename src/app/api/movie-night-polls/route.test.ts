@@ -50,7 +50,7 @@ it("uses only the Vercel-provided client address when hosted on Vercel", async (
   };
   vi.stubEnv("VERCEL", "");
   await POST(forwarded());
-  expect(createPoll).toHaveBeenLastCalledWith(expect.anything(), "unknown");
+  expect(createPoll).toHaveBeenLastCalledWith(expect.anything(), undefined);
   vi.stubEnv("VERCEL", "1");
   await POST(forwarded());
   expect(createPoll).toHaveBeenLastCalledWith(expect.anything(), "192.0.2.19");

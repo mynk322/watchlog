@@ -38,12 +38,14 @@ async function cleanupExpired() {
   ]);
 }
 
-export async function createPoll({ filmIds, country, title }: NonNullable<ReturnType<typeof parsePollCreate>>, address: string) {
-  const secret = process.env.TMDB_API_KEY;
-  if (!secret) throw new Error("Poll availability is not configured");
-  const now = Date.now();
-  const bucket = createHmac("sha256", secret).update(`poll-create:${Math.floor(now / CREATE_WINDOW)}:${address}`).digest("hex");
-  if (!await takePollBudget(`create-client:${bucket}`, 5, CREATE_WINDOW, prisma, now)) return { status: "limited" } as const;
+export async function createPoll({ filmIds, country, title }: NonNullable<ReturnType<typeof parsePollCreate>>, address?: string) {
+  if (address) {
+    const secret = process.env.TMDB_API_KEY;
+    if (!secret) throw new Error("Poll availability is not configured");
+    const now = Date.now();
+    const bucket = createHmac("sha256", secret).update(`poll-create:${Math.floor(now / CREATE_WINDOW)}:${address}`).digest("hex");
+    if (!await takePollBudget(`create-client:${bucket}`, 5, CREATE_WINDOW, prisma, now)) return { status: "limited" } as const;
+  }
   await cleanupExpired();
   const today = new Date().toISOString().slice(0, 10);
   const candidates = await Promise.all(filmIds.map(async (tmdbId, position) => {
