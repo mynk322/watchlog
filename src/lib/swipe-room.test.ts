@@ -16,3 +16,10 @@ it("bounds the only public room inputs and rejects personal metadata fields as i
   expect(isRoomId("friday" )).toBe(false);
   expect(isRoomToken("name@example.com")).toBe(false);
 });
+
+it("only accepts three distinct numeric seed IDs while leaving normal room creation unchanged", () => {
+  expect(parseRoomCreate({ country: "IN", seedIds: [278, 680, 862] })).toEqual({ country: "IN", title: null, seedIds: [278, 680, 862] });
+  for (const seedIds of [null, [], [1, 2], [1, 2, 3, 4], [1, 2, 2], [1, 2, "3"], [1, 2, 2147483648], [1, 2, -3]]) {
+    expect(parseRoomCreate({ country: "IN", seedIds })).toBeNull();
+  }
+});
