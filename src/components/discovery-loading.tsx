@@ -1,4 +1,4 @@
-export default function Loading() {
+export function DiscoveryLoading() {
   return <div className="discovery-workspace page-loading" role="status" aria-label="Loading page">
     <span className="sr-only">Getting your next good watch ready…</span>
     <div aria-hidden="true">
