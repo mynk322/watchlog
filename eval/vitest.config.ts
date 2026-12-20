@@ -3,5 +3,5 @@ import base from "../vitest.config";
 
 export default defineConfig({
   ...base,
-  test: { ...base.test, include: ["eval/benchmark.test.ts"] },
+  test: { ...base.test, include: ["eval/benchmark.test.ts", "eval/genre-benchmark.test.ts"] },
 });
