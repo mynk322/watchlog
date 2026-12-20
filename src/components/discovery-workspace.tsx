@@ -89,6 +89,7 @@ function DiscoveryWorkspaceContent({ initialView, catalog, library, signedIn, au
   const sharedListSlugParam = initialView === "swipe" ? searchParams.get("slug") : null;
   const sharedListPayload = useMemo(() => sharedListToken ? decodeCustomListToken(sharedListToken) : null, [sharedListToken]);
   const sharedListDeck = useMemo(() => sharedListPayload ? resolveSharedListMovies(sharedListPayload, catalog) : null, [sharedListPayload, catalog]);
+  const sharedListKeys = useMemo(() => sharedListDeck ? new Set(sharedListDeck.map(movieKey)) : null, [sharedListDeck]);
   const swipeDeck = useMemo(() => initialView === "swipe" ? (sharedListDeck ?? buildSwipeDeck(catalog, rankingDay)) : [], [catalog, rankingDay, initialView, sharedListDeck]);
   const discovery = useMemo(() => discoveryShelf(allRanked, filters, rankingDay, availability, streaming.services, streaming.only, services), [allRanked, filters, rankingDay, availability, streaming, services]);
   const ranked = discovery.items;
@@ -308,15 +309,17 @@ function DiscoveryWorkspaceContent({ initialView, catalog, library, signedIn, au
     finally { setPending(false); }
   }
 
-  async function revisitSkipped() {
+  async function revisitSkipped(onlyKeys?: Set<string>) {
     if (busy) return;
     setPending(true);
     try {
-      for (const entry of entries.filter(e => e.action === "pass")) {
+      const targets = entries.filter(e => e.action === "pass" && (!onlyKeys || onlyKeys.has(movieKey(e.movie))));
+      const targetKeys = new Set(targets.map(e => movieKey(e.movie)));
+      for (const entry of targets) {
         if (signedIn && !(await syncChoice(entry.movie))) { notify("Couldn’t restore all skipped films. Please retry."); return; }
         restoreTaste(entry.movie,undefined,storageScope);
       }
-      setUndo(history => history.filter(e => !skipped.includes(movieKey(e.movie))));
+      setUndo(history => history.filter(e => !targetKeys.has(movieKey(e.movie))));
       notify("Skipped films are ready to explore again. Your ratings haven’t changed.");
     } catch { notify("Couldn’t restore skipped films. Please check device storage."); }
     finally { setPending(false); }
@@ -395,7 +398,7 @@ function DiscoveryWorkspaceContent({ initialView, catalog, library, signedIn, au
         <div className="list-swipe-banner-links"><Link href="/lists">Browse custom lists →</Link></div>
       </div>}
       <div className="together-solo-invite"><span>Picking a film with friends?</span><Link href="/swipe-together">Try Swipe Together →</Link></div>
-      <TasteDeck catalog={swipeDeck} entries={entries} onAction={action} onUndo={undoLast} busy={pending} skipped={skipped} onResetSkipped={revisitSkipped} canUndo={!!undo.length && !busy}/>
+      <TasteDeck catalog={swipeDeck} entries={entries} onAction={action} onUndo={undoLast} busy={pending} skipped={sharedListKeys ? skipped.filter(k => sharedListKeys.has(k)) : skipped} onResetSkipped={() => revisitSkipped(sharedListKeys ?? undefined)} canUndo={!!undo.length && !busy}/>
     </>}
     {initialView === "library" && <>
       <div className="page-heading"><div><p className="eyebrow">Your own little cinema</p><h1>Good films. <em>Kept close.</em></h1><p>For a quiet Tuesday. For a big night in. For you.</p></div><Link href="/#find-film" className="secondary-button"><Plus size={17}/>Find a film</Link></div>
