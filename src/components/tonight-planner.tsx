@@ -29,6 +29,7 @@ export function TonightPlanner({ entries, catalog, storageScope, ready, onDetail
   const trigger = useRef<HTMLButtonElement>(null);
   const confirmation = useRef<HTMLParagraphElement>(null);
   const choices = tonightCandidates(movies, genre, duration);
+  const pollChoices = choosing ? choices : movies;
   const unknownLength = duration !== "any" && choices.some(movie => !(movie.runtime && movie.runtime > 0));
   const choiceSummary = unknownLength ? "No confirmed runtime matches. These saved films have an unknown length."
     : choices.length ? `${choices.length} saved ${choices.length === 1 ? "film fits" : "films fit"}.` : "No saved films fit. Try any genre or any length.";
@@ -94,7 +95,7 @@ export function TonightPlanner({ entries, catalog, storageScope, ready, onDetail
       {picked && <div className="planned-film picker-result" aria-live="polite"><button className="planned-poster" onClick={() => onDetails(picked)} aria-label={`Details for ${picked.title}`}><MovieArt movie={picked}/></button><div className="planned-copy"><p className="eyebrow">Already on your list. Now it’s your night.</p><h3>{picked.title}</h3><MovieMeta movie={picked}/><button className="text-link" onClick={() => onDetails(picked)}>Take a closer look <ArrowRight size={14}/></button></div><div className="planner-schedule"><label>Make time for it<input type="datetime-local" value={when} onChange={event => setWhen(event.target.value)} required/></label><button className="primary-button" onClick={() => pin(Date.now())}><Check size={17}/>That’s my movie night</button></div></div>}
     </div>}
     {(plan || choosing) && <p className="planner-hint">Plans stay in this browser. Calendar reminders are optional; manage imported events in your calendar.</p>}
-    {movies.length > 0 && <CreateMovieNightPoll enabled={pollsEnabled} country={country} canCreate={choices.length >= 3} filmIds={() => loadTonightPollFilms(choices, country)}/>}
+    {movies.length > 0 && <CreateMovieNightPoll enabled={pollsEnabled} country={country} canCreate={pollChoices.length >= 3} filmIds={() => loadTonightPollFilms(pollChoices, country)}/>}
     {feedback && <p className="planner-feedback" role="status">{feedback}</p>}
   </section>;
 }
