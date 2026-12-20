@@ -20,7 +20,7 @@ describe("rankDiscovery", () => {
     expect(rankDiscovery([skipped, liked, unseen, outside, unseen], [feedback(skipped, "pass"), feedback(liked, "love")], "Feel-good", day))
       .toEqual([unseen]);
     expect(recommendationReason(unseen, [feedback(skipped, "pass"), feedback(liked, "love")]))
-      .toBe("Shares animation with Movie 2");
+      .toBe("Because you loved Movie 2 · Animation");
   });
 
   it("uses both preference directions while capping the prior and maintaining hard exclusions", () => {
@@ -88,5 +88,45 @@ describe("rankDiscovery", () => {
     expect(fitsMood(title, "Under 2 hours")).toBe(true);
     expect(fitsMood({ ...title, runtime: 120 }, "Under 2 hours")).toBe(false);
     expect(fitsMood(movie(2, []), "Under 2 hours")).toBe(false);
+  });
+});
+
+describe("recommendationReason", () => {
+  const pick = movie(99, ["Drama", "Comedy"]);
+  const logged = (id: number, genres: string[], reaction: "liked" | "loved", updatedAt = day): TasteEntry => ({
+    ...feedback(movie(id, genres), "love"), updatedAt,
+    watchLog: { reaction, loggedAt: updatedAt, note: "" },
+  });
+
+  it("uses the actual reaction and most distinct shared genres", () => {
+    expect(recommendationReason(pick, [
+      logged(1, ["Drama", "Drama"], "loved"),
+      logged(2, ["Comedy", "Drama"], "liked"),
+      feedback(movie(3, ["Drama", "Comedy"]), "save"),
+    ])).toBe("Because you liked Movie 2 · Comedy");
+  });
+
+  it("resolves ties by reaction, recency and movie ID, independent of input order", () => {
+    const entries = [
+      logged(1, ["Drama"], "liked", "2026-07-17"),
+      logged(2, ["Drama"], "loved", "2026-07-15"),
+      logged(5, ["Drama"], "loved", "2026-07-16T00:30:00+01:00"),
+      { movie: movie(1, ["Drama"]), action: "love" } as TasteEntry,
+      logged(4, ["Drama"], "loved"),
+      logged(3, ["Comedy"], "loved"),
+    ];
+    expect(recommendationReason(pick, entries)).toBe("Because you loved Movie 3 · Comedy");
+    expect(recommendationReason(pick, [...entries].reverse())).toBe("Because you loved Movie 3 · Comedy");
+  });
+
+  it("never cites the pick itself, non-positive feedback, or a seed without overlap", () => {
+    const fallback = "A little outside your usual orbit";
+    expect(recommendationReason(pick, [])).toBe(fallback);
+    expect(recommendationReason(pick, [
+      feedback(pick, "love"),
+      feedback(movie(1, ["Drama"]), "pass"),
+      { ...logged(2, ["Drama"], "liked"), watchLog: { reaction: "meh", loggedAt: day, note: "" } },
+      logged(3, ["Horror"], "liked"),
+    ])).toBe(fallback);
   });
 });

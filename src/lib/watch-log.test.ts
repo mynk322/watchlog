@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { STARTER_CATALOG } from "./starter-catalog";
 import { confirmedGuestImports, getTasteSnapshot, guestTasteImport, recordTaste, recordWatchLog, restoreTaste } from "./discovery-store";
-import { diaryEntries, monthlyTaste, parseWatchLog } from "./watch-log";
+import { diaryEntries, monthlyTaste, parseWatchLog, weeklyWatchStreak } from "./watch-log";
 import { parseTasteEntry } from "./discovery-validation";
 import { rankDiscovery } from "./discovery-ranking";
 import type { TasteEntry } from "./discovery-types";
@@ -127,4 +127,29 @@ it("imports a guest diary over a historical Title without discarding overlapping
   const skip: TasteEntry = { ...entry, action: "pass", watchLog: { ...entry.watchLog!, reaction: "skip" } };
   expect(guestTasteImport([skip], [movie], [])).toEqual([]);
   expect(confirmedGuestImports([skip], [])).toEqual([]);
+});
+
+it("counts UTC Monday-to-Sunday weeks and keeps the current run until a full week is missed", () => {
+  const dates = ["2026-12-27T23:59:59Z", "2027-01-04T00:30:00+01:00", "2027-01-03T23:59:59.999Z", "2027-01-05T12:00:00Z"];
+  const entries: TasteEntry[] = dates.map((loggedAt, tmdbId) => ({
+    movie: { ...movie, tmdbId }, action: "seen", updatedAt: loggedAt, watchLog: { reaction: "meh", loggedAt, note: "" },
+  }));
+  expect(weeklyWatchStreak(entries, "2027-01-03")).toEqual({ thisWeek: true, thisWeekCount: 2, activeWeeks: 2, current: 2, best: 2 });
+  expect(weeklyWatchStreak(entries, "2027-01-04")).toEqual({ thisWeek: false, thisWeekCount: 0, activeWeeks: 2, current: 2, best: 2 });
+  expect(weeklyWatchStreak(entries, "2027-01-05")).toEqual({ thisWeek: true, thisWeekCount: 1, activeWeeks: 3, current: 3, best: 3 });
+  expect(weeklyWatchStreak(entries, "2027-01-18")).toEqual({ thisWeek: false, thisWeekCount: 0, activeWeeks: 3, current: 0, best: 3 });
+});
+
+it("uses the original watch date, ignores skips and malformed logs, and handles empty diaries", () => {
+  const loggedAt = "2026-12-16T12:00:00Z";
+  const lateEdit: TasteEntry = { movie, action: "love", updatedAt: loggedAt,
+    watchLog: { reaction: "liked", loggedAt, watchedAt: "2026-12-06T12:00:00Z", note: "" } };
+  const skip: TasteEntry = { ...lateEdit, action: "pass", watchLog: { ...lateEdit.watchLog!, reaction: "skip" } };
+  const malformed: TasteEntry = { ...lateEdit, watchLog: { ...lateEdit.watchLog!, watchedAt: "invalid" } };
+  const day = "2026-12-16";
+  const empty = { thisWeek: false, thisWeekCount: 0, activeWeeks: 0, current: 0, best: 0 };
+  expect(weeklyWatchStreak([], day)).toEqual(empty);
+  expect(weeklyWatchStreak([skip, malformed, { ...lateEdit, watchLog: undefined }], day)).toEqual(empty);
+  expect(weeklyWatchStreak([lateEdit], day)).toEqual({ ...empty, activeWeeks: 1, best: 1 });
+  expect(() => weeklyWatchStreak([], "2026-02-30")).toThrow("A valid watch streak day is required.");
 });

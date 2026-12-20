@@ -34,3 +34,13 @@ it("keeps milestones after a gap and invites an empty week without inventing an 
   const week = weekInFilm([log(1, "2026-12-20T00:00:00Z", "meh", [])], "2026-12-20");
   expect(week).toMatchObject({ archetype: "The Story Collector", pickLabel: "Your latest watch" });
 });
+
+it("reports a gentle weekly watch streak independently of daily discovery visits", () => {
+  const entries = [log(1, "2026-12-13T12:00:00Z"), log(2, "2026-12-20T12:00:00Z")];
+  expect(weekInFilm(entries, "2026-12-21", ["2026-12-21"])).toMatchObject({
+    rhythm: "1-day discovery streak", watchRhythm: "2-week watch streak",
+    watchStreak: { thisWeek: false, thisWeekCount: 0, current: 2, best: 2, activeWeeks: 2 },
+  });
+  expect(weekInFilm(entries, "2026-12-28").watchRhythm).toBe("Best watch streak: 2 weeks");
+  expect(weekInFilm([], "2026-12-21").watchRhythm).toBe("Start with 1 logged watch");
+});
