@@ -1,0 +1,64 @@
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { createPoll } from "./movie-night-poll-store";
+
+const mocks = vi.hoisted(() => ({
+  query: vi.fn(), execute: vi.fn(), transaction: vi.fn(), create: vi.fn(),
+  availability: vi.fn(), details: vi.fn(),
+}));
+vi.mock("./prisma", () => ({
+  prisma: {
+    $queryRaw: mocks.query, $executeRaw: mocks.execute, $transaction: mocks.transaction,
+    movieNightPoll: { create: mocks.create },
+  },
+}));
+vi.mock("./tmdb-watch-providers", () => ({ getWatchAvailability: mocks.availability }));
+vi.mock("./tmdb", () => ({ getListItemDetails: mocks.details }));
+
+const input = { country: "IN" as const, filmIds: [1, 2, 3], title: null };
+const address = "192.0.2.19";
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  vi.stubEnv("TMDB_API_KEY", "fixture-secret");
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date("2026-12-20T12:05:00Z"));
+  mocks.query.mockResolvedValue([{ count: 1 }]);
+});
+afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); });
+
+it("limits the client before any provider requests and fails closed on counter errors", async () => {
+  mocks.query.mockResolvedValueOnce([]);
+  expect(await createPoll(input, address)).toEqual({ status: "limited" });
+  mocks.query.mockRejectedValueOnce(new Error("database down"));
+  await expect(createPoll(input, address)).rejects.toThrow("database down");
+  expect(mocks.availability).not.toHaveBeenCalled();
+  expect(mocks.create).not.toHaveBeenCalled();
+});
+
+it("rotates the hashed client key by window and does not charge the global budget for unconfirmed shortlists", async () => {
+  mocks.availability.mockResolvedValue({ status: "unavailable", link: null });
+  expect(await createPoll(input, address)).toEqual({ status: "not-enough" });
+  await createPoll(input, address);
+  vi.advanceTimersByTime(10 * 60_000);
+  await createPoll(input, address);
+  const keys = mocks.query.mock.calls.map(([, key]) => key);
+  expect(keys).toHaveLength(3);
+  expect(keys[0]).toMatch(/^poll:create-client:[0-9a-f]{64}:\d+$/);
+  expect(keys[0]).toBe(keys[1]);
+  expect(keys[0].split(":")[2]).not.toBe(keys[2].split(":")[2]);
+  expect(mocks.create).not.toHaveBeenCalled();
+});
+
+it("charges the global budget for a verified shortlist before writing the poll", async () => {
+  mocks.availability.mockResolvedValue({
+    status: "available", link: "https://www.themoviedb.org/movie/1/watch",
+    subscription: [], free: [{ id: 1, name: "Provider" }], ads: [], rent: [], buy: [],
+  });
+  mocks.details.mockImplementation(async tmdbId => ({ tmdbId, title: "A film" }));
+  mocks.query.mockResolvedValueOnce([{ count: 1 }]).mockResolvedValueOnce([]);
+  expect(await createPoll(input, address)).toEqual({ status: "limited" });
+  expect(mocks.query.mock.calls.map(([, key]) => key)).toEqual([
+    expect.stringMatching(/^poll:create-client:/), expect.stringMatching(/^poll:create:\d+$/),
+  ]);
+  expect(mocks.create).not.toHaveBeenCalled();
+});
