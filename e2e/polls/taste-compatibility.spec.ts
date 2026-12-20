@@ -61,6 +61,11 @@ for (const [width, height] of [[320, 720], [390, 844], [1280, 900]]) {
       await expect(resultHeading).toBeFocused();
       expect(await guest.evaluate(() => window.scrollY)).toBe(0);
       await expect(guest.getByText("100%", { exact: true })).toBeVisible();
+      await guest.getByRole("button", { name: "Undo last choice" }).click();
+      await expect(guest.getByText("Film 5 of 5", { exact: true })).toBeVisible();
+      await guest.getByRole("button", { name: /Haven’t seen it/ }).click();
+      await expect(resultHeading).toBeFocused();
+      await expect(guest.getByText("100%", { exact: true })).toBeVisible();
       expect(await guest.evaluate(() => localStorage.getItem("watchlog:taste:v1"))).toBeNull();
       const picks = guest.getByRole("button", { name: /^Details for / });
       await expect(picks).toHaveCount(3);
