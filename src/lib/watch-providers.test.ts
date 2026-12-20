@@ -1,7 +1,7 @@
 import { expect, it } from "vitest";
 import { movieKey } from "./discovery-types";
 import { STARTER_CATALOG } from "./starter-catalog";
-import { collapseProviderChannels, matchesServices, preferStreaming, type WatchAvailability } from "./watch-providers";
+import { collapseProviderVariants, matchesServices, preferStreaming, type WatchAvailability } from "./watch-providers";
 import { parseStreamingPreferences, validStreamingPreferences } from "./streaming-preferences";
 
 const offer: WatchAvailability = { status: "available", link: null, subscription: [], free: [], ads: [], rent: [], buy: [] };
@@ -34,8 +34,32 @@ it("collapses channel variants in display order, retaining the first provider's 
     first, { id: 561, name: "Lionsgate Play" }, { id: 5610, name: " LIONSGATE PLAY Amazon Channel " },
     { id: 5611, name: "Lionsgate Play Roku Premium Channel" }, { id: 999, name: "The Roku Channel" }, service,
   ];
-  expect(collapseProviderChannels(providers)).toEqual([{ ...first, name: "Lionsgate Play" }, providers[4], service]);
+  expect(collapseProviderVariants(providers)).toEqual([{ ...first, name: "Lionsgate Play" }, providers[4], service]);
   expect(providers[0].name).toBe("Lionsgate Play Apple TV Channel");
+});
+
+it("collapses verified plan tiers without confusing separate streaming services and free offers", () => {
+  const providers = [
+    { id: 1796, name: "Netflix Standard with Ads" }, service, { id: 337, name: "Disney Plus" },
+    { id: 257, name: "fuboTV" }, { id: 2303, name: "Paramount Plus Premium" },
+    { id: 2616, name: "Paramount Plus Essential" }, { id: 2100, name: "Amazon Prime Video with Ads" },
+    { id: 9, name: "Amazon Prime Video" }, { id: 613, name: "Amazon Prime Video Free with Ads" },
+    { id: 386, name: "Peacock Premium" }, { id: 387, name: "Peacock Premium Plus" },
+    { id: 188, name: "YouTube Premium" }, { id: 192, name: "YouTube" }, { id: 9000, name: "fubo" },
+  ];
+  expect(collapseProviderVariants(providers)).toEqual([
+    { id: 1796, name: "Netflix" }, providers[2], providers[3], { id: 2303, name: "Paramount+" },
+    { id: 2100, name: "Amazon Prime Video" }, providers[8], { id: 386, name: "Peacock" }, providers[11], providers[12],
+  ]);
+});
+
+it("matches a service and its subscription tier in both directions but not a separate free offering", () => {
+  const adsTier = { id: 1796, name: "Netflix Standard with Ads" };
+  const prime = { id: 9, name: "Amazon Prime Video" };
+  const freePrime = { id: 613, name: "Amazon Prime Video Free with Ads" };
+  expect(matchesServices({ ...offer, subscription: [adsTier] }, [service.id], [service])).toBe(true);
+  expect(matchesServices({ ...offer, subscription: [service] }, [adsTier.id], [adsTier])).toBe(true);
+  expect(matchesServices({ ...offer, ads: [freePrime] }, [prime.id], [prime])).toBe(false);
 });
 
 it("matches a selected service with a channel-only offer and a selected channel with a base-only offer", () => {

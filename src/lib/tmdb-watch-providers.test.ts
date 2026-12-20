@@ -81,6 +81,19 @@ it("keeps saved channel IDs matchable without showing channel variants in the pi
   expect(matchesServices(await getWatchAvailability(405, "MOVIE", "AU"), preferences.services, services)).toBe(true);
 });
 
+it("keeps saved tier IDs matchable without adding tiers or free offers to the picker", async () => {
+  vi.stubEnv("TMDB_API_KEY", "unit-test-placeholder");
+  const base = { provider_id: 8, provider_name: "Netflix" };
+  const tier = { provider_id: 1796, provider_name: "Netflix Standard with Ads" };
+  const prime = { provider_id: 9, provider_name: "Amazon Prime Video" };
+  const freePrime = { provider_id: 613, provider_name: "Amazon Prime Video Free with Ads" };
+  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ results: [base, tier, prime, freePrime] })));
+  const { services } = await getWatchServices("US");
+  expect(services).toEqual([{ id: 8, name: "Netflix", channelIds: [1796] }, { id: 9, name: "Amazon Prime Video" }]);
+  expect(validStreamingPreferences({ country: "US", services: [1796, 613], only: true }, services))
+    .toEqual({ country: "US", services: [8], only: true });
+});
+
 it("refreshes from upstream after 24 hours without renewing stale Next cache data", async () => {
   vi.stubEnv("TMDB_API_KEY", "unit-test-placeholder");
   const clock = vi.spyOn(Date, "now").mockReturnValue(1000);

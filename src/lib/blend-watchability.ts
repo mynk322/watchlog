@@ -1,7 +1,7 @@
 import { diverseBlendPicks } from "./blend-diversity";
 import { movieKey, type DiscoveryMovie } from "./discovery-types";
 import { loadProviderItems } from "./provider-lookup";
-import { collapseProviderChannels, type WatchAvailability, type WatchCountry } from "./watch-providers";
+import { collapseProviderVariants, type WatchAvailability, type WatchCountry } from "./watch-providers";
 
 export function homeWatchOffers(item?: WatchAvailability) {
   // A successful lookup alone is not an offer. Unknown, empty, or unlinked data fails closed.
@@ -13,7 +13,7 @@ export function homeWatchOffers(item?: WatchAvailability) {
     { label: "Rent", providers: item.rent },
     { label: "Buy", providers: item.buy },
   ].filter(group => Array.isArray(group.providers) && group.providers.length > 0)
-    .map(group => ({ ...group, providers: collapseProviderChannels(group.providers) }));
+    .map(group => ({ ...group, providers: collapseProviderVariants(group.providers) }));
 }
 
 export function watchableBlendPicks(ranked: DiscoveryMovie[], availability: Record<string, WatchAvailability>) {
