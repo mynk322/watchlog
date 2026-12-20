@@ -11,7 +11,7 @@ REC_EVAL_TEMPORAL_SHARED=1 REC_EVAL_MODE=temporal bash eval/run.sh
 REC_EVAL_TEMPORAL_SHARED=1 REC_EVAL_MODE=temporal-cold bash eval/run.sh
 ```
 
-This downloads GroupLens's [MovieLens latest-small](https://grouplens.org/datasets/movielens/latest/) archive (the September 2018 snapshot, pinned by SHA-256), starts a new local Postgres instance, migrates it, and removes it on exit. If the download is unavailable, put that archive in `eval/.data/ml-latest-small.zip` and rerun. Downloaded and prepared data are ignored by Git. No Watchlog, Clerk, or TMDB credentials are needed. Use the dataset subject to the terms in its included README.
+This downloads GroupLens's [MovieLens latest-small](https://grouplens.org/datasets/movielens/latest/) archive (the September 2018 snapshot, pinned by SHA-256), starts a new local Postgres instance, migrates it, and removes it on exit. If the download is unavailable, put that archive in `eval/.data/ml-latest-small.zip` and rerun. Downloaded and prepared data are ignored by Git. No Watchlog, Clerk, or TMDB credentials are needed; the evaluation makes no live API requests. Use the dataset subject to the terms in its included README.
 
 ## What gets tested
 
@@ -20,7 +20,15 @@ This downloads GroupLens's [MovieLens latest-small](https://grouplens.org/datase
 - By default (`warm`), the harness inserts liked titles from MovieLens users outside the scoring cohort (even peer IDs as watched ratings, odd peer IDs as swipe loves), then builds the real app's co-like snapshot before replaying any scored user. `cold` builds an empty snapshot so every scored account uses the TMDB fallback with no peer signal. No MovieLens data is used in the shipped ranker.
 - `temporal` freezes peers, popularity, and candidate availability at January 1, 2011 UTC. For each scored account, it withholds the last quarter of likes by timestamp (holding out the entire boundary timestamp on a tie). It selects 200 accounts with at least nine preceding likes and three later likes for pre-snapshot releases, with each holdout beginning on or after the peer cutoff. The account's own history can extend past the peer snapshot, but never into its holdout. Recall and NDCG still count all later likes, including unavailable releases.
 - `temporal-cold` uses the same cohort, labels and frozen popularity statistics but no peer co-likes. Set `REC_EVAL_TEMPORAL_SHARED=1` in both modes to rerun the original shared January 1, 2017 cutoff (24 accounts). The temporal audit overlays historical availability and votes on the server-loaded catalog, including editorial titles, and reports the unfiltered score and unavailable exposures separately. Match `cohortHash` before comparing warm and cold; the hit masks are in identical account order for paired comparisons.
-- The temporal audit also counts held-out titles present in the eligible candidate pool before ranking. The supplementary Romance-affinity cohort uses the same scored accounts, including those who loved at least five Romance films and whose preceding likes were at least 30% Romance. Its audit separates held-out Romance title availability, candidate retrieval, and top-ten hits; its recommendation metrics still score all held-out likes for those accounts.
+- The temporal audit also counts held-out titles present in the eligible candidate pool before ranking. The Romance- and Horror-affinity reports use accounts with at least five training likes and at least 30% of training likes in the genre. They score all held-out likes for those accounts and give 95% Wilson intervals. The separate Romance audit also reports title availability and retrieval.
+
+### Offline vote-count fixture
+
+`tmdb-vote-counts.json` contains only movie IDs and public vote counts from TMDB's film discovery API, captured on December 20, 2026 for non-adult films with primary release dates through 2018 and at least 500 votes. A missing ID means no evidence it meets the floor, not an observed count of zero. Fixture list and detail responses use the snapshot; the real application applies release, rating, and vote-count eligibility. The audit distinguishes fixture titles without 500-vote evidence from unseen shelf candidates that fail **only** that floor (after server candidate retrieval).
+
+Counts are present-day evidence even in the temporal replay, because we do not have a 2011 TMDB vote snapshot. Release availability, peers, and MovieLens popularity are still frozen historically. Treat the result as a retrospective replay with today's eligibility evidence, not a historical estimate of which films would have passed the floor in 2011.
+
+To refresh deliberately, inject the read-only `TMDB_READ_TOKEN` and run `node eval/capture-vote-counts.mjs YYYY-MM-DD`. The command writes an ID-to-count JSON object to stdout and reuses its dated gitignored page cache. It uses only serial GETs with at least 350 ms between requests, stops on errors and caps the capture at 350 pages. The ordinary benchmark never runs this command.
 
 ### Budgeted live TMDB candidate audit
 
@@ -28,7 +36,7 @@ Run `REC_EVAL_MODE=cold REC_EVAL_TMDB_SOURCE=matched-fixture bash eval/run.sh` a
 
 The live audit uses only allowlisted TMDB GETs, serially with at least 350 ms between requests, with a 220-request cache budget. Responses are stored in gitignored `eval/.data/tmdb-live-v1/` so reruns on the same checkout reuse the snapshot without new reads. Do not run the live audit concurrently or delete the cache to rerun it. It never writes the token to disk or uses it for normal app configuration. The `TMDB source audit` line includes the cohort hash, transport counts, mapped top-ten exposures, and tag agreement against MovieLens.
 
-Initial matched audit (50 accounts; 214 live GETs):
+Historical matched audit before the 500-vote eligibility filter (50 accounts; 214 live GETs):
 
 | Candidate source | Hit@10 | NDCG@10 | Recall@20 | Overlap with popularity@10 |
 | --- | ---: | ---: | ---: | ---: |
@@ -42,7 +50,7 @@ Add `REC_EVAL_LIVE_QUALITY=1` to the live command to compare Watchlog's top ten 
 
 The label-free consensus proxy counts picks that appear on the first recommendations page for both sampled liked seeds. Similar-title lists are not counted as consensus. This is agreement with a source already in the candidate pool, not an independent human judgment. Separately, the report counts held-out hits among MovieLens-mapped picks as a lower bound: a mapped title without a held-out like is not necessarily a bad recommendation.
 
-Cached live comparison (50 accounts; 500 slots per list; zero new reads):
+Historical cached live comparison before the eligibility filter (50 accounts; 500 slots per list; zero new reads):
 
 | Top-ten metric | Watchlog | TMDB weekly trending |
 | --- | ---: | ---: |
@@ -64,7 +72,7 @@ bash eval/tune-blend.sh tune
 bash eval/tune-blend.sh validate
 ```
 
-Capture replays all four modes in disposable Postgres, then saves their fixed candidate pools, inputs and shipped top tens under the gitignored `eval/.data/blend-v1/` directory. It uses the 200 chronological accounts for both split styles; standard mode still uses random held-out likes, but excludes the exact same 200 users from its peer data. Accounts are stratified by their temporal training's dominant genre, ordered within strata by stable ID hash, then alternated into disjoint 100/100 splits. This makes standard results here non-comparable to the benchmark's separately sampled standard results. Candidate retrieval is not tuned.
+Capture replays all four modes in disposable Postgres, then saves their fixed candidate pools, inputs and shipped **core ranker** top tens (before the Discover shelf eligibility filter and reranking) under the gitignored `eval/.data/blend-v1/` directory. It uses the 200 chronological accounts for both split styles; standard mode still uses random held-out likes, but excludes the exact same 200 users from its peer data. Accounts are stratified by their temporal training's dominant genre, ordered within strata by stable ID hash, then alternated into disjoint 100/100 splits. This makes standard results here non-comparable to the benchmark's separately sampled standard results. Candidate retrieval is not tuned.
 
 The tune phase opens only tune files. It runs two deterministic coordinate sweeps, starting from shipped weights and maximizing the mean of temporal warm and cold NDCG@10. Standard warm and cold hit@10 must both match or beat their tune baselines; ties keep the current choice. The locked weights and split fingerprint are saved in `chosen.json`. TMDB credit metadata is absent offline, so director and cast weights stay at zero; dislike weight stays fixed because this replay contains only positive entries. Keyword affinity uses normalized MovieLens tags from non-cohort users and, in the temporal replay, tags added before the frozen snapshot. No live credentials or calls are needed.
 
@@ -98,7 +106,8 @@ The report compares the previously locked blend with shipped and popularity rank
 
 The frozen 32M draw contained 100 distinct accounts (60 Romance, 40 Horror). The locked blend held or improved standard hit@10, but failed the specialty gate: temporal-warm Horror NDCG@10 fell from 6.53% to 5.56% (95% paired interval −2.01 to −0.18 percentage points); temporal-cold Romance fell from 5.57% to 4.45% (−2.32 to −0.05 points). Keep the shipped weights.
 - `api` runs the real server aggregation. Where co-likes have insufficient support, the fallback uses **offline TMDB fixture candidates**, sorted by genre overlap and year proximity, with popularity ties. The result is repeatable, but it does not measure actual TMDB candidate quality.
-- `full` passes the app's real server-loaded candidate list to the app's client ranker under the same fixture; `starter` runs that ranker over just its real editorial starter catalog. Both use the test users' known likes and a fixed day. `popular` is most-liked unseen across the mapped MovieLens catalog; `starterPopular` limits that same baseline to the editorial catalog. In particular, `api` and `popular` use different candidate retrieval, so their differences are not just attributable to ranking.
+- `full` runs the app's server-loaded candidate list through the production default Discover shelf, including its eligibility gate and reranking; `starter` applies the same shelf to just the editorial starter catalog. Both use the test users' known likes and a fixed day. `popular` is most-liked unseen across the mapped MovieLens catalog; `starterPopular` limits that baseline to the editorial catalog.
+- `trending` is a MovieLens proxy, not TMDB weekly trending: unseen titles with the most peer likes in the seven days before the cutoff (latest peer-like timestamp for the standard modes), with ties and remaining slots filled by all-time popularity. The fixture's TMDB trending endpoint separately continues to serve the stable popularity list. The popularity and trending baselines use the full mapped catalog within each mode's availability rules and do not apply the app's additional vote floor, so this is an end-to-end shelf comparison, not a reranking ablation.
 - Metrics are per-user macro averages: hit rate, precision, binary NDCG, genre match, and known-dislike rate at 10, plus recall at 20. Missing slots count as no hits. Genre match is overlap with any of the three most-liked training genres, independently of the loader's metadata omissions. Coverage is the fraction of the **full mapped catalog** exposed in the top 20 across all 200 accounts, including for the restricted starter runs. Missing ratings are unknown, not dislikes; the known-dislike column only counts explicit ratings of 2 or lower.
 - At 10, genre diversity is mean pairwise Jaccard distance between known genre sets; novelty is mean rank among mapped titles in the training popularity chart (higher is less popular). Popular overlap compares each list with that user's unseen popularity top 10; pairwise Jaccard compares top-ten lists between accounts (lower is less repetition).
 - The dominant-genre breakdown reports hit rate, NDCG, popular overlap, and the fraction of top-ten titles carrying that genre. Romance is not a dedicated rom-com cohort; see the separate guest replay.
