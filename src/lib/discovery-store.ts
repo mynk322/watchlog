@@ -63,6 +63,9 @@ export function backfillSavedRuntime(saved: TasteEntry, runtime: number, scope?:
 export function recordWatchLog(movie: DiscoveryMovie, reaction: WatchReaction, note = "", scope?: string, accountEntry?: TasteEntry) {
   const entries = getTasteSnapshot(scope);
   const previous = entries.find(e => movieKey(e.movie) === movieKey(movie));
+  // Frozen daily picks may predate the runtime fetched when saving a film.
+  const knownRuntime = accountEntry?.movie.runtime || previous?.movie.runtime;
+  if (!(movie.runtime && movie.runtime > 0) && knownRuntime && knownRuntime > 0) movie = { ...movie, runtime: knownRuntime };
   const updatedAt = new Date().toISOString();
   const previousLog = accountEntry?.watchLog ?? previous?.watchLog;
   const watchedAt = previousLog?.watchedAt ?? (previousLog && previousLog.reaction !== "skip" ? previousLog.loggedAt : reaction !== "skip" ? updatedAt : undefined);

@@ -5,6 +5,7 @@ import { diaryEntries, monthlyTaste, parseWatchLog } from "./watch-log";
 import { parseTasteEntry } from "./discovery-validation";
 import { rankDiscovery } from "./discovery-ranking";
 import type { TasteEntry } from "./discovery-types";
+import { movieNightCalendar } from "./tonight-plan";
 
 const movie = STARTER_CATALOG[0];
 beforeEach(() => {
@@ -13,6 +14,17 @@ beforeEach(() => {
   vi.stubGlobal("window", new EventTarget());
 });
 afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
+
+it("keeps a saved runtime when logging a frozen daily pick, including account-only metadata", () => {
+  const frozen = { ...movie, runtime: null };
+  const { entry: saved } = recordTaste({ ...movie, runtime: 91 }, "save");
+  recordWatchLog(frozen, "skip");
+  const logged = getTasteSnapshot()[0];
+  const plan = { id: "night", movieKey: `${movie.tmdbId}:MOVIE`, startsAt: "2026-12-20T19:30:00Z" };
+  expect(movieNightCalendar(plan, logged.movie, "https://watchlog.example")).toContain("DTEND:20261220T210100Z");
+  expect(recordWatchLog(frozen, "liked", "", "alice", saved).entry.movie.runtime).toBe(91);
+  expect(recordWatchLog({ ...movie, runtime: 94 }, "meh").entry.movie.runtime).toBe(94);
+});
 
 it("logs over a watchlist entry in the same guest store and updates picks immediately", () => {
   recordTaste(movie, "save");
