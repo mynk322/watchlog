@@ -108,7 +108,28 @@ describe("custom-list-share", () => {
     expect(token!.length).toBeLessThanOrEqual(MAX_LIST_TOKEN_LENGTH);
     const decoded = decodeCustomListToken(token);
     expect(decoded).not.toBeNull();
-    expect(decoded!.films.length).toBeLessThanOrEqual(MAX_SHARED_LIST_MOVIES);
+    expect(decoded!.films).toHaveLength(MAX_SHARED_LIST_MOVIES);
+
+    const multibyteExternal: DiscoveryMovie[] = Array.from({ length: MAX_SHARED_LIST_MOVIES }, (_, i) => ({
+      tmdbId: 8000000 + i,
+      mediaType: "MOVIE",
+      title: `🎬`.repeat(40) + ` ${i}`,
+      releaseYear: 2024,
+      posterUrl: null,
+      backdropUrl: null,
+      overview: "",
+      genres: [],
+      runtime: null,
+      voteAverage: 7.5,
+    }));
+    const multibyteToken = encodeCustomListToken({
+      name: "🎬".repeat(60),
+      description: "🍿".repeat(160),
+      movies: multibyteExternal,
+    });
+    expect(multibyteToken).toBeTruthy();
+    expect(multibyteToken!.length).toBeLessThanOrEqual(MAX_LIST_TOKEN_LENGTH);
+    expect(decodeCustomListToken(multibyteToken)!.films).toHaveLength(MAX_SHARED_LIST_MOVIES);
   });
 
   it("rejects empty or invalid inputs when encoding", () => {

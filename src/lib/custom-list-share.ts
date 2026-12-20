@@ -111,7 +111,7 @@ export function encodeCustomListToken(input: {
       ...(description ? { b: description } : {}),
       m: films.map((movie): WireFilm => {
         const code = movie.mediaType === "TV" ? "T" : "M";
-        if (STARTER_KEYS.has(movieKey(movie))) return [movie.tmdbId, code];
+        if (titleLimit === 0 || STARTER_KEYS.has(movieKey(movie))) return [movie.tmdbId, code];
         const fallbackTitle = cleanListText(movie.title, titleLimit);
         return fallbackTitle ? [movie.tmdbId, code, fallbackTitle] : [movie.tmdbId, code];
       }),
@@ -119,14 +119,8 @@ export function encodeCustomListToken(input: {
     return toBase64Url(JSON.stringify(wire));
   };
 
-  for (const titleLimit of [MAX_FALLBACK_TITLE, 40, 24]) {
+  for (const titleLimit of [MAX_FALLBACK_TITLE, 40, 24, 12, 0]) {
     const token = buildToken(unique, titleLimit);
-    if (token.length <= MAX_LIST_TOKEN_LENGTH) return token;
-  }
-
-  // Last resort: progressively trim film count to guarantee a bounded URL payload.
-  for (let count = unique.length - 1; count >= MIN_SHARED_LIST_MOVIES; count--) {
-    const token = buildToken(unique.slice(0, count), 24);
     if (token.length <= MAX_LIST_TOKEN_LENGTH) return token;
   }
 
