@@ -6,6 +6,15 @@ import {
 import { BLEND_DIR, BLEND_MODES, readBlendSnapshots, type BlendMode, type BlendSnapshot } from "./blend-snapshot";
 import { COHORT_GENRES } from "./blend-cohort";
 
+const BASE_BLEND: DiscoveryBlend = {
+  ...DISCOVERY_BLEND,
+  director: 0,
+  cast: 0,
+  keyword: 0,
+  language: 0,
+  runtime: 0,
+};
+
 const LOCKED_BLEND: DiscoveryBlend = {
   warmPopularity: 0.70, warmQuality: 0.12, warmGenre: 0.38, coLike: 0.95,
   coldPopularity: 0.95, coldConfidenceDiscount: 0.30, coldQuality: 0.20, coldGenre: 0.30,
@@ -62,7 +71,9 @@ function prepare({ day, keywords, rows }: BlendSnapshot) {
     };
     const pick = (weights: DiscoveryBlend) => rankPreparedDiscovery(features, weights, 10)
       .map(({ tmdbId, mediaType }) => mediaType === "MOVIE" ? tmdbId : -tmdbId);
-    if (pick(DISCOVERY_BLEND).join(",") !== shipped.join(",")) throw new Error(`Shipped ranking parity failed for ${id}`);
+    const replayShipped = rankPreparedDiscovery(prepareDiscoveryRanking(catalog, entries, "For you", day), DISCOVERY_BLEND, 10)
+      .map(({ tmdbId, mediaType }) => mediaType === "MOVIE" ? tmdbId : -tmdbId);
+    if (replayShipped.join(",") !== shipped.join(",")) throw new Error(`Shipped ranking parity failed for ${id}`);
     const affinity = (genre: string) => {
       const matches = loves.filter(({ genres }) => genres.includes(genre)).length;
       return matches >= 5 && matches / loves.length >= 0.3;
@@ -147,7 +158,7 @@ export async function tuneBlend() {
     const temporalCold = metric("temporal-cold");
     return { objective: (temporal.ndcg + temporalCold.ndcg) / 2, warm, cold, temporal, temporalCold };
   };
-  let weights = { ...DISCOVERY_BLEND };
+  let weights = { ...BASE_BLEND };
   const baseline = objective(weights)!;
   let selected = baseline;
   let evaluated = 1;
@@ -155,7 +166,7 @@ export async function tuneBlend() {
   for (let pass = 0; pass < rounds; pass++) {
     for (const [key, values] of Object.entries(SEARCH_VALUES) as [keyof DiscoveryBlend, number[]][]) {
       const origin = weights;
-      for (const value of [...new Set([DISCOVERY_BLEND[key], ...values])]) {
+      for (const value of [...new Set([BASE_BLEND[key], ...values])]) {
         const candidate = { ...origin, [key]: value };
         const signature = JSON.stringify(candidate);
         if (tried.has(signature)) continue;
