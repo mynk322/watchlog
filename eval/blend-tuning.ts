@@ -149,18 +149,22 @@ export async function tuneBlend() {
     warm: mean(prepared.warm.map(({ shipped }) => shipped)).hit,
     cold: mean(prepared.cold.map(({ shipped }) => shipped)).hit,
   };
-  const objective = (weights: DiscoveryBlend) => {
+  const evaluate = (weights: DiscoveryBlend) => {
     const metric = (mode: BlendMode) => mean(prepared[mode].map((row) => row.score(row.pick(weights))));
     const warm = metric("warm");
     const cold = metric("cold");
-    if (warm.hit < gates.warm || cold.hit < gates.cold) return null;
     const temporal = metric("temporal");
     const temporalCold = metric("temporal-cold");
     return { objective: (temporal.ndcg + temporalCold.ndcg) / 2, warm, cold, temporal, temporalCold };
   };
+  const objective = (weights: DiscoveryBlend) => {
+    const result = evaluate(weights);
+    if (result.warm.hit < gates.warm || result.cold.hit < gates.cold) return null;
+    return result;
+  };
   let weights = { ...BASE_BLEND };
-  const baseline = objective(weights)!;
-  let selected = baseline;
+  const baseline = evaluate(weights);
+  let selected = objective(weights);
   let evaluated = 1;
   const tried = new Set([JSON.stringify(weights)]);
   for (let pass = 0; pass < rounds; pass++) {
@@ -173,13 +177,14 @@ export async function tuneBlend() {
         tried.add(signature);
         const result = objective(candidate);
         evaluated++;
-        if (result && result.objective > selected.objective + EPSILON) {
+        if (result && (!selected || result.objective > selected.objective + EPSILON)) {
           weights = candidate;
           selected = result;
         }
       }
     }
   }
+  if (!selected) throw new Error("No candidate blend met the shipped warm/cold hit-rate gate");
   const report = { ids, splitHash: splitHash(ids), evaluated, weights, baseline, selected };
   await writeFile(CHOICE_FILE, JSON.stringify(report, null, 2) + "\n");
   return { ...report, ids: undefined };
