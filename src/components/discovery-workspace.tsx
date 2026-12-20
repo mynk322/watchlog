@@ -205,7 +205,7 @@ function DiscoveryWorkspaceContent({ initialView, catalog, library, signedIn, au
     // not save the different film that just moved underneath the finger.
     // Keyboard activation has detail=0 and is never suppressed.
     if (event.detail > 0) {
-      const at = performance.now();
+      const at = event.timeStamp;
       const previous = lastSaveTap.current;
       if (previous && at - previous.at < 500 && Math.hypot(event.clientX - previous.x, event.clientY - previous.y) < 24) return;
       lastSaveTap.current = { x: event.clientX, y: event.clientY, at };
