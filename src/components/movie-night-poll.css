@@ -1,0 +1,20 @@
+.poll-page { width: min(100%, 640px); margin: 0 auto; padding: 24px 16px 52px; display: grid; gap: 18px; overflow-wrap: anywhere; }
+.poll-page h1 { margin: 6px 0; font-size: clamp(1.75rem, 7vw, 2.6rem); font-weight: 750; line-height: 1.15; }
+.poll-page h2, .poll-page h3, .poll-create h3 { font-size: 1.05rem; font-weight: 700; }
+.poll-note, .poll-page header > p:not(.eyebrow) { color: var(--muted); font-size: .875rem; }
+.poll-create, .poll-winner { display: grid; gap: 9px; margin-block: 10px; padding: 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+.poll-winner { margin: 0; background: var(--accent-soft); }
+.poll-create label, .poll-share label { display: grid; min-width: 0; gap: 4px; font-size: .875rem; }
+.poll-create input, .poll-share input { width: 100%; min-width: 0; min-height: 42px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px; background: var(--background); font-size: 16px; }
+.poll-create .primary-button, .poll-page > .secondary-button { justify-self: start; max-width: 100%; white-space: normal; text-align: start; }
+.poll-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+.poll-actions .text-link { min-height: 44px; }
+.poll-choices { display: grid; gap: 8px; margin-top: 10px; }
+.poll-choices li { display: grid; gap: 8px; padding: 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+.poll-votes { display: flex; flex-wrap: wrap; gap: 8px; }
+.poll-votes button { display: inline-flex; align-items: center; gap: 5px; min-height: 44px; padding: 4px 8px; border: 1px solid var(--border); border-radius: 8px; font-size: .875rem; }
+.poll-votes button[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); }
+.poll-votes button span { font-variant-numeric: tabular-nums; font-weight: 700; }
+.poll-share { display: grid; align-items: end; gap: 8px; }
+.poll-share .secondary-button { min-height: 44px; justify-self: start; }
+@media (min-width: 480px) { .poll-share { grid-template-columns: minmax(0, 1fr) auto; } }
