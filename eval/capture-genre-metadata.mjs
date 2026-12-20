@@ -3,6 +3,7 @@ import { setTimeout } from "node:timers/promises";
 
 const root = "eval/.data";
 const cache = `${root}/tmdb-genre-v1`;
+const refresh = process.argv.includes("--refresh");
 const { movies, stats } = JSON.parse(await readFile(`${root}/genre-v1-peers.json`, "utf8"));
 const voteCounts = JSON.parse(await readFile("eval/tmdb-vote-counts.json", "utf8"));
 const genres = ["Horror", "Romance", "Thriller", "Science Fiction", "Comedy", "Drama"];
@@ -21,7 +22,7 @@ await mkdir(cache, { recursive: true, mode: 0o700 });
 const records = {};
 for (const id of ids) {
   const file = `${cache}/${id}.json`;
-  const saved = await readFile(file, "utf8").catch(error => {
+  const saved = refresh ? null : await readFile(file, "utf8").catch(error => {
     if (error.code !== "ENOENT") throw error;
     return null;
   });
@@ -30,7 +31,7 @@ for (const id of ids) {
     continue;
   }
   const token = process.env.TMDB_READ_TOKEN;
-  if (!token || token.startsWith("secret:")) throw new Error("Metadata cache misses need TMDB_READ_TOKEN");
+  if (!token || token.startsWith("secret:")) throw new Error("Metadata refresh and cache misses need TMDB_READ_TOKEN");
   const url = new URL(`https://api.themoviedb.org/3/movie/${id}`);
   url.searchParams.set("append_to_response", "credits,keywords");
   const response = await fetch(url, {
@@ -45,7 +46,7 @@ for (const id of ids) {
     cast: body.credits.cast.slice(0, 8).map(person => person.id),
     keywords: body.keywords.keywords.map(({ name }) => name.trim().toLowerCase()).filter(Boolean),
   };
-  await writeFile(file, JSON.stringify(record), { flag: "wx", mode: 0o600 });
+  await writeFile(file, JSON.stringify(record), { flag: refresh ? "w" : "wx", mode: 0o600 });
   records[id] = record;
   await setTimeout(350);
 }

@@ -1,5 +1,9 @@
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { expect, test } from "vitest";
 import {
   createGenreRankers, GENRES, historySignals, HYBRIDS, MODES, scoreTop10,
@@ -67,6 +71,37 @@ test("gates use paired intervals, require both wins and reject secondary shipped
   expect(gateCohort(summarizeCohort([row], "prior")).pass).toBe(true);
   row.trending = metrics(0.5, 0);
   expect(gateCohort(summarizeCohort([row], "prior")).pass).toBe(false);
+});
+
+test("reuses cached credits unless metadata refresh is explicit", () => {
+  const cwd = mkdtempSync(join(tmpdir(), "watchlog-genre-metadata-"));
+  const capture = fileURLToPath(new URL("./capture-genre-metadata.mjs", import.meta.url));
+  const mock = `globalThis.fetch = async (url) => {
+    if (url.href !== "https://api.themoviedb.org/3/movie/11?append_to_response=credits%2Ckeywords") {
+      throw new Error("Unexpected metadata request");
+    }
+    return Response.json({ id: 11, credits: { crew: [{ id: 10, job: "Director" }], cast: [{ id: 20 }] },
+      keywords: { keywords: [{ name: " Fresh " }] } });
+  };`;
+  const preload = `data:text/javascript,${encodeURIComponent(mock)}`;
+  const run = (...args: string[]) => JSON.parse(execFileSync(process.execPath, ["--import", preload, capture, ...args], {
+    cwd, encoding: "utf8", env: { NODE_ENV: "test", TMDB_READ_TOKEN: "offline-fixture" },
+  }));
+  try {
+    mkdirSync(join(cwd, root, "tmdb-genre-v1"), { recursive: true });
+    writeFileSync(join(cwd, root, "genre-v1-peers.json"), JSON.stringify({
+      movies: { 11: ["Fixture", 2000, ["Horror"]] }, stats: { 11: [10, 40, 8, 1] },
+    }));
+    writeFileSync(join(cwd, "eval/tmdb-vote-counts.json"), JSON.stringify({ 11: 500 }));
+    const old = { directors: [1], cast: [2], keywords: ["old"] };
+    writeFileSync(join(cwd, root, "tmdb-genre-v1/11.json"), JSON.stringify(old));
+    expect(run()).toEqual({ 11: old });
+    const fresh = { directors: [10], cast: [20], keywords: ["fresh"] };
+    expect(run("--refresh")).toEqual({ 11: fresh });
+    expect(run()).toEqual({ 11: fresh });
+  } finally {
+    rmSync(cwd, { recursive: true, force: true });
+  }
 });
 
 test.skipIf(phase !== "tune" && phase !== "test")("runs the selected isolated genre benchmark phase", async () => {
