@@ -30,7 +30,8 @@ const FILE_SIZE_LIMIT = 4 * 1024 * 1024;
 const LOOKUP_LIMIT = 8;
 const POSTER_PAGE_SIZE = 12;
 type Mode = typeof MODES[number];
-type CsvFile = ParsedImport & { id: number; name: string };
+type CsvSource = "personal" | "sample";
+type CsvFile = ParsedImport & { id: number; name: string; source: CsvSource };
 type Success = { count: number; favorites: DiscoveryMovie[]; genres: string[] };
 const filmCount = (count: number) => `${count} ${count === 1 ? "film" : "films"}`;
 
@@ -70,7 +71,7 @@ export function TasteImportStudio({ catalog, storageScope, day, tmdbLookupAvaila
     matchTasteImport(files.flatMap(file => file.rows), catalog, lookups), [files, catalog, lookups]);
   const malformedCount = files.reduce((count, file) => count + file.malformedCount, 0);
   const hasParsedFiles = files.some(file => file.format);
-  const availableSamples = SAMPLE_CINEPHILE_CSVS.filter(sample => !files.some(file => file.name === sample.name));
+  const personalFileCount = files.filter(file => file.source === "personal").length;
   const lookupCandidates = unmatched.filter(row => row.title.length <= 300 && !attempted.has(importRowKey(row)));
   const lookupRemaining = LOOKUP_LIMIT - attempted.size;
 
@@ -93,24 +94,27 @@ export function TasteImportStudio({ catalog, storageScope, day, tmdbLookupAvaila
       ? current.filter(item => movieKey(item) !== key) : [...current, movie]);
   }
 
-  async function readFiles(incoming: File[]) {
+  async function readFiles(incoming: File[], source: CsvSource = "personal") {
     if (!incoming.length || lookupRequest.current || fileRead.current) return;
+    const replacing = source === "sample" || files.some(file => file.source === "sample");
+    const remaining = FILE_LIMIT - (replacing ? 0 : files.length);
     fileRead.current = true;
     setReading(true);
     setSaveError("");
-    setFileNotice(incoming.length > FILE_LIMIT - files.length ? `Add up to ${FILE_LIMIT} files at a time. Extra files were skipped.` : "");
+    setFileNotice(incoming.length > remaining ? `Add up to ${FILE_LIMIT} files at a time. Extra files were skipped.` : "");
     setLookupNotice("");
     setUnmatchedShown(25);
+    if (replacing) setFiles([]);
     try {
-      const parsed = await Promise.all(incoming.slice(0, FILE_LIMIT - files.length).map(async file => {
+      const parsed = await Promise.all(incoming.slice(0, remaining).map(async file => {
         const id = ++fileId.current;
         let error = !/\.csv$/i.test(file.name) ? "Choose a .csv file."
           : file.size > FILE_SIZE_LIMIT ? "This file exceeds 4 MB. Split it into smaller CSVs and try again." : "";
         if (!error) {
-          try { return { id, name: file.name, ...parseTasteCsv(await file.text(), file.name) }; }
+          try { return { id, name: file.name, source, ...parseTasteCsv(await file.text(), file.name) }; }
           catch { error = "This file couldn’t be read. Choose it again to retry."; }
         }
-        return { id, name: file.name, rows: [], format: null, malformedCount: 0, truncated: false, error };
+        return { id, name: file.name, source, rows: [], format: null, malformedCount: 0, truncated: false, error };
       }));
       setFiles(current => [...current, ...parsed]);
     } finally {
@@ -247,17 +251,17 @@ export function TasteImportStudio({ catalog, storageScope, day, tmdbLookupAvaila
           <p>Use Letterboxd’s ratings, watched, or watchlist CSV, or an IMDb ratings CSV.</p>
         </div>
           <button type="button" className="secondary-button"
-            disabled={reading || lookingUp || !availableSamples.length || files.length + availableSamples.length > FILE_LIMIT}
-            onClick={() => void readFiles(availableSamples.map(({ text, name }) => new File([text], name, { type: "text/csv" })))}>
+            disabled={reading || lookingUp}
+            onClick={() => void readFiles(SAMPLE_CINEPHILE_CSVS.map(({ text, name }) => new File([text], name, { type: "text/csv" })), "sample")}>
             Try Sample Cinephile CSV
           </button>
         </div>
-        <label className="taste-import-drop" data-dragging={dragging} data-disabled={reading || lookingUp || files.length >= FILE_LIMIT}
-          onDragOver={event => { event.preventDefault(); if (files.length < FILE_LIMIT && !reading && !lookingUp) setDragging(true); }}
+        <label className="taste-import-drop" data-dragging={dragging} data-disabled={reading || lookingUp || personalFileCount >= FILE_LIMIT}
+          onDragOver={event => { event.preventDefault(); if (personalFileCount < FILE_LIMIT && !reading && !lookingUp) setDragging(true); }}
           onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false); }}
           onDrop={event => { event.preventDefault(); setDragging(false); void readFiles(Array.from(event.dataTransfer.files)); }}>
           <input type="file" className="sr-only" multiple accept=".csv,text/csv" aria-label="Choose CSV files"
-            disabled={reading || lookingUp || files.length >= FILE_LIMIT}
+            disabled={reading || lookingUp || personalFileCount >= FILE_LIMIT}
             onChange={event => { void readFiles(Array.from(event.target.files ?? [])); event.target.value = ""; }}/>
           <FileUp size={23} aria-hidden="true"/>
           <strong>{reading ? "Reading files…" : "Choose CSV files or drop them here"}</strong>
