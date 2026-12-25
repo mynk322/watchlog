@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { ArrowLeftRight, ArrowRight, Bookmark, Check, Clock, Copy, Film, Share2, Shuffle, Sparkles } from "lucide-react";
 import {
   describeDoubleFeature,
@@ -10,8 +10,14 @@ import {
   generateDoubleFeatures,
   type DoubleFeaturePairing,
 } from "@/lib/double-feature";
-import type { DiscoveryMovie } from "@/lib/discovery-types";
-import { recordTaste } from "@/lib/discovery-store";
+import { movieKey, type DiscoveryLibraryItem, type DiscoveryMovie, type TasteEntry } from "@/lib/discovery-types";
+import {
+  getTasteServerSnapshot,
+  getTasteSnapshot,
+  mergeTasteEntries,
+  recordTaste,
+  subscribeTaste,
+} from "@/lib/discovery-store";
 import { MovieArt } from "./movie-art";
 import "./double-feature.css";
 
@@ -20,14 +26,64 @@ interface Props {
   catalog: DiscoveryMovie[];
   day: string;
   storageScope?: string;
+  signedIn?: boolean;
+  library?: DiscoveryLibraryItem[];
+  initialTaste?: TasteEntry[];
+  libraryUnavailable?: boolean;
 }
 
-export function DoubleFeaturePageView({ initialPairing, catalog, day, storageScope }: Props) {
+export function DoubleFeaturePageView({
+  initialPairing,
+  catalog,
+  day,
+  storageScope,
+  signedIn = false,
+  library = [],
+  initialTaste = [],
+  libraryUnavailable = false,
+}: Props) {
   const [pairing, setPairing] = useState<DoubleFeaturePairing | null>(initialPairing);
-  const [savedBoth, setSavedBoth] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState("");
   const [manualCopy, setManualCopy] = useState(false);
   const copyField = useRef<HTMLTextAreaElement>(null);
+
+  const tasteStore = useMemo(
+    () => ({
+      subscribe: (cb: () => void) => subscribeTaste(cb, storageScope),
+      snapshot: () => getTasteSnapshot(storageScope),
+    }),
+    [storageScope]
+  );
+  const localEntries = useSyncExternalStore(tasteStore.subscribe, tasteStore.snapshot, getTasteServerSnapshot);
+  const serverEntries = useMemo<TasteEntry[]>(
+    () =>
+      library.map((m) => ({
+        movie: m,
+        action:
+          m.status === "WATCHLIST"
+            ? "save"
+            : (m.rating ?? 0) >= 4
+              ? "love"
+              : m.rating !== null && m.rating <= 2
+                ? "dislike"
+                : "seen",
+        updatedAt: "",
+      })),
+    [library]
+  );
+  const entries = useMemo(
+    () => mergeTasteEntries(serverEntries, initialTaste, localEntries),
+    [serverEntries, initialTaste, localEntries]
+  );
+  const entryByKey = useMemo(() => new Map(entries.map(entry => [movieKey(entry.movie), entry])), [entries]);
+  const bothHandled = Boolean(
+    pairing &&
+    [pairing.first, pairing.second].every(film => {
+      const existing = entryByKey.get(movieKey(film));
+      return existing && existing.action !== "pass";
+    })
+  );
 
   const alternatives = useMemo(() => {
     if (!pairing) return [];
@@ -43,7 +99,6 @@ export function DoubleFeaturePageView({ initialPairing, catalog, day, storageSco
     if (!pairing) return;
     const swapped = describeDoubleFeature(pairing.second, pairing.first);
     setPairing(swapped);
-    setSavedBoth(false);
     setManualCopy(false);
     setStatus("Order flipped.");
     syncUrl(swapped);
@@ -54,7 +109,6 @@ export function DoubleFeaturePageView({ initialPairing, catalog, day, storageSco
     const currentIndex = alternatives.findIndex(item => item.second.tmdbId === pairing.second.tmdbId && item.second.mediaType === pairing.second.mediaType);
     const next = alternatives[(currentIndex + 1) % alternatives.length];
     setPairing(next);
-    setSavedBoth(false);
     setManualCopy(false);
     setStatus(`Paired with ${next.second.title}.`);
     syncUrl(next);
@@ -70,15 +124,78 @@ export function DoubleFeaturePageView({ initialPairing, catalog, day, storageSco
     syncUrl(generated);
   }
 
-  function saveBoth() {
-    if (!pairing) return;
+  async function syncSavedMovie(movie: DiscoveryMovie, updatedAt: string): Promise<boolean> {
+    if (!signedIn || libraryUnavailable) return true;
+    const res = await fetch("/api/discovery/feedback", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        movie,
+        action: "save",
+        updatedAt,
+        expectedUserId: storageScope,
+      }),
+      signal: AbortSignal.timeout(8000),
+    }).catch(() => null);
+    return Boolean(res?.ok);
+  }
+
+  async function saveBoth() {
+    if (!pairing || saving) return;
+    if (signedIn && libraryUnavailable) {
+      setStatus("Your account library couldn’t load. Refresh before saving so watched history stays intact.");
+      return;
+    }
+    setSaving(true);
     try {
-      recordTaste(pairing.first, "save", storageScope);
-      recordTaste(pairing.second, "save", storageScope);
-      setSavedBoth(true);
-      setStatus(`Saved ${pairing.first.title} and ${pairing.second.title} to your watchlist.`);
+      const savedTitles: string[] = [];
+      const watchedTitles: string[] = [];
+      let alreadyInWatchlist = 0;
+      let syncFailed = false;
+
+      for (const film of [pairing.first, pairing.second]) {
+        const existing = entryByKey.get(movieKey(film));
+        if (existing && ["love", "dislike", "seen"].includes(existing.action)) {
+          watchedTitles.push(film.title);
+          continue;
+        }
+        if (existing?.action === "save") {
+          alreadyInWatchlist += 1;
+          continue;
+        }
+        const { entry } = recordTaste(film, "save", storageScope);
+        savedTitles.push(film.title);
+        if (signedIn && !(await syncSavedMovie(entry.movie, entry.updatedAt))) {
+          syncFailed = true;
+        }
+      }
+
+      if (savedTitles.length === 0) {
+        if (watchedTitles.length === 2) {
+          setStatus("Both films are already in your watched history.");
+        } else if (watchedTitles.length === 1 && alreadyInWatchlist === 1) {
+          setStatus(`${watchedTitles[0]} is already watched and the other is already in your watchlist.`);
+        } else {
+          setStatus("Both films are already in your watchlist.");
+        }
+        return;
+      }
+
+      const baseMsg = savedTitles.length === 2
+        ? `Saved ${savedTitles[0]} and ${savedTitles[1]} to your watchlist.`
+        : watchedTitles.length === 1
+          ? `Saved ${savedTitles[0]} to your watchlist. ${watchedTitles[0]} stays in your watched history.`
+          : `Saved ${savedTitles[0]} to your watchlist (the other was already saved).`;
+
+      setStatus(
+        syncFailed
+          ? `${baseMsg} Saved on this device; account sync is unavailable right now.`
+          : baseMsg
+      );
     } catch {
       setStatus("Couldn’t save to browser storage. Please check available space.");
+    } finally {
+      setSaving(false);
     }
   }
 
@@ -173,9 +290,9 @@ export function DoubleFeaturePageView({ initialPairing, catalog, day, storageSco
         </div>
 
         <div className="df-actions">
-          <button className="primary-button" onClick={saveBoth}>
-            {savedBoth ? <Check size={17} aria-hidden="true" /> : <Bookmark size={17} aria-hidden="true" />}
-            {savedBoth ? "Saved both to Watchlist" : "Save both to Watchlist"}
+          <button className="primary-button" disabled={saving} onClick={() => void saveBoth()}>
+            {bothHandled ? <Check size={17} aria-hidden="true" /> : <Bookmark size={17} aria-hidden="true" />}
+            {bothHandled ? "Saved to your library" : "Save both to Watchlist"}
           </button>
           <button className="secondary-button" onClick={() => void shareOrCopy(false)}>
             <Copy size={16} aria-hidden="true" /> Copy share link

@@ -3,7 +3,8 @@ import { auth } from "@clerk/nextjs/server";
 import { DoubleFeaturePageView } from "@/components/double-feature-page-view";
 import { authConfigured } from "@/lib/app-mode";
 import { parseDoubleFeatureParams, resolveDoubleFeaturePair } from "@/lib/double-feature";
-import { movieKey, type DiscoveryMovie } from "@/lib/discovery-types";
+import { movieKey, type DiscoveryLibraryItem, type DiscoveryMovie, type TasteEntry } from "@/lib/discovery-types";
+import { parseTasteEntry } from "@/lib/discovery-validation";
 import { doubleFeaturePreview, previewMetadata } from "@/lib/share-preview";
 import { STARTER_CATALOG } from "@/lib/starter-catalog";
 
@@ -62,6 +63,38 @@ export default async function DoubleFeaturePage({
 
   const enabled = authConfigured();
   const { userId } = enabled ? await auth() : { userId: null };
+
+  let library: DiscoveryLibraryItem[] = [];
+  let initialTaste: TasteEntry[] = [];
+  let libraryUnavailable = !!userId && !process.env.DATABASE_URL;
+  if (userId && process.env.DATABASE_URL) {
+    try {
+      const { prisma } = await import("@/lib/prisma");
+      const [titles, signals] = await Promise.all([
+        prisma.title.findMany({ where: { userId }, orderBy: { addedAt: "desc" } }),
+        prisma.tasteSignal.findMany({ where: { userId }, orderBy: { updatedAt: "desc" } }),
+      ]);
+      library = titles.map((t) => ({
+        ...t,
+        releaseDate: t.releaseDate?.toISOString().slice(0, 10) ?? null,
+        overview: t.overview ?? "",
+        voteAverage: t.voteAverage ?? 0,
+      }));
+      initialTaste = signals
+        .map((s) =>
+          parseTasteEntry({
+            movie: s.movie,
+            action: s.action,
+            watchLog: s.watchLog,
+            updatedAt: s.updatedAt.toISOString(),
+          })
+        )
+        .filter((e): e is TasteEntry => e !== null);
+    } catch {
+      libraryUnavailable = true;
+    }
+  }
+
   const initialPairing = parsed ? resolveDoubleFeaturePair(parsed, catalog) : null;
 
   return (
@@ -70,6 +103,10 @@ export default async function DoubleFeaturePage({
       catalog={catalog}
       day={new Date().toISOString().slice(0, 10)}
       storageScope={userId ?? undefined}
+      signedIn={!!userId}
+      library={library}
+      initialTaste={initialTaste}
+      libraryUnavailable={libraryUnavailable}
     />
   );
 }
