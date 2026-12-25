@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { addEntries, customEntry, EMPTY_ROULETTE, filmEntry, filmHref, isTonight, lockCalendar, parseRoulette, watchlistEntries, randomIndex, randomSample, resultShareUrl, ROULETTE_LIMIT, sharedResult, spinRotation, tonightStart, wedgePath } from "./roulette";
 import { roulettePreview } from "./share-preview";
+import { STARTER_CATALOG } from "./starter-catalog";
 
 const film = filmEntry({ tmdbId: 27205, mediaType: "MOVIE", title: "Inception", releaseYear: 2010, posterUrl: "https://image.tmdb.org/t/p/w500/a.jpg" });
 const typed = (title: string) => customEntry(title)!;
