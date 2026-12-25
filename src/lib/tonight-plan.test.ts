@@ -104,6 +104,10 @@ describe("optional calendar export", () => {
     expect(ics).toContain("URL:https://watchlog.example/");
     expect(ics).not.toContain("alice");
   });
+  it("links where-to-watch to the viewer's region", () => {
+    const unfolded = movieNightCalendar(plan, movie, "https://watchlog.example/", new Date(), "US").replace(/\r\n /g, "");
+    expect(unfolded).toContain(`/movie/${movie.tmdbId}/watch?locale=US`);
+  });
   it("escapes calendar content and folds Unicode by bytes without permitting injected events", () => {
     const title = "映画".repeat(45) + ", semi; slash\\\nEND:VEVENT";
     const ics = movieNightCalendar(plan, { ...movie, title }, "https://watchlog.example/");
