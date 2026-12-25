@@ -185,7 +185,7 @@ export function applyImportedTaste(items: ImportedTaste[], scope?: string, accou
   const updates: TasteEntry[] = [];
   const updatedAt = new Date().toISOString();
   for (const item of uniqueBySignal(items, item => movieKey(item.movie))) {
-    const { movie, signal, date } = item;
+    const { movie, signal, date, explicitRating } = item;
     const key = movieKey(movie);
     const previous = entries.get(key);
     const log = previous?.watchLog;
@@ -194,13 +194,13 @@ export function applyImportedTaste(items: ImportedTaste[], scope?: string, accou
       action: signal === "watchlist" ? "save" : watchAction(signal), updatedAt };
     if (signal !== "watchlist") {
       const importedAt = isDiscoveryDay(date) ? new Date(date).toISOString() : undefined;
-      if (importedAt) {
+      if (log && (!importedAt || log.reaction !== "skip" || log.watchedAt)) {
+        const favoriteSeed = signal === "loved" && !importedAt && !explicitRating;
+        entry.watchLog = favoriteSeed && watchAction(log.reaction) === "love" ? log : { ...log, reaction: signal };
+      } else if (importedAt) {
         entry.watchLog = { reaction: signal, loggedAt: importedAt, watchedAt: importedAt, note: log?.note ?? "" };
-      } else if (signal === "loved") {
-        if (log) entry.watchLog = watchAction(log.reaction) === "love" ? log : { ...log, reaction: "loved" };
-      } else {
-        const watchedAt = log?.watchedAt ?? (log && log.reaction !== "skip" ? log.loggedAt : undefined);
-        entry.watchLog = { reaction: signal, loggedAt: watchedAt ?? updatedAt, note: log?.note ?? "", ...(watchedAt ? { watchedAt } : {}) };
+      } else if (signal !== "loved") {
+        entry.watchLog = { reaction: signal, loggedAt: updatedAt, note: "" };
       }
     }
     updates.push(entry);
