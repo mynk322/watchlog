@@ -56,6 +56,11 @@ describe("club input", () => {
       expect(parseClubAction(action)).toBeNull();
     }
   });
+
+  it.each([0, -1, null, undefined])("stores a TMDB rating of %s as unrated", rating => {
+    expect(parseClubAction({ type: "add_film", film: { tmdbId: 1, title: "Film", rating } }))
+      .toMatchObject({ type: "add_film", film: { rating: null } });
+  });
 });
 
 describe("consensus picker", () => {
@@ -69,6 +74,12 @@ describe("consensus picker", () => {
     expect(pickBestUnwatchedFilm({ films: [film(1), winner, film(3, { rating: 9 }), film(4, { watchedAt, rating: 10 })] }))
       .toEqual({ film: winner, reason: "Rated 9.0/10 on TMDB." });
     expect(pickBestUnwatchedFilm({ films: [film(1, { rating: null })] })?.reason).toBe("An unwatched pick from your club’s queue.");
+  });
+
+  it.each([0, null])("gives an unrated film (%s) the neutral score without a numeric reason", rating => {
+    const unrated = film(2, { rating });
+    expect(pickBestUnwatchedFilm({ films: [film(1, { rating: 4 }), unrated] }))
+      .toEqual({ film: unrated, reason: "An unwatched pick from your club’s queue." });
   });
 
   it("uses watched Loved and Liked as positive evidence, Meh as negative, and ignores unwatched reactions", () => {

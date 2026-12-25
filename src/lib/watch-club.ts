@@ -50,6 +50,7 @@ const text = (value: unknown, limit: number) =>
 const integer = (value: unknown, min: number, max: number): value is number =>
   typeof value === "number" && Number.isInteger(value) && value >= min && value <= max;
 const isTmdbId = (value: unknown): value is number => integer(value, 1, 2_147_483_647);
+export const normalizeClubRating = (rating: number | null | undefined) => rating != null && rating > 0 ? rating : null;
 
 export function parseClubCreate(value: unknown) {
   if (!record(value)) return null;
@@ -72,10 +73,10 @@ export function parseClubAction(value: unknown): ClubAction | null {
     if (!cleanTitle || (posterUrl != null && (typeof posterUrl !== "string" || posterUrl.length > 500 ||
       !/^https:\/\/image\.tmdb\.org\/t\/p\/[a-z0-9]+\/[\w.-]+$/.test(posterUrl))) ||
       (releaseYear != null && !integer(releaseYear, 1870, 2200)) ||
-      (rating != null && (typeof rating !== "number" || !Number.isFinite(rating) || rating < 0 || rating > 10)) ||
+      (rating != null && (typeof rating !== "number" || !Number.isFinite(rating) || rating > 10)) ||
       (genres !== undefined && (!Array.isArray(genres) || genres.length > 20 || genres.some(genre => !text(genre, 30))))) return null;
     return { type: "add_film", film: {
-      tmdbId, title: cleanTitle, posterUrl: posterUrl ?? null, releaseYear: releaseYear ?? null, rating: rating ?? null,
+      tmdbId, title: cleanTitle, posterUrl: posterUrl ?? null, releaseYear: releaseYear ?? null, rating: normalizeClubRating(rating),
       genres: Array.isArray(genres) ? [...new Set(genres.map(genre => text(genre, 30)))] : [],
     } };
   }
@@ -116,12 +117,13 @@ export function pickBestUnwatchedFilm(club: Pick<ClubState, "films">): { film: C
     });
     const taste = affinities.reduce((sum, points) => sum + points, 0) / Math.max(1, genres.length);
     const fair = latest !== undefined && (lastPick.get(film.addedBy) ?? "") < latest;
-    const score = (film.rating ?? 5) / 5 + taste + (fair ? .2 : 0);
+    const rating = normalizeClubRating(film.rating);
+    const score = (rating ?? 5) / 5 + taste + (fair ? .2 : 0);
     if (best && best.score >= score) continue;
     const reason = taste > 0
       ? `The club reacted well to ${film.genres.find(genre => genre.toLowerCase() === genres[affinities.indexOf(Math.max(...affinities))])} films.`
       : fair ? `It’s a chance to watch one of ${film.addedByName}’s picks.`
-      : film.rating !== null ? `Rated ${film.rating.toFixed(1)}/10 on TMDB.`
+      : rating !== null ? `Rated ${rating.toFixed(1)}/10 on TMDB.`
       : "An unwatched pick from your club’s queue.";
     best = { film, reason, score };
   }

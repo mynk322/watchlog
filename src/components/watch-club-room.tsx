@@ -8,7 +8,7 @@ import { STARTER_CATALOG } from "@/lib/starter-catalog";
 import type { SearchResultDTO } from "@/lib/types";
 import {
   CLUB_REACTIONS, CLUB_REACTION_KINDS, WATCH_CLUB_MAX_MEMBERS, WATCH_CLUB_MEMBER_NAME_LIMIT,
-  clubCreatorKey, isClubToken, parseClubAction, parseClubJoin, pickBestUnwatchedFilm,
+  clubCreatorKey, isClubToken, normalizeClubRating, parseClubAction, parseClubJoin, pickBestUnwatchedFilm,
   type ClubAction, type ClubFilm, type ClubState,
 } from "@/lib/watch-club";
 import { applyClubPreviewAction, clubPreviewKey, readClubPreview, WATCH_CLUB_PREVIEW_NOTE } from "@/lib/watch-club-preview";
@@ -46,7 +46,7 @@ function AddFilms({ club, busy, searchEnabled, act }: {
   }
 
   function addFilm({ tmdbId, title, posterUrl, releaseYear, genres, voteAverage }: SearchResultDTO | typeof starterFilms[number]) {
-    const action = parseClubAction({ type: "add_film", film: { tmdbId, title, posterUrl, releaseYear, genres, rating: voteAverage } });
+    const action = parseClubAction({ type: "add_film", film: { tmdbId, title, posterUrl, releaseYear, genres, rating: normalizeClubRating(voteAverage) } });
     if (action) act(action);
     else setSearchMessage("This film’s details couldn’t be added. Try another film.");
   }
