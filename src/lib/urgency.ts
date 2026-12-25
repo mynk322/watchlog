@@ -1,7 +1,7 @@
 import { movieKey, type DiscoveryMovie, type TasteEntry } from "./discovery-types";
 import { parseDiscoveryMovie } from "./discovery-validation";
 import { isDiscoveryDay } from "./discovery-day";
-import { toLocalDateTime, type TonightPlan } from "./tonight-plan";
+import { getTonightPlan, toLocalDateTime, writeTonightPlan, type TonightPlan } from "./tonight-plan";
 import { matchesServices, type WatchAvailability, type WatchProvider } from "./watch-providers";
 
 /** No provider feed publishes departure dates, so "leaving" is only ever a date the viewer entered. */
@@ -86,4 +86,12 @@ export function tonightPlanFor(movie: DiscoveryMovie, current: TonightPlan | nul
   const same = current?.movieKey === movieKey(movie) ? current : null;
   if (same && Date.parse(same.startsAt) > now.getTime() && localDay(new Date(same.startsAt)) === localDay(now)) return same;
   return { id: same?.id ?? crypto.randomUUID(), movieKey: movieKey(movie), startsAt: tonightStart(now).toISOString() };
+}
+
+export interface TonightChange { previous: TonightPlan | null; next: TonightPlan }
+
+/** Puts the earlier plan back, unless the viewer has changed tonight's plan since. */
+export function restoreTonightPlan({ previous, next }: TonightChange, scope?: string) {
+  const current = getTonightPlan(scope);
+  if (current?.id === next.id && current.movieKey === next.movieKey && current.startsAt === next.startsAt) writeTonightPlan(previous, scope);
 }

@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { getTonightPlan, writeTonightPlan } from "./tonight-plan";
 import type { DiscoveryMovie, TasteEntry } from "./discovery-types";
-import { getLeavingDates, onMyServices, setLeavingDate, tonightPlanFor, tonightStart, urgentFilms } from "./urgency";
+import { getLeavingDates, onMyServices, restoreTonightPlan, setLeavingDate, tonightPlanFor, tonightStart, urgentFilms } from "./urgency";
 
 const film = (tmdbId: number, mediaType: DiscoveryMovie["mediaType"] = "MOVIE"): DiscoveryMovie =>
   ({ tmdbId, mediaType, title: `Film ${tmdbId}`, posterUrl: null, backdropUrl: null, releaseYear: null, genres: [], runtime: null, overview: "", voteAverage: 7 });
@@ -50,6 +51,32 @@ describe("tonight", () => {
     expect(tonightPlanFor(film(1), plan, now)).toBe(plan);
     expect(tonightPlanFor(film(2), plan, now)).toMatchObject({ movieKey: "2:MOVIE", startsAt: new Date(2026, 11, 25, 19, 30).toISOString() });
     expect(tonightPlanFor(film(2), plan, now).id).not.toBe("a");
+  });
+});
+
+describe("undoing a prioritized film", () => {
+  const earlier = { id: "a", movieKey: "1:MOVIE", startsAt: "2026-12-25T19:30:00.000Z" };
+  const next = { id: "b", movieKey: "2:MOVIE", startsAt: "2026-12-25T20:00:00.000Z" };
+  function stub() {
+    const data = new Map<string, string>();
+    vi.stubGlobal("window", new EventTarget());
+    vi.stubGlobal("localStorage", { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => data.set(k, v) });
+  }
+  it("restores the earlier plan, or none", () => {
+    stub();
+    writeTonightPlan(next);
+    restoreTonightPlan({ previous: earlier, next });
+    expect(getTonightPlan()).toEqual(earlier);
+    writeTonightPlan(next);
+    restoreTonightPlan({ previous: null, next });
+    expect(getTonightPlan()).toBeNull();
+  });
+  it("leaves a plan the viewer changed afterwards", () => {
+    stub();
+    const changed = { ...next, startsAt: "2026-12-25T22:00:00.000Z" };
+    writeTonightPlan(changed);
+    restoreTonightPlan({ previous: earlier, next });
+    expect(getTonightPlan()).toEqual(changed);
   });
 });
 

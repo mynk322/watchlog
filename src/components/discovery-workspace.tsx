@@ -23,7 +23,7 @@ import { StreamingProvider, StreamingControls, WatchAvailability, ProviderAttrib
 import { useDiscoveryDay } from "@/lib/use-discovery-day";
 import { DailyDrop } from "./daily-drop";
 import { downloadMovieNight, filmForWatchlist, getTonightPlan, getTonightServerSnapshot, subscribeTonight, watchlistMovieWithKnownRuntime, writeTonightPlan } from "@/lib/tonight-plan";
-import { getLeavingDates, getLeavingServerSnapshot, localDay, setLeavingDate, subscribeLeaving, tonightPlanFor, urgentFilms, onMyServices } from "@/lib/urgency";
+import { getLeavingDates, getLeavingServerSnapshot, localDay, setLeavingDate, subscribeLeaving, tonightPlanFor, urgentFilms, onMyServices, restoreTonightPlan, type TonightChange } from "@/lib/urgency";
 import { PrioritizeButton, UrgencyBadges, UrgencyShelf } from "./urgency-shelf";
 import { TasteDiary } from "./taste-diary";
 import { diaryEntries } from "@/lib/watch-log";
@@ -33,7 +33,7 @@ import "./custom-lists.css";
 
 export type DiscoveryView = "discover" | "swipe" | "library" | "taste";
 interface Props { initialView: DiscoveryView; catalog: DiscoveryMovie[]; library: DiscoveryLibraryItem[]; signedIn: boolean; authEnabled: boolean; live: boolean; libraryUnavailable: boolean; storageScope?: string; initialTaste: TasteEntry[]; sharedMovie?: DiscoveryMovie | null; rankingDay: string; pollsEnabled: boolean }
-interface UndoAction { movie: DiscoveryMovie; previous?: TasteEntry }
+interface UndoAction { movie: DiscoveryMovie; previous?: TasteEntry; tonight?: TonightChange }
 const EMPTY_CATALOG: DiscoveryMovie[] = [];
 
 export function DiscoveryWorkspace(props: Props) {
@@ -294,12 +294,17 @@ function DiscoveryWorkspaceContent({ initialView, catalog, library, signedIn, au
   }
 
   async function prioritize(movie: DiscoveryMovie) {
-    if (!saved.some(e => movieKey(e.movie) === movieKey(movie)) && !(await action(movie, "save"))) return;
+    const adding = !saved.some(e => movieKey(e.movie) === movieKey(movie));
+    if (adding && !(await action(movie, "save"))) return;
     try {
       const film = watchlistMovieWithKnownRuntime(movie, catalog);
       const current = getTonightPlan(storageScope);
       const plan = tonightPlanFor(film, current);
       writeTonightPlan(plan, storageScope);
+      if (adding) setUndo(history => {
+        const target = history.map(item => movieKey(item.movie)).lastIndexOf(movieKey(movie));
+        return history.map((item, i) => i === target ? { ...item, tonight: { previous: current, next: plan } } : item);
+      });
       downloadMovieNight(plan, film);
       const time = new Date(plan.startsAt).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
       notify(`${film.title} is set for ${time}${current && current.movieKey !== plan.movieKey ? ", replacing your earlier plan" : ""}. Open the .ics file to add the reminder.`);
@@ -335,7 +340,7 @@ function DiscoveryWorkspaceContent({ initialView, catalog, library, signedIn, au
     try {
       setPending(signedIn);
       if (signedIn && !(await syncChoice(last.movie,last.previous))) { notify("Couldn’t sync undo. Your current choice is unchanged; please retry."); return; }
-      restoreTaste(last.movie,last.previous,storageScope); setUndo(h => h.slice(0,-1)); notify(`Undid your last choice for ${last.movie.title}.`);
+      restoreTaste(last.movie,last.previous,storageScope); if (last.tonight) restoreTonightPlan(last.tonight, storageScope); setUndo(h => h.slice(0,-1)); notify(`Undid your last choice for ${last.movie.title}.`);
     }
     catch { notify("Couldn’t undo. Please check your browser storage."); }
     finally { setPending(false); }
