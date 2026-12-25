@@ -106,7 +106,7 @@ export function buildPersonalizedShelves({ catalog, entries, day, excludeKeys, m
   };
   const asGem = (movie: DiscoveryMovie, signal: string) => ({ movie, reason: `${signal} · ${tasteReason(movie)}` });
   const strictGems = ranked.filter(isDiscoveryGem).map(movie => asGem(movie, "Under the radar"));
-  const gemAlternatives = ranked.filter(movie => !isDiscoveryGem(movie) && movie.voteAverage >= 7.2 &&
+  const gemAlternatives = ranked.filter(movie => !isDiscoveryGem(movie) && (movie.dailyVoteAverage ?? movie.voteAverage) >= 7.2 &&
     movie.popularity !== undefined && movie.popularity >= 0 && movie.popularity < 25)
     .map(movie => asGem(movie, "Highly rated, less in the spotlight"));
   const world = ranked.flatMap(movie => {

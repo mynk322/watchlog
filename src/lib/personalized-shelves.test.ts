@@ -78,6 +78,14 @@ describe("buildPersonalizedShelves", () => {
     expect(shelf.items).toHaveLength(3);
   });
 
+  it("uses the evidence rating for gem alternatives when it differs from the ranking rating", () => {
+    const supported = film(1, { popularity: 17, voteAverage: 7.1, dailyVoteAverage: 7.2 });
+    const unsupported = film(2, { popularity: 17, voteAverage: 7.3, dailyVoteAverage: 7.1 });
+    const [shelf] = buildPersonalizedShelves({ catalog: [supported, unsupported], entries: [], day });
+    expect(shelf.id).toBe("hidden-gems");
+    expect(shelf.items.map(({ movie }) => movie)).toEqual([supported]);
+  });
+
   it("labels the original language and omits excluded, touched, missing-language, and unreleased titles", () => {
     const international = (id: number) => film(id, { originalLanguage: "KO" });
     const actions: TasteAction[] = ["love", "dislike", "save", "seen", "pass"];
