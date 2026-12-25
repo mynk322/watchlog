@@ -4,8 +4,8 @@ import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react"
 import { ArrowRight, Copy, Download, RotateCcw, Share2, Shuffle, Star, Trophy } from "lucide-react";
 import { MovieArt } from "@/components/movie-art";
 import { PendingLink } from "@/components/pending-link";
-import { getTasteSnapshot, recordTaste, writeTaste } from "@/lib/discovery-store";
-import { movieKey, type DiscoveryMovie } from "@/lib/discovery-types";
+import { getTasteSnapshot, recordTaste } from "@/lib/discovery-store";
+import type { DiscoveryMovie } from "@/lib/discovery-types";
 import { STARTER_CATALOG } from "@/lib/starter-catalog";
 import { buildVersusRounds, encodeVersusWinners, summarizeVersusWinners, VERSUS_ROUND_COUNT } from "@/lib/versus";
 import "./versus.css";
@@ -19,13 +19,9 @@ function newRounds() {
 }
 
 function saveWinner(movie: DiscoveryMovie) {
-  const entries = getTasteSnapshot();
-  const previous = entries.find(entry => movieKey(entry.movie) === movieKey(movie));
-  if (previous?.watchLog) {
-    writeTaste([{ ...previous, action: "love", updatedAt: new Date().toISOString() }, ...entries.filter(entry => entry !== previous)]);
-  } else {
-    recordTaste(movie, "love");
-  }
+  if (getTasteSnapshot().some(entry => entry.watchLog &&
+    entry.movie.mediaType === movie.mediaType && entry.movie.tmdbId === movie.tmdbId)) return;
+  recordTaste(movie, "save");
 }
 
 function WinnersCard({ winners, shared = false }: { winners: DiscoveryMovie[]; shared?: boolean }) {
@@ -92,7 +88,7 @@ function Results({ winners, saved, replay }: { winners: DiscoveryMovie[]; saved:
   }
 
   return <>
-    <p className="versus-result-note">{saved ? "Your winners were saved as loves on this device to tune Discover." : "Your results are ready, but some picks couldn’t be saved on this device."}</p>
+    <p className="versus-result-note">{saved ? "New winners go to your Watchlist to tune Discover. Existing diary entries and ratings stay as they are." : "Your results are ready, but some picks couldn’t be saved on this device."}</p>
     <WinnersCard winners={winners}/>
     <div className="versus-actions">
       <button className="versus-primary" type="button" onClick={copyLink}><Copy size={17} aria-hidden="true"/> Copy share link</button>
