@@ -1,7 +1,7 @@
 import "server-only";
 import snapshot from "./filmography-snapshot.json";
 import type { DiscoveryMovie } from "./discovery-types";
-import { selectFilmography, type FeaturedFilmography, type Filmography, type FilmographyRole, type FilmPerson } from "./filmography";
+import { FILMOGRAPHY_MIN_VOTES, selectFilmography, type FeaturedFilmography, type Filmography, type FilmographyRole, type FilmPerson } from "./filmography";
 import { getCredits, getPersonMovieCredits } from "./tmdb";
 
 // Bundled TMDB metadata keeps the tracker usable without any key; see /data-sources.txt.
@@ -35,7 +35,7 @@ function bundledFilmography(id: number, role: FilmographyRole): Filmography | nu
 export async function loadFilmography(id: number, role: FilmographyRole, day: string): Promise<{ data: Filmography | null; live: boolean }> {
   if (process.env.TMDB_API_KEY) {
     const data = await cached<Filmography>(`person:${id}:${role}:${day}`, async () => {
-      const credits = await getPersonMovieCredits(id);
+      const credits = await getPersonMovieCredits(id, FILMOGRAPHY_MIN_VOTES);
       const selected = selectFilmography(role === "director" ? credits.crew : credits.cast, role, day);
       return selected.films.length ? { person: { id, name: credits.name, role, profilePath: credits.profilePath }, ...selected } : null;
     });

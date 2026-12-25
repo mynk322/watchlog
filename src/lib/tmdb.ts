@@ -333,7 +333,7 @@ export async function getCredits(
 type RawPersonCredit = RawSearchItem & { job?: string; character?: string; order?: number };
 
 /** A person's movie credits without shorts, which the credits payload alone can't identify. */
-export async function getPersonMovieCredits(personId: number) {
+export async function getPersonMovieCredits(personId: number, minVotes: number) {
   const [data, shorts] = await Promise.all([
     tmdbFetch<{ name: string; profile_path: string | null; movie_credits?: { cast?: RawPersonCredit[]; crew?: RawPersonCredit[] } }>(
       `/person/${personId}`, { append_to_response: "movie_credits" }),
@@ -341,7 +341,11 @@ export async function getPersonMovieCredits(personId: number) {
       with_people: String(personId), "with_runtime.gte": "1", "with_runtime.lte": "39", sort_by: "vote_count.desc",
     }),
   ]);
-  const shortIds = new Set(shorts.results.map((row) => row.id));
+  // Discover's runtime filter also returns some features, so confirm each one that could be listed.
+  const shortIds = new Set((await Promise.all(shorts.results.filter((row) => (row.vote_count ?? 0) >= minVotes).map(async (row) => {
+    const { runtime } = await tmdbFetch<{ runtime?: number | null }>(`/movie/${row.id}`);
+    return runtime && runtime < 40 ? row.id : null;
+  }))));
   const normalize = (rows: RawPersonCredit[] = []) => rows.filter((row) => !shortIds.has(row.id)).map((row) => (
     { ...normalizeItem(row, "movie"), voteCount: row.vote_count ?? 0, job: row.job, character: row.character, order: row.order }
   ));
