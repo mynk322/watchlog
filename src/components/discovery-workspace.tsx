@@ -7,6 +7,7 @@ import { ArrowRight, ArrowUpRight, Bookmark, Check, Compass, Heart, Layers3, Loa
 import { movieKey, type DiscoveryLibraryItem, type DiscoveryMovie, type TasteAction, type TasteEntry, type WatchReaction } from "@/lib/discovery-types";
 import { rankDiscovery, recommendationReason, tasteGenres } from "@/lib/discovery-ranking";
 import { buildSwipeDeck, rankDiscoveryPicks } from "@/lib/discovery-picks";
+import type { SwipeMood } from "@/lib/swipe-moods";
 import { DEFAULT_DISCOVERY_FILTERS, discoveryShelf, isReleasedDiscoveryFilm, isReleasedDiscoveryTitle, type DiscoveryFilters } from "@/lib/discovery-filters";
 import { DiscoveryFilterControls } from "./discovery-filters";
 import { backfillSavedRuntime, confirmedGuestImports, getTasteServerSnapshot, getTasteSnapshot, guestTasteImport, mergeTasteEntries, recordTaste, recordWatchLog, restoreTaste, subscribeTaste, writeTaste } from "@/lib/discovery-store";
@@ -29,7 +30,7 @@ import "./taste-diary.css";
 
 export type DiscoveryView = "discover" | "swipe" | "library" | "taste";
 interface Props { initialView: DiscoveryView; catalog: DiscoveryMovie[]; library: DiscoveryLibraryItem[]; signedIn: boolean; authEnabled: boolean; live: boolean; libraryUnavailable: boolean; storageScope?: string; initialTaste: TasteEntry[]; sharedMovie?: DiscoveryMovie | null; rankingDay: string; pollsEnabled: boolean }
-interface UndoAction { movie: DiscoveryMovie; previous?: TasteEntry }
+type UndoAction = { kind: "taste"; movie: DiscoveryMovie; previous?: TasteEntry } | { kind: "snooze"; movie: DiscoveryMovie };
 const EMPTY_CATALOG: DiscoveryMovie[] = [];
 
 export function DiscoveryWorkspace(props: Props) {
@@ -54,6 +55,8 @@ function DiscoveryWorkspaceContent({ initialView, catalog, library, signedIn, au
   const setLibraryTab = (tab: string) => window.history.replaceState(null, "", `/library?tab=${tab.toLowerCase()}`);
   const [notice, setNotice] = useState("");
   const [undo, setUndo] = useState<UndoAction[]>([]);
+  const [swipeMood, setSwipeMood] = useState<SwipeMood | null>(null);
+  const [snoozedKeys, setSnoozedKeys] = useState(() => new Set<string>());
   const [shuffle, setShuffle] = useState(0);
   const [pending, setPending] = useState(false);
   const [saving, setSaving] = useState(0);
@@ -99,7 +102,8 @@ function DiscoveryWorkspaceContent({ initialView, catalog, library, signedIn, au
   // account's first daily edit freezes, with existing account choices winning.
   const dropEntries = useMemo(() => signedIn && guest.length ? mergeTasteEntries(guest.map(hydrateTaste), entries, []) : entries, [signedIn, guest, entries, hydrateTaste]);
   const dropRanked = useMemo(() => rankDiscovery(catalog, dropEntries, "For you", rankingDay), [catalog, dropEntries, rankingDay]);
-  const swipeDeck = useMemo(() => initialView === "swipe" ? buildSwipeDeck(catalog, rankingDay) : [], [catalog, rankingDay, initialView]);
+  const swipeGems = swipeMood === "Hidden Gem";
+  const swipeDeck = useMemo(() => initialView === "swipe" ? buildSwipeDeck(catalog, rankingDay, swipeGems) : [], [catalog, rankingDay, initialView, swipeGems]);
   const discovery = useMemo(() => discoveryShelf(allRanked, filters, rankingDay, availability, streaming.services, streaming.only, services), [allRanked, filters, rankingDay, availability, streaming, services]);
   const ranked = discovery.items;
   const hero = ranked[shuffle % Math.max(ranked.length,1)];
@@ -246,7 +250,7 @@ function DiscoveryWorkspaceContent({ initialView, catalog, library, signedIn, au
       }
       // Undo removes an override when the old choice came from Title history; it must not create a new override of that history.
       const previous = explicitChoices.find(e => movieKey(e.movie) === movieKey(movie));
-      setUndo(h => [...h,{ movie,previous }]);
+      setUndo(h => [...h,{ kind: "taste", movie, previous }]);
       notify(type === "love" ? `Noted. More of what you loved about ${movie.title}.` : type === "dislike" ? "Got it. We’ll lean away from similar films." : type === "save" ? `Saved ${movie.title} for a good movie night.` : type === "pass" ? "Hidden from your picks. You can undo this." : "Added to watched.");
       if (signedIn) {
         syncing = true;
@@ -273,7 +277,7 @@ function DiscoveryWorkspaceContent({ initialView, catalog, library, signedIn, au
     try {
       const previous = explicitChoices.find(e => movieKey(e.movie) === movieKey(movie));
       const { entry } = recordWatchLog(movie, reaction, note, storageScope, previous);
-      setUndo(history => [...history, { movie, previous }]);
+      setUndo(history => [...history, { kind: "taste", movie, previous }]);
       setShuffle(0);
       notify(reaction === "skip" ? "Skipped, not watched. Your next picks are ready." : `Logged ${movie.title}. Your next picks are ready; today’s daily edit stays put.`);
       if (signedIn) {
@@ -285,10 +289,31 @@ function DiscoveryWorkspaceContent({ initialView, catalog, library, signedIn, au
     finally { setPending(false); }
   }
 
+  function snooze(movie: DiscoveryMovie) {
+    setSnoozedKeys(keys => new Set(keys).add(movieKey(movie)));
+    setUndo(history => [...history, { kind: "snooze", movie }]);
+    notify(`${movie.title} is snoozed for this session.`);
+  }
+
+  function bringBackSnoozed() {
+    setSnoozedKeys(new Set());
+    setUndo(history => history.filter(choice => choice.kind !== "snooze"));
+  }
+
   async function undoLast() {
     if (busy) return;
     const last = undo.at(-1);
     if (!last) return;
+    if (last.kind === "snooze") {
+      setSnoozedKeys(keys => {
+        const next = new Set(keys);
+        next.delete(movieKey(last.movie));
+        return next;
+      });
+      setUndo(history => history.slice(0, -1));
+      notify(`Brought back ${last.movie.title}.`);
+      return;
+    }
     try {
       setPending(signedIn);
       if (signedIn && !(await syncChoice(last.movie,last.previous))) { notify("Couldn’t sync undo. Your current choice is unchanged; please retry."); return; }
@@ -303,7 +328,7 @@ function DiscoveryWorkspaceContent({ initialView, catalog, library, signedIn, au
     if (signedIn) { await action(movie,"pass"); return; }
     try {
       const previous = entries.find(e => movieKey(e.movie) === movieKey(movie));
-      restoreTaste(movie,undefined,storageScope); setUndo(h => [...h,{ movie,previous }]);
+      restoreTaste(movie,undefined,storageScope); setUndo(h => [...h,{ kind: "taste", movie, previous }]);
       notify("Removed from this device.");
     } catch { notify("Couldn’t remove. Please try again."); }
   }
@@ -326,7 +351,7 @@ function DiscoveryWorkspaceContent({ initialView, catalog, library, signedIn, au
         if (signedIn && !(await syncChoice(entry.movie))) { notify("Couldn’t restore all skipped films. Please retry."); return; }
         restoreTaste(entry.movie,undefined,storageScope);
       }
-      setUndo(history => history.filter(e => !skipped.includes(movieKey(e.movie))));
+      setUndo(history => history.filter(e => e.kind === "snooze" || !skipped.includes(movieKey(e.movie))));
       notify("Skipped films are ready to explore again. Your ratings haven’t changed.");
     } catch { notify("Couldn’t restore skipped films. Please check device storage."); }
     finally { setPending(false); }
@@ -392,7 +417,7 @@ function DiscoveryWorkspaceContent({ initialView, catalog, library, signedIn, au
       <section className="watchlist-strip"><span className="strip-icon"><Bookmark size={24}/></span><div><h3>{saved.length ? "Your next movie night is already taking shape." : "Your “we should watch that” list. Finally, in one place."}</h3><p>{saved.length ? `${saved.length} ${saved.length === 1 ? "film" : "films"} saved for whenever the mood strikes.` : "Tap + on any film. Less remembering, more watching."}</p></div><Link href="/library" className="text-link">My watchlist <ArrowRight size={16}/></Link></section>
       <section className="search-section" aria-labelledby="search-title"><div className="section-title"><div><p className="eyebrow">Something in mind?</p><h2 id="search-title">Find an old love. Or a new one.</h2></div></div><div className="catalog-search"><Search size={20}/><input ref={searchRef} id="find-film" type="search" value={query} onChange={e => {setQuery(e.target.value);setSearchResults([]);}} placeholder={authEnabled ? "Search movies and series…" : "Search the starter collection…"} aria-label="Search movies and series"/>{query && <button aria-label="Clear search" onClick={() => {setQuery("");setSearchResults([]);}}><X size={18}/></button>}</div>{query && <><p className="search-feedback" role="status">{searchState || `${found.length} ${found.length === 1 ? "film" : "films"} found`}{!authEnabled && " · Preview searches the starter collection."}</p><div className="movie-grid">{found.map(m => movieCard(m,false))}</div>{!found.length && !searchState.startsWith("Searching") && <div className="search-empty"><p>Try a title, genre, or a broader phrase. {live ? "Search may be temporarily unavailable." : "This preview covers our handpicked collection, not every film."}</p><button className="text-link" onClick={() => {setQuery("");searchRef.current?.focus();}}>Clear and try again</button><Link className="text-link" href="/swipe">Explore the taste cards <ArrowRight size={15}/></Link></div>}</>}</section>
     </>}
-    {initialView === "swipe" && <><div className="together-solo-invite"><span>Picking a film with friends?</span><Link href="/swipe-together">Try Swipe Together →</Link></div><TasteDeck catalog={swipeDeck} entries={entries} onAction={action} onUndo={undoLast} busy={pending} skipped={skipped} onResetSkipped={revisitSkipped} canUndo={!!undo.length && !busy}/></>}
+    {initialView === "swipe" && <><div className="together-solo-invite"><span>Picking a film with friends?</span><Link href="/swipe-together">Try Swipe Together →</Link></div><TasteDeck catalog={swipeDeck} entries={entries} onAction={action} onUndo={undoLast} busy={pending} skipped={skipped} onResetSkipped={revisitSkipped} canUndo={!!undo.length && !busy} mood={swipeMood} onMoodChange={setSwipeMood} snoozedKeys={snoozedKeys} onSnooze={snooze} onResetSnoozed={bringBackSnoozed}/></>}
     {initialView === "library" && <>
       <div className="page-heading"><div><p className="eyebrow">Your own little cinema</p><h1>Good films. <em>Kept close.</em></h1><p>For a quiet Tuesday. For a big night in. For you.</p></div><Link href="/#find-film" className="secondary-button"><Plus size={17}/>Find a film</Link></div>
       {!signedIn && <div className="device-notice"><Bookmark size={17}/><p>Saved on this device.{authEnabled ? <> <Link href="/sign-up">Create a free account</Link> to sync your collection.</> : " Your collection stays in this browser."}</p></div>}
