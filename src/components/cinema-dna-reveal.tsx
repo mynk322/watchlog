@@ -78,6 +78,13 @@ export function CinemaDnaProgress({
   );
 }
 
+function entriesFingerprint(list: TasteEntry[]): string {
+  return list
+    .map((entry) => `${movieKey(entry.movie)}:${entry.action}:${entry.updatedAt}`)
+    .sort()
+    .join("|");
+}
+
 export function CinemaDnaReveal({
   entries,
   topPicks,
@@ -101,9 +108,9 @@ export function CinemaDnaReveal({
 }) {
   const reduceMotion = useReducedMotion();
   const dna = computeCinemaDna(entries);
-  const [initialEntries] = useState(entries);
+  const [initialFingerprint] = useState(() => entriesFingerprint(entries));
   const [frozenPicks] = useState(() => topPicks.slice(0, 5));
-  const canUndoSwipe = Boolean(canUndo && onUndo && entries === initialEntries);
+  const canUndoSwipe = Boolean(canUndo && onUndo && entriesFingerprint(entries) === initialFingerprint);
   const entryByKey = new Map(entries.map((entry) => [movieKey(entry.movie), entry]));
   // Keep saved picks in place so tapping Save doesn't shift cards, but drop picks the user skipped/rated in details.
   const shelf = (frozenPicks.length ? frozenPicks : topPicks.slice(0, 5)).filter((movie) => {
