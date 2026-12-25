@@ -67,7 +67,7 @@ export function readBracketLink(token: string | null, winner: string | null) {
 }
 
 export function bracketCalendar(movie: DiscoveryMovie, winnerUrl: string, now = new Date()) {
-  const startsAt = nextMovieNight(now);
+  const startsAt = nextMovieNight(new Date(now.getTime() + 30 * 60_000));
   return movieNightCalendar({
     id: `bracket-${movie.tmdbId}-${new Date(startsAt).getTime()}`,
     movieKey: movieKey(movie),

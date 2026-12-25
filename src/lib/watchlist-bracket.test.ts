@@ -54,4 +54,13 @@ describe("watchlist bracket", () => {
     expect(ics).toContain(`URL:${url}\r\nBEGIN:VALARM\r\nTRIGGER:-PT30M`);
     expect(ics).toMatch(/^BEGIN:VCALENDAR\r\n[\s\S]*END:VCALENDAR\r\n$/);
   });
+
+  it.each([[18, 59, 10], [19, 0, 11], [19, 15, 11]])(
+    "keeps the 7 pm alarm in the future when exporting at %i:%i",
+    (hour, minute, day) => {
+      const now = new Date(2026, 9, 10, hour, minute);
+      const start = new Date(2026, 9, day, 19, 30).toISOString().replace(/[-:]/g, "").replace(".000", "");
+      expect(bracketCalendar(a, "https://watchlog.example", now)).toContain(`DTSTART:${start}\r\n`);
+    },
+  );
 });

@@ -135,7 +135,7 @@ function BracketWinner({ movie, winnerPath, challengePath, onReplay, shared }: {
       {shared ? <Link className="secondary-button" href={challengePath}>Play this bracket <ArrowRight size={16}/></Link>
         : <button type="button" className="secondary-button" onClick={() => void copyChallenge()}><Link2 size={16}/> Challenge a Friend’s Bracket</button>}
     </div>
-    <p className="bracket-hint">Reminder: next 7:30 p.m. in your local time, with a 30-minute alert.</p>
+    <p className="bracket-hint">Reminder: 7:30 p.m. local time tonight if it’s before 7 p.m.; otherwise tomorrow. Alert 30 minutes before.</p>
     <p className="bracket-hint" role="status">{feedback}</p>
     {manualLink && <input className="bracket-link" aria-label={manualLink.label} readOnly value={manualLink.url} onFocus={event => event.target.select()}/>}
     {!shared && <button type="button" className="text-link" onClick={onReplay}>Play again</button>}
