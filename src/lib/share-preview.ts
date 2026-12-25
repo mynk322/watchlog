@@ -20,6 +20,7 @@ export interface SharePreview {
   filmCount?: number;
   period?: string;
   genres?: string[];
+  director?: string;
   films?: { title: string; posterUrl: string | null }[];
 }
 
@@ -79,12 +80,13 @@ export function wrappedPreview(token: string | null | undefined): SharePreview {
     ...WRAPPED_PREVIEW,
     title: `${period} Cinema Wrapped · Watchlog`,
     heading,
-    description: `A friend’s ${period} in film: ${stats}. ${heading}. Make your own, no signup needed.`,
+    description: `A friend’s ${period} in film: ${stats}. ${heading}.${story.director ? ` Most-loved director: ${story.director.name}.` : ""} Make your own, no signup needed.`,
     detail: stats,
     url: wrappedUrl(token),
     image: imageUrl({ kind: "wrapped", story: token }),
     period,
     genres: story.genres.map(genre => genre.name),
+    director: story.director ? previewText(story.director.name, 40) : undefined,
     films: story.films.map(film => ({ title: previewText(film.title, 40), posterUrl: film.posterUrl })),
   };
 }

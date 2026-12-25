@@ -6,8 +6,9 @@ import { discoveryDay } from "@/lib/discovery-day";
 import { libraryTasteEntries, mergeTasteEntries } from "@/lib/discovery-store";
 import { parseTasteEntry } from "@/lib/discovery-validation";
 import type { TasteEntry } from "@/lib/discovery-types";
+import type { DirectorCreditDTO } from "@/lib/types";
 import { previewMetadata, wrappedPreview } from "@/lib/share-preview";
-import { decodeWrappedToken } from "@/lib/wrapped";
+import { decodeWrappedToken, type WrappedDirectors } from "@/lib/wrapped";
 
 export const dynamic = "force-dynamic";
 
@@ -27,16 +28,21 @@ export default async function WrappedPage({ searchParams }: Props) {
   const { userId } = authConfigured() ? await auth() : { userId: null };
   let account: TasteEntry[] = [];
   let unavailable = false;
+  const directors: WrappedDirectors = {};
   if (userId && !shared) {
     try {
       if (!process.env.DATABASE_URL) throw new Error("No account storage.");
       const { prisma } = await import("@/lib/prisma");
       const titles = await prisma.title.findMany({ where: { userId }, orderBy: { addedAt: "desc" } });
       const signals = await prisma.tasteSignal.findMany({ where: { userId } });
+      for (const t of titles) {
+        const credits = (t.directors as unknown as DirectorCreditDTO[] | null) ?? [];
+        if (t.mediaType === "MOVIE" && credits.length) directors[t.tmdbId] = credits.map(person => person.name);
+      }
       const library = titles.map(t => ({ ...t, releaseDate: t.releaseDate?.toISOString().slice(0, 10) ?? null, overview: t.overview ?? "", voteAverage: t.voteAverage ?? 0 }));
       const choices = signals.map(s => parseTasteEntry({ movie: s.movie, action: s.action, watchLog: s.watchLog, updatedAt: s.updatedAt.toISOString() })).filter((e): e is TasteEntry => e !== null);
       account = mergeTasteEntries(libraryTasteEntries(library), choices, []);
     } catch { unavailable = true; }
   }
-  return <CinemaWrapped key={userId ?? "guest"} shared={shared} brokenLink={!!token && !shared} initialDay={discoveryDay().day} account={account} accountUnavailable={unavailable} storageScope={userId ?? undefined}/>;
+  return <CinemaWrapped key={userId ?? "guest"} shared={shared} brokenLink={!!token && !shared} initialDay={discoveryDay().day} account={account} accountDirectors={directors} accountUnavailable={unavailable} storageScope={userId ?? undefined}/>;
 }

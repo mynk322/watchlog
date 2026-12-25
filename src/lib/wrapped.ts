@@ -2,6 +2,7 @@ import { cleanListText, fromBase64Url, toBase64Url } from "./custom-list-share";
 import { movieKey, type DiscoveryMovie, type TasteEntry } from "./discovery-types";
 import { WATCHLOG_SHARE_URL } from "./share-links";
 import { STARTER_CATALOG } from "./starter-catalog";
+import STARTER_DIRECTORS from "./starter-directors.json";
 import { parseWatchLog } from "./watch-log";
 import { ARCHETYPES } from "./week-in-film";
 
@@ -11,6 +12,10 @@ export interface WrappedFilm { tmdbId: number; title: string; releaseYear: numbe
 export interface WrappedStory {
   period: WrappedPeriod;
   count: number;
+  /** Films with any taste choice in the period, watched ones included. */
+  swiped: number;
+  decade: { start: number; count: number } | null;
+  director: { name: string; count: number } | null;
   minutes: number;
   /** Films with a known runtime, so partial hours are never presented as complete. */
   timed: number;
@@ -37,24 +42,63 @@ function watchedFilms(entries: TasteEntry[]) {
   });
 }
 
-/** Months holding dated diary logs, newest first, always including the current one. */
-export function wrappedMonths(entries: TasteEntry[], day: string) {
-  const current = day.slice(0, 7);
-  const months = watchedFilms(entries).flatMap(film => film.date ? [new Date(film.date).toISOString().slice(0, 7)] : []);
-  return [...new Set([current, ...months.filter(month => month <= current)])].sort().reverse();
+/** Director names by TMDB id; null marks a lookup that failed. */
+export type WrappedDirectors = Record<number, string[] | null>;
+const BUNDLED: Record<string, string[]> = STARTER_DIRECTORS;
+const monthOf = (value: string | null) => {
+  const time = Date.parse(value ?? "");
+  return Number.isNaN(time) ? null : new Date(time).toISOString().slice(0, 7);
+};
+
+function periodFilms(entries: TasteEntry[], period: WrappedPeriod) {
+  return [...new Map(watchedFilms(entries)
+    .filter(film => period === "all" || monthOf(film.date) === period)
+    .map(film => [movieKey(film.movie), film])).values()];
 }
 
-/** A read-only view of existing taste entries; months need a diary date, all-time does not. */
-export function buildWrapped(entries: TasteEntry[], period: WrappedPeriod): WrappedStory {
-  const films = [...new Map(watchedFilms(entries)
-    .filter(film => period === "all" || (!!film.date && new Date(film.date).toISOString().startsWith(period)))
-    .map(film => [movieKey(film.movie), film])).values()];
+/** Loved or liked films whose director is neither bundled nor already looked up. */
+export function wrappedDirectorLookups(entries: TasteEntry[], period: WrappedPeriod, known: WrappedDirectors) {
+  return periodFilms(entries, period)
+    .filter(({ movie, weight }) => weight >= 2 && !BUNDLED[movie.tmdbId] && !(movie.tmdbId in known))
+    .sort((a, b) => b.recent - a.recent)
+    .slice(0, 200).map(film => film.movie.tmdbId);
+}
+
+/** Months holding diary logs or taste choices, newest first, always including the current one. */
+export function wrappedMonths(entries: TasteEntry[], day: string) {
+  const current = day.slice(0, 7);
+  const months = [...watchedFilms(entries).map(film => film.date), ...entries.filter(entry => entry.movie.mediaType === "MOVIE").map(entry => entry.updatedAt)].map(monthOf);
+  return [...new Set([current, ...months.filter((month): month is string => !!month && month <= current)])].sort().reverse();
+}
+
+/** A read-only view of existing taste entries; months need a diary date to count as watched, all-time does not. */
+export function buildWrapped(entries: TasteEntry[], period: WrappedPeriod, directors: WrappedDirectors = {}): WrappedStory {
+  const films = periodFilms(entries, period);
+  const swiped = new Set([
+    ...films.map(film => movieKey(film.movie)),
+    ...entries.filter(entry => entry.movie.mediaType === "MOVIE" && (period === "all" || monthOf(entry.updatedAt) === period)).map(entry => movieKey(entry.movie)),
+  ]).size;
+  const decades = new Map<number, { count: number; weight: number }>();
+  const people = new Map<string, { count: number; weight: number }>();
+  const tally = <K,>(map: Map<K, { count: number; weight: number }>, key: K, weight: number) => {
+    const current = map.get(key) ?? { count: 0, weight: 0 };
+    map.set(key, { count: current.count + 1, weight: current.weight + weight });
+  };
+  for (const { movie, weight } of films) {
+    if (movie.releaseYear) tally(decades, Math.floor(movie.releaseYear / 10) * 10, weight);
+    if (weight >= 2) for (const name of new Set(BUNDLED[movie.tmdbId] ?? directors[movie.tmdbId])) tally(people, name, weight);
+  }
+  const decade = [...decades].sort(([a, x], [b, y]) => y.count - x.count || y.weight - x.weight || b - a)[0];
+  const director = [...people].sort(([a, x], [b, y]) => y.count - x.count || y.weight - x.weight || a.localeCompare(b))[0];
   const genres = new Map<string, number>();
   for (const { movie } of films) for (const name of new Set(movie.genres)) if (GENRES.has(name)) genres.set(name, (genres.get(name) ?? 0) + 1);
   const runtimes = films.flatMap(({ movie }) => movie.runtime && movie.runtime > 0 ? [Math.round(movie.runtime)] : []);
   return {
     period,
     count: films.length,
+    swiped,
+    decade: decade ? { start: decade[0], count: decade[1].count } : null,
+    director: director ? { name: director[0], count: director[1].count } : null,
     minutes: runtimes.reduce((sum, runtime) => sum + runtime, 0),
     timed: runtimes.length,
     loved: films.filter(film => film.weight >= 2).length,
@@ -78,9 +122,11 @@ export const wrappedUrl = (token: string) => new URL(`/wrapped?story=${token}`, 
 
 /** Public film facts and totals only: never notes, dates of individual watches or account data. */
 export function encodeWrappedToken(story: WrappedStory): string | null {
-  if (!story.count || !isPeriod(story.period)) return null;
+  if (!story.swiped || !isPeriod(story.period)) return null;
   const build = (titleLimit: number) => toBase64Url(JSON.stringify({
-    v: 1, p: story.period, n: story.count, m: story.minutes, t: story.timed, l: story.loved,
+    v: 1, p: story.period, n: story.count, s: story.swiped,
+    e: story.decade && [story.decade.start, story.decade.count],
+    d: story.director && [cleanListText(story.director.name, titleLimit), story.director.count], m: story.minutes, t: story.timed, l: story.loved,
     g: story.genres.map(genre => [genre.name, genre.count]),
     f: story.films.map(film => CATALOG.has(`${film.tmdbId}:MOVIE`) ? [film.tmdbId] : [film.tmdbId, cleanListText(film.title, titleLimit), film.releaseYear]),
   }));
@@ -96,8 +142,8 @@ export function decodeWrappedToken(token: string | null | undefined): WrappedSto
   const whole = (value: unknown, max: number): value is number => Number.isInteger(value) && (value as number) >= 0 && (value as number) <= max;
   try {
     const raw = JSON.parse(fromBase64Url(token));
-    const { v, p, n, m, t, l, g, f } = raw;
-    if (v !== 1 || !isPeriod(p) || !whole(n, MAX_COUNT) || !n || !whole(t, n) || !whole(l, n) || !whole(m, t * 1000)) return null;
+    const { v, p, n, s, e, d, m, t, l, g, f } = raw;
+    if (v !== 1 || !isPeriod(p) || !whole(n, MAX_COUNT) || !whole(s, MAX_COUNT) || !s || s < n || !whole(t, n) || !whole(l, n) || !whole(m, t * 1000)) return null;
     if (!Array.isArray(g) || g.length > 3 || !Array.isArray(f) || f.length > Math.min(3, n)) return null;
     const genres = g.map(([name, count]: unknown[]) => GENRES.has(name as string) && whole(count, n) ? { name: name as string, count } : null);
     const films = f.map(([id, title, year]: unknown[]): WrappedFilm | null => {
@@ -108,6 +154,19 @@ export function decodeWrappedToken(token: string | null | undefined): WrappedSto
       return name ? { tmdbId: id, title: name, releaseYear: whole(year, 2200) && year ? year : null, posterUrl: null } : null;
     });
     if (genres.includes(null) || films.includes(null)) return null;
-    return { period: p, count: n, minutes: m, timed: t, loved: l, genres: genres as WrappedStory["genres"], films: films as WrappedFilm[] };
+    let decade: WrappedStory["decade"] = null;
+    if (e !== null) {
+      const [start, count] = e;
+      if (!whole(start, 2200) || start < 1800 || start % 10 || !whole(count, n) || !count) return null;
+      decade = { start, count };
+    }
+    let director: WrappedStory["director"] = null;
+    if (d !== null) {
+      const [who, count] = d;
+      const name = typeof who === "string" ? cleanListText(who, 80) : "";
+      if (!name || !whole(count, l) || !count) return null;
+      director = { name, count };
+    }
+    return { period: p, count: n, swiped: s, decade, director, minutes: m, timed: t, loved: l, genres: genres as WrappedStory["genres"], films: films as WrappedFilm[] };
   } catch { return null; }
 }

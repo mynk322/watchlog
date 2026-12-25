@@ -113,6 +113,7 @@ function WrappedCard({ preview, posters }: { preview: SharePreview; posters: (st
       <div style={{ display: "flex", fontSize: 62, lineHeight: 1.06, fontWeight: 700, letterSpacing: -2 }}>{preview.heading}</div>
       <span style={{ fontSize: 26, color: "#f3f6ef", lineHeight: 1.35 }}>{preview.detail}</span>
       {!!preview.genres?.length && <span style={{ fontSize: 22, color: "#b0c1b9" }}>{preview.genres.join(" · ")}</span>}
+      {!!preview.director && <span style={{ fontSize: 22, color: "#b0c1b9" }}>{`Most-loved director: ${preview.director}`}</span>}
     </div>
     {!!films.length && <WrappedPosters films={films} posters={posters}/>}
   </div>;

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { DiscoveryMovie, TasteAction, TasteEntry, WatchReaction } from "./discovery-types";
 import { previewMetadata, wrappedPreview } from "./share-preview";
-import { buildWrapped, decodeWrappedToken, encodeWrappedToken, MAX_WRAPPED_TOKEN_LENGTH, wrappedMonths, wrappedStats } from "./wrapped";
+import { buildWrapped, decodeWrappedToken, encodeWrappedToken, MAX_WRAPPED_TOKEN_LENGTH, wrappedDirectorLookups, wrappedMonths, wrappedStats } from "./wrapped";
 
 const movie = (tmdbId: number, extra: Partial<DiscoveryMovie> = {}): DiscoveryMovie => ({ tmdbId, mediaType: "MOVIE", title: `Film ${tmdbId}`, releaseYear: 2020, posterUrl: null, backdropUrl: null, overview: "", genres: ["Drama"], runtime: 120, voteAverage: 7, ...extra });
 const logged = (tmdbId: number, reaction: WatchReaction, date: string, extra?: Partial<DiscoveryMovie>): TasteEntry => ({ movie: movie(tmdbId, extra), action: reaction === "skip" ? "pass" : "love", updatedAt: date, watchLog: { reaction, note: "private note", loggedAt: date } });
@@ -32,6 +32,31 @@ describe("cinema wrapped", () => {
     expect(buildWrapped([rated(7, "dislike")], "all")).toMatchObject({ count: 1, films: [] });
   });
 
+  it("finds the decade and most-loved director and carries them in the link", () => {
+    const history = [
+      logged(157336, "loved", "2026-12-02T00:00:00Z", { releaseYear: 2014 }),
+      logged(27205, "liked", "2026-12-03T00:00:00Z", { releaseYear: 2010 }),
+      logged(900001, "loved", "2026-12-04T00:00:00Z", { releaseYear: 1999 }),
+      logged(900002, "meh", "2026-12-04T00:00:00Z", { releaseYear: 1999 }),
+      rated(900003, "pass"),
+    ];
+    expect(wrappedDirectorLookups(history, "all", {})).toEqual([900001]);
+    expect(wrappedDirectorLookups(history, "all", { 900001: null })).toEqual([]);
+    const story = buildWrapped(history, "all", { 900001: ["Someone Else"] });
+    expect(story).toMatchObject({ count: 4, swiped: 5, decade: { start: 2010, count: 2 }, director: { name: "Christopher Nolan", count: 2 } });
+    expect(decodeWrappedToken(encodeWrappedToken(story))).toMatchObject({ swiped: 5, decade: story.decade, director: story.director });
+    expect(wrappedPreview(encodeWrappedToken(story)).description).toContain("Christopher Nolan");
+    expect(buildWrapped([logged(900001, "meh", "2026-12-04T00:00:00Z")], "all", { 900001: ["Someone Else"] }).director).toBeNull();
+  });
+
+  it("counts a month of swipes with nothing watched", () => {
+    const swipe: TasteEntry = { movie: movie(10), action: "pass", updatedAt: "2026-10-03T00:00:00Z" };
+    expect(wrappedMonths([swipe], "2026-12-01")).toEqual(["2026-12", "2026-10"]);
+    const story = buildWrapped([swipe], "2026-10");
+    expect(story).toMatchObject({ count: 0, swiped: 1, director: null, decade: null });
+    expect(decodeWrappedToken(encodeWrappedToken(story))).toMatchObject({ count: 0, swiped: 1 });
+  });
+
   it("round-trips a link without notes and renders its own preview", () => {
     const story = buildWrapped([...entries, logged(27205, "loved", "2026-12-10T00:00:00Z")], "2026-12");
     const token = encodeWrappedToken(story)!;
@@ -54,9 +79,9 @@ describe("cinema wrapped", () => {
 
   it("rejects empty, forged or malformed links and falls back to the generic preview", () => {
     const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
-    const valid = { v: 1, p: "all", n: 1, m: 0, t: 0, l: 0, g: [], f: [] };
+    const valid = { v: 1, p: "all", n: 1, s: 1, e: null, d: null, m: 0, t: 0, l: 0, g: [], f: [] };
     expect(decodeWrappedToken(encode(valid))).not.toBeNull();
-    for (const bad of [{ p: "2026-13" }, { n: 0 }, { n: 1.5 }, { l: 2 }, { m: 5 }, { g: [["<b>", 1]] }, { g: [null] }, { f: [[1]] , n: 0 }, { f: [[424242]] }]) {
+    for (const bad of [{ p: "2026-13" }, { s: 0 }, { n: 2 }, { e: [1995, 1] }, { e: [1990, 2] }, { d: ["Someone", 1] }, { d: ["", 0] }, { n: 1.5 }, { l: 2 }, { m: 5 }, { g: [["<b>", 1]] }, { g: [null] }, { f: [[1]], n: 0 }, { f: [[424242]] }]) {
       expect(decodeWrappedToken(encode({ ...valid, ...bad }))).toBeNull();
     }
     expect(decodeWrappedToken("not*base64")).toBeNull();
