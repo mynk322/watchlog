@@ -71,6 +71,16 @@ function periodFilms(entries: TasteEntry[], period: WrappedPeriod) {
     .map(film => [movieKey(film.movie), film])).values()];
 }
 
+/** Stored credits keep at most two directors, so only a single name is known to be complete. */
+export function completeStoredDirectors(stored: WrappedDirectors): WrappedDirectors {
+  return Object.fromEntries(Object.entries(stored).filter(([, names]) => names?.length === 1));
+}
+
+/** Stored credits stand in wherever a lookup brought back no directors. */
+export function withStoredDirectors(found: WrappedDirectors, stored: WrappedDirectors): WrappedDirectors {
+  return { ...found, ...Object.fromEntries(Object.entries(stored).filter(([id]) => !found[Number(id)]?.length)) };
+}
+
 /** Loved or liked films whose director is neither bundled nor already looked up. */
 export function wrappedDirectorLookups(entries: TasteEntry[], period: WrappedPeriod, known: WrappedDirectors) {
   return periodFilms(entries, period)

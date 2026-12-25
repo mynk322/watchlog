@@ -6,7 +6,7 @@ import { ArrowUpRight, ChevronLeft, ChevronRight, Share2 } from "lucide-react";
 import { getTasteServerSnapshot, getTasteSnapshot, mergeTasteEntries, subscribeTaste } from "@/lib/discovery-store";
 import type { TasteEntry } from "@/lib/discovery-types";
 import { useDiscoveryDay } from "@/lib/use-discovery-day";
-import { buildWrapped, encodeWrappedToken, wrappedArchetype, wrappedDirectorLookups, wrappedHours, wrappedMonths, wrappedPeriodLabel, wrappedUrl, withKnownRuntimes, type WrappedDirectors, type WrappedStory } from "@/lib/wrapped";
+import { buildWrapped, completeStoredDirectors, encodeWrappedToken, wrappedArchetype, wrappedDirectorLookups, wrappedHours, wrappedMonths, wrappedPeriodLabel, wrappedUrl, withKnownRuntimes, withStoredDirectors, type WrappedDirectors, type WrappedStory } from "@/lib/wrapped";
 import { MovieArt } from "./movie-art";
 import "./cinema-wrapped.css";
 
@@ -92,8 +92,8 @@ function StoryDeck({ story, directorPending = false }: { story: WrappedStory; di
 }
 
 /** Looks up directors for loved films outside the bundled catalog; failures are kept so they aren't retried. */
-function useDirectors(entries: TasteEntry[], period: string, initial: WrappedDirectors, enabled: boolean) {
-  const [directors, setDirectors] = useState(initial);
+function useDirectors(entries: TasteEntry[], period: string, stored: WrappedDirectors, enabled: boolean) {
+  const [directors, setDirectors] = useState(() => completeStoredDirectors(stored));
   const wanted = enabled ? wrappedDirectorLookups(entries, period, directors).join(",") : "";
   useEffect(() => {
     if (!wanted) return;
@@ -156,7 +156,7 @@ export function CinemaWrapped({ shared, brokenLink, initialDay, account, account
   const month = months.includes(chosenMonth) ? chosenMonth : months[0];
   const period = view === "all" ? "all" : month;
   const { directors, pending } = useDirectors(entries, period, accountDirectors, ready && !shared);
-  const story = shared ?? buildWrapped(entries, period, directors);
+  const story = shared ?? buildWrapped(entries, period, withStoredDirectors(directors, accountDirectors));
   const lookupFailed = !shared && !pending && entries.some(entry => directors[entry.movie.tmdbId] === null);
 
   return <div className="discovery-workspace wrapped-page">

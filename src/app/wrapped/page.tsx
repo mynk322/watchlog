@@ -37,8 +37,7 @@ export default async function WrappedPage({ searchParams }: Props) {
       const signals = await prisma.tasteSignal.findMany({ where: { userId } });
       for (const t of titles) {
         const credits = (t.directors as unknown as DirectorCreditDTO[] | null) ?? [];
-        // Stored credits keep at most two directors, so a pair may be incomplete and is looked up again.
-        if (t.mediaType === "MOVIE" && credits.length === 1) directors[t.tmdbId] = credits.map(person => person.name);
+        if (t.mediaType === "MOVIE" && credits.length) directors[t.tmdbId] = credits.map(person => person.name);
       }
       const library = titles.map(t => ({ ...t, releaseDate: t.releaseDate?.toISOString().slice(0, 10) ?? null, overview: t.overview ?? "", voteAverage: t.voteAverage ?? 0 }));
       const choices = signals.map(s => parseTasteEntry({ movie: s.movie, action: s.action, watchLog: s.watchLog, updatedAt: s.updatedAt.toISOString() })).filter((e): e is TasteEntry => e !== null);

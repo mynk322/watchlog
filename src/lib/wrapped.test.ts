@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { DiscoveryMovie, TasteAction, TasteEntry, WatchReaction } from "./discovery-types";
 import { mergeTasteEntries } from "./discovery-store";
 import { previewMetadata, wrappedPreview } from "./share-preview";
-import { buildWrapped, decodeWrappedToken, encodeWrappedToken, MAX_WRAPPED_TOKEN_LENGTH, wrappedDirectorLookups, withKnownRuntimes, wrappedMonths, wrappedStats } from "./wrapped";
+import { buildWrapped, completeStoredDirectors, decodeWrappedToken, encodeWrappedToken, MAX_WRAPPED_TOKEN_LENGTH, wrappedDirectorLookups, withKnownRuntimes, withStoredDirectors, wrappedMonths, wrappedStats } from "./wrapped";
 
 const movie = (tmdbId: number, extra: Partial<DiscoveryMovie> = {}): DiscoveryMovie => ({ tmdbId, mediaType: "MOVIE", title: `Film ${tmdbId}`, releaseYear: 2020, posterUrl: null, backdropUrl: null, overview: "", genres: ["Drama"], runtime: 120, voteAverage: 7, ...extra });
 const logged = (tmdbId: number, reaction: WatchReaction, date: string, extra?: Partial<DiscoveryMovie>): TasteEntry => ({ movie: movie(tmdbId, extra), action: reaction === "skip" ? "pass" : "love", updatedAt: date, watchLog: { reaction, note: "private note", loggedAt: date } });
@@ -62,6 +62,16 @@ describe("cinema wrapped", () => {
       const history = [logged(id, "loved", "2026-12-02T00:00:00Z"), solo, logged(900002, "loved", "2026-12-02T00:00:00Z")];
       expect(buildWrapped(history, "all", { 900001: [name], 900002: ["Zed"] }).director).toEqual({ name, count: 2 });
     }
+  });
+
+  it("falls back to a stored pair of directors when the lookup finds none", () => {
+    const stored = { 900001: ["Ann", "Bea"], 900002: ["Cal"] };
+    const history = [logged(900001, "loved", "2026-12-02T00:00:00Z")];
+    expect(wrappedDirectorLookups(history, "all", completeStoredDirectors(stored))).toEqual([900001]);
+    for (const failed of [null, []]) {
+      expect(buildWrapped(history, "all", withStoredDirectors({ 900001: failed }, stored)).director).toEqual({ name: "Ann", count: 1 });
+    }
+    expect(withStoredDirectors({ 900001: ["Ann", "Bea", "Dee"], 900003: null }, stored)).toEqual({ 900001: ["Ann", "Bea", "Dee"], 900002: ["Cal"], 900003: null });
   });
 
   it("counts a month of swipes with nothing watched", () => {
