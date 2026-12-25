@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import Link from "next/link";
 import { Download, Share2, X } from "lucide-react";
-import { canOfferInstall, INSTALL_OFFER_KEY, isIosSafari, readInstallHistory, updateInstallEngagement, visitInstallHistory } from "@/lib/install-offer";
+import { canOfferInstall, INSTALL_OFFER_KEY, INSTALL_SWIPE_EVENT, isIosSafari, readInstallHistory, recordInstallSwipe } from "@/lib/install-offer";
 import "./install-offer.css";
 
 interface InstallPromptEvent extends Event {
@@ -16,7 +16,7 @@ const RESUME_KEY = "watchlog:install-resume";
 export function InstallOffer({ authEnabled, signedIn }: { authEnabled: boolean; signedIn: boolean }) {
   const pathname = usePathname();
   const discoveryPage = ["/", "/swipe", "/library", "/taste"].includes(pathname);
-  const [{ ratingCount, interacted }, setEngagement] = useState({ ratingCount: 0, interacted: false });
+  const [swipeCount, setSwipeCount] = useState(0);
   const deferred = useRef<InstallPromptEvent | null>(null);
   const [available, setAvailable] = useState<"native" | "ios" | null>(null);
   const [visible, setVisible] = useState(false);
@@ -28,10 +28,6 @@ export function InstallOffer({ authEnabled, signedIn }: { authEnabled: boolean; 
     const standalone = window.matchMedia("(display-mode: standalone)");
     const installed = () => standalone.matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
     if (installed()) return;
-    try {
-      const history = visitInstallHistory(readInstallHistory(localStorage.getItem(INSTALL_OFFER_KEY)), new Date().toISOString().slice(0, 10));
-      localStorage.setItem(INSTALL_OFFER_KEY, JSON.stringify(history));
-    } catch { return; } // With storage blocked, stay quiet instead of nagging on every visit.
     const beforeInstall = (event: Event) => {
       event.preventDefault(); // The native dialog only opens after an explicit tap.
       if (installed()) return;
@@ -48,13 +44,16 @@ export function InstallOffer({ authEnabled, signedIn }: { authEnabled: boolean; 
       } catch { /* This session still stays quiet. */ }
     };
     const modeChanged = () => { if (installed()) stopOffering(); };
-    const engagement = (event: Event) => {
-      const { ratingCount, rated } = (event as CustomEvent<{ ratingCount: number; rated?: boolean }>).detail;
-      setEngagement(current => updateInstallEngagement(current, ratingCount, rated));
+    const engagement = () => {
+      try {
+        const history = recordInstallSwipe(readInstallHistory(localStorage.getItem(INSTALL_OFFER_KEY)));
+        localStorage.setItem(INSTALL_OFFER_KEY, JSON.stringify(history));
+        setSwipeCount(history.swipeCount);
+      } catch { /* No persistence, no offer. */ }
     };
     window.addEventListener("beforeinstallprompt", beforeInstall);
     window.addEventListener("appinstalled", stopOffering);
-    window.addEventListener("watchlog:install-engagement", engagement);
+    window.addEventListener(INSTALL_SWIPE_EVENT, engagement);
     standalone.addEventListener("change", modeChanged);
     const iosTimer = isIosSafari(navigator.userAgent, navigator.platform, navigator.maxTouchPoints)
       ? window.setTimeout(() => {
@@ -67,7 +66,7 @@ export function InstallOffer({ authEnabled, signedIn }: { authEnabled: boolean; 
     return () => {
       window.removeEventListener("beforeinstallprompt", beforeInstall);
       window.removeEventListener("appinstalled", stopOffering);
-      window.removeEventListener("watchlog:install-engagement", engagement);
+      window.removeEventListener(INSTALL_SWIPE_EVENT, engagement);
       standalone.removeEventListener("change", modeChanged);
       clearTimeout(iosTimer);
     };
@@ -77,19 +76,19 @@ export function InstallOffer({ authEnabled, signedIn }: { authEnabled: boolean; 
     if (!available || !discoveryPage) return;
     let history;
     try { history = readInstallHistory(localStorage.getItem(INSTALL_OFFER_KEY)); } catch { return; }
-    if (!canOfferInstall(history, ratingCount, interacted)) return;
-    // Let the rating celebration/toast settle; a returning visit also gets breathing room.
+    if (!canOfferInstall(history)) return;
+    // Let the swipe celebration/toast settle.
     const timer = window.setTimeout(() => {
       if (document.visibilityState !== "visible" || document.querySelector('[role="dialog"], dialog[open]')) return;
       try {
         const current = readInstallHistory(localStorage.getItem(INSTALL_OFFER_KEY));
-        if (current.offered) return;
+        if (!canOfferInstall(current)) return;
         localStorage.setItem(INSTALL_OFFER_KEY, JSON.stringify({ ...current, offered: true }));
         setVisible(true);
       } catch { /* No persistence, no offer. */ }
     }, 12000);
     return () => clearTimeout(timer);
-  }, [available, ratingCount, interacted, discoveryPage]);
+  }, [available, swipeCount, discoveryPage]);
 
   function dismiss() {
     setVisible(false);
@@ -124,7 +123,7 @@ export function InstallOffer({ authEnabled, signedIn }: { authEnabled: boolean; 
       {/* Static, same-origin brand asset; no network movie artwork is required. */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img src="/icons/watchlog-192.png" alt="" width={48} height={48}/>
-      <div><span className="install-eyebrow">A LITTLE CLOSER TO MOVIE NIGHT</span><h2 id="install-heading">Your next pick, one tap away.</h2></div>
+      <div><span className="install-eyebrow">A LITTLE CLOSER TO MOVIE NIGHT</span><h2 id="install-heading">Add Watchlog to Home Screen</h2></div>
     </div>
     {instructions ? <ol className="install-steps"><li>Open Safari’s <strong>Share <Share2 size={14} aria-label="Share icon"/></strong> menu (it may be inside <strong>More ···</strong>).</li><li>Choose <strong>Add to Home Screen</strong>, keep <strong>Open as Web App</strong> on if shown, then tap <strong>Add</strong>.</li></ol>
       : <p>Keep your daily three and watchlist on your home screen. Opens like an app. No notifications.</p>}
