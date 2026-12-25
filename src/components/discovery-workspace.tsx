@@ -397,7 +397,7 @@ function DiscoveryWorkspaceContent({ initialView, catalog, library, signedIn, au
         <span>That shared list link looked incomplete, so we loaded your regular swipe deck instead.</span>
         <div className="list-swipe-banner-links"><Link href="/lists">Browse custom lists →</Link></div>
       </div>}
-      <div className="together-solo-invite"><span>Picking a film with friends?</span><Link href="/swipe-together">Try Swipe Together →</Link></div>
+      <div className="together-solo-invite"><span>Picking a film with friends?</span><Link href="/swipe-together">Try Swipe Together →</Link><Link href="/watch-club">Start a Watch Club →</Link></div>
       <TasteDeck catalog={swipeDeck} entries={entries} onAction={action} onUndo={undoLast} busy={pending} skipped={sharedListKeys ? skipped.filter(k => sharedListKeys.has(k)) : skipped} onResetSkipped={() => revisitSkipped(sharedListKeys ?? undefined)} canUndo={!!undo.length && !busy}/>
     </>}
     {initialView === "library" && <>

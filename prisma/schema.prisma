@@ -359,6 +359,66 @@ model SwipeRoomSwipe {
   @@id([roomId, tmdbId, participantHash])
 }
 
+model WatchClub {
+  id              String            @id
+  name            String            @db.VarChar(60)
+  deleteTokenHash String            @db.Char(64)
+  expiresAt       DateTime
+  createdAt       DateTime          @default(now())
+  members         WatchClubMember[]
+  films           WatchClubFilm[]
+
+  @@index([expiresAt])
+}
+
+model WatchClubMember {
+  clubId      String
+  memberHash  String              @db.Char(64)
+  displayName String              @db.VarChar(30)
+  joinedAt    DateTime            @default(now())
+  club        WatchClub           @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  reactions   WatchClubReaction[]
+
+  @@id([clubId, memberHash])
+}
+
+model WatchClubFilm {
+  clubId      String
+  tmdbId      Int
+  title       String              @db.VarChar(150)
+  posterUrl   String?             @db.VarChar(500)
+  releaseYear Int?
+  rating      Float?
+  genres      String[]            @default([])
+  addedByHash String              @db.Char(64)
+  addedByName String              @db.VarChar(30)
+  watchedAt   DateTime?
+  addedAt     DateTime            @default(now())
+  club        WatchClub           @relation(fields: [clubId], references: [id], onDelete: Cascade)
+  reactions   WatchClubReaction[]
+
+  @@id([clubId, tmdbId])
+  @@index([clubId, addedAt])
+}
+
+enum WatchClubReactionKind {
+  LOVED
+  LIKED
+  MEH
+}
+
+model WatchClubReaction {
+  clubId     String
+  tmdbId     Int
+  memberHash String                @db.Char(64)
+  kind       WatchClubReactionKind
+  updatedAt  DateTime              @updatedAt
+  film       WatchClubFilm         @relation(fields: [clubId, tmdbId], references: [clubId, tmdbId], onDelete: Cascade)
+  member     WatchClubMember       @relation(fields: [clubId, memberHash], references: [clubId, memberHash], onDelete: Cascade)
+
+  @@id([clubId, tmdbId, memberHash])
+}
+
 model SearchCache {
   id        String   @id @default(cuid())
   query     String   @unique
