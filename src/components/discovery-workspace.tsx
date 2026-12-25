@@ -25,7 +25,7 @@ import { DailyDrop } from "./daily-drop";
 import { filmForWatchlist, watchlistMovieWithKnownRuntime } from "@/lib/tonight-plan";
 import { TasteDiary } from "./taste-diary";
 import { FilmographyDrawer, FilmographyShelf } from "./filmography";
-import type { FilmPerson } from "@/lib/filmography";
+import type { BulkSave, FilmPerson } from "@/lib/filmography";
 import { diaryEntries } from "@/lib/watch-log";
 import { decodeCustomListToken, listSlug, resolveSharedListMovies } from "@/lib/custom-list-share";
 import "./taste-diary.css";
@@ -296,22 +296,33 @@ function DiscoveryWorkspaceContent({ initialView, catalog, library, signedIn, au
     if (busy) return null;
     try {
       const current = new Set(mergeTasteEntries(serverEntries, accountTaste, getTasteSnapshot(storageScope)).map(e => movieKey(e.movie)));
-      const added = saveAllTaste(films.filter(m => !current.has(movieKey(m))).map(m => watchlistMovieWithKnownRuntime(m, catalog)), storageScope);
+      const saved = saveAllTaste(films.filter(m => !current.has(movieKey(m))).map(m => watchlistMovieWithKnownRuntime(m, catalog)), storageScope);
+      let added: BulkSave[] = saved.map(({ movie }) => ({ movie }));
+      let kept = saved;
       let accepted: TasteEntry[] = [];
       let synced = true;
-      if (signedIn && added.length) {
+      if (signedIn && saved.length) {
         setPending(true);
-        const res = await fetch("/api/discovery/feedback", { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({ entries:added, expectedUserId:storageScope }), signal:AbortSignal.timeout(10000) }).catch(() => null);
+        const res = await fetch("/api/discovery/feedback", { method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({ entries:saved, reportCreated:true, expectedUserId:storageScope }), signal:AbortSignal.timeout(10000) }).catch(() => null);
         const data = res?.ok ? await res.json().catch(() => null) : null;
-        synced = Array.isArray(data?.entries);
+        synced = Array.isArray(data?.entries) && Array.isArray(data.created);
         if (synced) {
           accepted = data.entries.map(parseTasteEntry).filter((e: TasteEntry | null): e is TasteEntry => e !== null);
           setAccountTaste(all => [...new Map([...all,...accepted].map(e => [movieKey(e.movie),e])).values()]);
+          const created = new Set<string>(data.created);
+          const account = new Map(accepted.map(e => [movieKey(e.movie), e]));
+          // The account already had a choice for these, so drop this device's newer-looking save.
+          for (const entry of saved) {
+            const key = movieKey(entry.movie);
+            if (!created.has(key) && getTasteSnapshot(storageScope).find(e => movieKey(e.movie) === key)?.updatedAt === entry.updatedAt) restoreTaste(entry.movie, undefined, storageScope);
+          }
+          kept = saved.filter(e => created.has(movieKey(e.movie)));
+          added = kept.map(({ movie }) => ({ movie, accountSavedAt: account.get(movieKey(movie))?.updatedAt }));
         }
       }
       // One lookup at a time, so a long filmography never bursts the metadata API.
       void (async () => {
-        for (const entry of added) {
+        for (const entry of kept) {
           if (entry.movie.runtime) continue;
           const stored = accepted.find(e => movieKey(e.movie) === movieKey(entry.movie));
           await backfillRuntime(entry, stored ? Promise.resolve({ entry: stored }) : null).catch(() => {});
@@ -322,7 +333,7 @@ function DiscoveryWorkspaceContent({ initialView, catalog, library, signedIn, au
     finally { setPending(false); }
   }
 
-  async function undoAddRemaining(added: TasteEntry[]) {
+  async function undoAddRemaining(added: BulkSave[]) {
     if (busy) return false;
     try {
       setPending(signedIn);

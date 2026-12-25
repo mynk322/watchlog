@@ -1,6 +1,6 @@
 import { beforeEach, expect, it, vi } from "vitest";
 vi.mock("@clerk/nextjs/server", () => ({ auth: vi.fn() }));
-vi.mock("@/lib/prisma", () => ({ prisma: { tasteSignal: { upsert:vi.fn(), updateMany:vi.fn(), findUnique:vi.fn(), deleteMany:vi.fn(), createMany:vi.fn(), findMany:vi.fn() } } }));
+vi.mock("@/lib/prisma", () => ({ prisma: { tasteSignal: { upsert:vi.fn(), updateMany:vi.fn(), findUnique:vi.fn(), deleteMany:vi.fn(), createMany:vi.fn(), createManyAndReturn:vi.fn(), findMany:vi.fn() } } }));
 import { auth } from "@clerk/nextjs/server";
 import { prisma } from "@/lib/prisma";
 import { STARTER_CATALOG } from "@/lib/starter-catalog";
@@ -86,4 +86,10 @@ it("retains a guest's original diary date and note on signup", async () => {
   const watchLog = { reaction:"meh", note:"A quiet watch", loggedAt:"2026-12-01T12:00:00.000Z" };
   await POST(request({entries:[{movie,action:"seen",watchLog}]}));
   expect(prisma.tasteSignal.createMany).toHaveBeenCalledWith(expect.objectContaining({data:[expect.objectContaining({watchLog})],skipDuplicates:true}));
+});
+it("reports which bulk saves were new so an existing rating is not treated as added", async () => {
+  vi.mocked(prisma.tasteSignal.createManyAndReturn).mockResolvedValue([{ tmdbId:2, mediaType:"MOVIE" }] as never);
+  const res = await POST(request({ reportCreated:true, entries:[{movie:{...movie,tmdbId:1},action:"save"},{movie:{...movie,tmdbId:2},action:"save"}] }));
+  expect((await res.json()).created).toEqual(["2:MOVIE"]);
+  expect(prisma.tasteSignal.createManyAndReturn).toHaveBeenCalledWith(expect.objectContaining({ skipDuplicates:true }));
 });

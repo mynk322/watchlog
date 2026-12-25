@@ -4,6 +4,8 @@ export type FilmographyRole = "director" | "actor";
 export interface FilmPerson { id: number; name: string; role: FilmographyRole; profilePath: string | null }
 export interface Filmography { person: FilmPerson; films: DiscoveryMovie[]; capped: boolean }
 export interface FeaturedFilmography { person: FilmPerson; filmIds: number[] }
+/** A film one bulk add created; `accountSavedAt` identifies the account row it wrote. */
+export interface BulkSave { movie: DiscoveryMovie; accountSavedAt?: string }
 export type FilmStatus = "loved" | "seen" | "saved" | "hidden" | "unseen";
 
 export const FILMOGRAPHY_LIMIT = 60;

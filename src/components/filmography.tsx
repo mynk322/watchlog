@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Bookmark, Check, ChevronRight, EyeOff, Heart, Loader2, Plus, RotateCcw, Trophy, X } from "lucide-react";
 import { movieKey, type DiscoveryMovie, type TasteEntry } from "@/lib/discovery-types";
-import { FILMOGRAPHY_LIMIT, FILMOGRAPHY_MIN_VOTES, filmographyProgress, filmStatus, type FeaturedFilmography, type Filmography, type FilmPerson, type FilmStatus } from "@/lib/filmography";
+import { FILMOGRAPHY_LIMIT, FILMOGRAPHY_MIN_VOTES, filmographyProgress, filmStatus, type BulkSave, type FeaturedFilmography, type Filmography, type FilmPerson, type FilmStatus } from "@/lib/filmography";
 import { MovieArt } from "./movie-art";
 import "./filmography.css";
 
@@ -80,12 +80,12 @@ export function FilmographyShelf({ entries, onSelect }: { entries: TasteEntry[];
 
 export function FilmographyDrawer({ person, entries, busy, onClose, onDetails, onAddRemaining, onUndoAdd }: {
   person: FilmPerson; entries: TasteEntry[]; busy: boolean; onClose: () => void; onDetails: (movie: DiscoveryMovie) => void;
-  onAddRemaining: (films: DiscoveryMovie[]) => Promise<{ added: TasteEntry[]; synced: boolean } | null>;
-  onUndoAdd: (added: TasteEntry[]) => Promise<boolean>;
+  onAddRemaining: (films: DiscoveryMovie[]) => Promise<{ added: BulkSave[]; synced: boolean } | null>;
+  onUndoAdd: (added: BulkSave[]) => Promise<boolean>;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const { data, error, retry } = useFilmographyData<Filmography>(`person=${person.id}&role=${person.role}`);
-  const [added, setAdded] = useState<TasteEntry[]>([]);
+  const [added, setAdded] = useState<BulkSave[]>([]);
   const [status, setStatus] = useState("");
   const working = useRef(false);
   useEffect(() => {
@@ -107,7 +107,8 @@ export function FilmographyDrawer({ person, entries, busy, onClose, onDetails, o
     if (!result) { setStatus("Couldn’t save. Your browser storage may be full or disabled."); return; }
     setAdded(result.added);
     const count = `${result.added.length} ${result.added.length === 1 ? "film" : "films"}`;
-    setStatus(result.synced ? `Added ${count} to your watchlist.` : `Added ${count} on this device. Account sync is unavailable; retry with “Sync device choices” in My library.`);
+    setStatus(!result.added.length ? "Those films already have a choice on your account."
+      : result.synced ? `Added ${count} to your watchlist.` : `Added ${count} on this device. Account sync is unavailable; retry with “Sync device choices” in My library.`);
   }
   async function undo() {
     if (working.current) return;
