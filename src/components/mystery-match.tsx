@@ -48,7 +48,8 @@ export function MysteryMatch({ day, confirmed, ranked, catalog, entries, storage
 
   const editionDay = edition?.day ?? day;
   const streak = mysteryMatchStreak(stored, editionDay);
-  const choice = edition?.revealed ? entries.find(entry => movieKey(entry.movie) === movieKey(edition.movie))?.action : undefined;
+  const entry = edition?.revealed ? entries.find(entry => movieKey(entry.movie) === movieKey(edition.movie)) : undefined;
+  const choice = entry?.action;
   const outcome = choice === "save" || choice === "love" ? choice : undefined;
   const waiting = !confirmed || (!edition && ranked.some(movie => isDailyPickEligible(movie, day)));
 
@@ -75,8 +76,8 @@ export function MysteryMatch({ day, confirmed, ranked, catalog, entries, storage
             <p className="mystery-meta">{[edition.movie.releaseYear, ...edition.movie.genres].filter(Boolean).join(" · ")}</p>
             {edition.movie.overview && <p className="mystery-overview">{edition.movie.overview}</p>}
             <div className="mystery-actions">
-              <button className="secondary-button" disabled={busy || choice === "save" || choice === "love" || choice === "seen" || choice === "dislike"} onClick={() => onSave(edition.movie)}><Bookmark size={15} aria-hidden="true"/>{choice === "save" ? "Saved" : "Save"}</button>
-              <button className="secondary-button" disabled={busy || choice === "love"} onClick={() => onLove(edition.movie)}><Heart size={15} aria-hidden="true"/>{choice === "love" ? "Loved" : "Loved it"}</button>
+              <button className="secondary-button" disabled={busy || !!choice} onClick={() => onSave(edition.movie)}><Bookmark size={15} aria-hidden="true"/>{choice === "save" ? "Saved" : "Save"}</button>
+              <button className="secondary-button" disabled={busy || choice === "love" || Boolean(entry?.watchLog)} onClick={() => onLove(edition.movie)}><Heart size={15} aria-hidden="true"/>{choice === "love" ? "Loved" : "Loved it"}</button>
               <button className="secondary-button" onClick={() => onDetails(edition.movie)}>Details <ArrowUpRight size={15} aria-hidden="true"/></button>
             </div>
             {edition.cluesUsedToReveal !== null && <MysteryShare key={`${storageScope ?? "guest"}:${edition.day}:${outcome ?? ""}`} day={edition.day} cluesUsed={edition.cluesUsedToReveal} outcome={outcome}/>}
