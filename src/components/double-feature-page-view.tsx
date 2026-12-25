@@ -81,7 +81,7 @@ export function DoubleFeaturePageView({
     pairing &&
     [pairing.first, pairing.second].every(film => {
       const existing = entryByKey.get(movieKey(film));
-      return existing && existing.action !== "pass";
+      return existing && (existing.action !== "pass" || Boolean(existing.watchLog));
     })
   );
 
@@ -155,7 +155,7 @@ export function DoubleFeaturePageView({
 
       for (const film of [pairing.first, pairing.second]) {
         const existing = entryByKey.get(movieKey(film));
-        if (existing && ["love", "dislike", "seen"].includes(existing.action)) {
+        if (existing && (["love", "dislike", "seen"].includes(existing.action) || existing.watchLog)) {
           watchedTitles.push(film.title);
           continue;
         }
