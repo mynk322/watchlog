@@ -1,0 +1,66 @@
+import { describe, expect, it } from "vitest";
+import type { DiscoveryMovie, TasteAction, TasteEntry, WatchReaction } from "./discovery-types";
+import { previewMetadata, wrappedPreview } from "./share-preview";
+import { buildWrapped, decodeWrappedToken, encodeWrappedToken, MAX_WRAPPED_TOKEN_LENGTH, wrappedMonths, wrappedStats } from "./wrapped";
+
+const movie = (tmdbId: number, extra: Partial<DiscoveryMovie> = {}): DiscoveryMovie => ({ tmdbId, mediaType: "MOVIE", title: `Film ${tmdbId}`, releaseYear: 2020, posterUrl: null, backdropUrl: null, overview: "", genres: ["Drama"], runtime: 120, voteAverage: 7, ...extra });
+const logged = (tmdbId: number, reaction: WatchReaction, date: string, extra?: Partial<DiscoveryMovie>): TasteEntry => ({ movie: movie(tmdbId, extra), action: reaction === "skip" ? "pass" : "love", updatedAt: date, watchLog: { reaction, note: "private note", loggedAt: date } });
+const rated = (tmdbId: number, action: TasteAction): TasteEntry => ({ movie: movie(tmdbId), action, updatedAt: "" });
+
+const entries = [
+  logged(1, "loved", "2026-12-01T00:00:00Z", { genres: ["Horror"] }),
+  logged(2, "meh", "2026-12-31T23:59:59Z", { genres: ["Horror", "Drama"], runtime: null }),
+  logged(3, "liked", "2026-11-30T23:59:59Z"),
+  logged(4, "skip", "2026-12-05T00:00:00Z"),
+  logged(5, "loved", "2026-12-05T00:00:00Z", { mediaType: "TV" }),
+  rated(6, "love"), rated(7, "dislike"), rated(8, "save"), rated(9, "pass"),
+];
+
+describe("cinema wrapped", () => {
+  it("counts only films diaried inside the UTC month", () => {
+    const story = buildWrapped(entries, "2026-12");
+    expect(story).toMatchObject({ count: 2, minutes: 120, timed: 1, loved: 1, genres: [{ name: "Horror", count: 2 }, { name: "Drama", count: 1 }] });
+    expect(story.films.map(film => film.tmdbId)).toEqual([1, 2]);
+    expect(wrappedStats(story)).toBe("2 films · 2+ hours · 1 loved or liked");
+    expect(wrappedMonths(entries, "2027-01-02")).toEqual(["2027-01", "2026-12", "2026-11"]);
+  });
+
+  it("includes undated watched ratings all-time, without listing dislikes as standouts", () => {
+    const story = buildWrapped(entries, "all");
+    expect(story.count).toBe(5);
+    expect(story.films.map(film => film.tmdbId)).toEqual([1, 3, 6]);
+    expect(buildWrapped([rated(7, "dislike")], "all")).toMatchObject({ count: 1, films: [] });
+  });
+
+  it("round-trips a link without notes and renders its own preview", () => {
+    const story = buildWrapped([...entries, logged(27205, "loved", "2026-12-10T00:00:00Z")], "2026-12");
+    const token = encodeWrappedToken(story)!;
+    expect(atob(token.replaceAll("-", "+").replaceAll("_", "/"))).not.toMatch(/private note|loggedAt/);
+    const decoded = decodeWrappedToken(token)!;
+    expect(decoded).toMatchObject({ period: "2026-12", count: 3, genres: story.genres });
+    expect(decoded.films.find(film => film.tmdbId === 27205)).toMatchObject({ title: "Inception", posterUrl: expect.stringMatching(/image\.tmdb\.org/) });
+    const preview = wrappedPreview(token);
+    expect(preview.title).toBe("December 2026 Cinema Wrapped · Watchlog");
+    expect(new URL(preview.url).searchParams.get("story")).toBe(token);
+    expect(previewMetadata(preview).openGraph).toMatchObject({ images: [{ width: 1200, height: 630 }] });
+  });
+
+  it("keeps long non-Latin titles within the link limit", () => {
+    const long = [1, 2, 3].map(id => logged(id, "loved", "2026-12-01T00:00:00Z", { title: "映".repeat(200) }));
+    const token = encodeWrappedToken(buildWrapped(long, "all"))!;
+    expect(token.length).toBeLessThanOrEqual(MAX_WRAPPED_TOKEN_LENGTH);
+    expect(decodeWrappedToken(token)?.films).toHaveLength(3);
+  });
+
+  it("rejects empty, forged or malformed links and falls back to the generic preview", () => {
+    const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
+    const valid = { v: 1, p: "all", n: 1, m: 0, t: 0, l: 0, g: [], f: [] };
+    expect(decodeWrappedToken(encode(valid))).not.toBeNull();
+    for (const bad of [{ p: "2026-13" }, { n: 0 }, { n: 1.5 }, { l: 2 }, { m: 5 }, { g: [["<b>", 1]] }, { g: [null] }, { f: [[1]] , n: 0 }, { f: [[424242]] }]) {
+      expect(decodeWrappedToken(encode({ ...valid, ...bad }))).toBeNull();
+    }
+    expect(decodeWrappedToken("not*base64")).toBeNull();
+    expect(encodeWrappedToken(buildWrapped([], "all"))).toBeNull();
+    expect(wrappedPreview("junk").title).toBe("Cinema Wrapped · Watchlog");
+  });
+});
