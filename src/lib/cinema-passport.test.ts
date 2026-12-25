@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createCinemaPassport, decodeCinemaPassport, encodeCinemaPassport, passportStamps, weeklyWatchStreak } from "./cinema-passport";
 import type { TasteEntry } from "./discovery-types";
 import { parseTasteBlend, tasteBlendUrl } from "./taste-blend";
+import { posterUrl } from "./tmdb-shared";
 
 function entry(tmdbId: number, releaseYear: number, action: TasteEntry["action"] = "love"): TasteEntry {
   return { movie: { tmdbId, releaseYear, title: "À la recherche 🎬", mediaType: "MOVIE", genres: ["Drama"],
@@ -38,6 +39,13 @@ describe("Cinema Passport", () => {
     ]) expect(decodeCinemaPassport(value)).toBeNull();
     const pick = { ...entry(1, 2020).movie, posterUrl: "https://example.com/art.png" };
     expect(decodeCinemaPassport(encodeCinemaPassport({ picks: [pick], stamps: [null, null, null], streak: 0 }))?.picks[0].posterUrl).toBeNull();
+  });
+
+  it("keeps full-resolution TMDB artwork from live search and normalizes the shared size", () => {
+    const movie = { ...entry(1, 2020).movie, posterUrl: posterUrl("/abc123.jpg") };
+    expect(movie.posterUrl).toBe("https://image.tmdb.org/t/p/original/abc123.jpg");
+    const token = encodeCinemaPassport({ picks: [movie], stamps: [null, null, null], streak: 0 });
+    expect(decodeCinemaPassport(token)?.picks[0].posterUrl).toBe(posterUrl("/abc123.jpg", "w500"));
   });
 
   it("computes stamps from distinct watched films and available public credits only", () => {

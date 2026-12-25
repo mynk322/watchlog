@@ -92,7 +92,7 @@ export function createCinemaPassport(entries: TasteEntry[], day: string, library
 
 export function encodeCinemaPassport({ picks, stamps, streak }: CinemaPassport): string {
   const rows: PickRow[] = picks.slice(0, 4).map(movie => {
-    const path = movie.posterUrl?.match(/^https:\/\/image\.tmdb\.org\/t\/p\/w\d+\/([A-Za-z0-9]{1,64}\.(?:jpg|png))$/)?.[1];
+    const path = movie.posterUrl?.match(/^https:\/\/image\.tmdb\.org\/t\/p\/(?:original|[wh][1-9]\d*)\/([A-Za-z0-9]{1,64}\.(?:jpg|png))$/)?.[1];
     return [movie.tmdbId, movie.mediaType, cleanText(movie.title, 60),
       [...new Set(movie.genres.map(genre => cleanText(genre, 20)).filter(Boolean))].slice(0, 3),
       validYear(movie.releaseYear) ? movie.releaseYear : null, path ?? null];
