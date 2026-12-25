@@ -11,6 +11,7 @@
 .drop-title { text-align: left; font-size: 14px; font-weight: 650; line-height: 1.4; overflow-wrap: anywhere; }
 .drop-title:hover { color: var(--accent); }
 .drop-meta { margin: 5px 0; font-size: 11px; color: var(--muted); }
+.drop-actions { display: flex; flex-wrap: wrap; align-self: end; gap: 5px; }
 .drop-save { display: inline-flex; align-items: center; justify-content: center; gap: 5px; justify-self: start; align-self: end; min-height: 40px; padding: 7px 10px; border: 1px solid var(--border); border-radius: 7px; font-size: 11px; }
 .drop-save:hover:not(:disabled) { background: var(--accent-soft); border-color: var(--accent); }
 .drop-chosen { color: var(--muted); }
@@ -33,7 +34,8 @@
   .drop-pick { display: flex; flex-direction: column; align-items: stretch; gap: 0; }
   .drop-art { margin-bottom: 10px; }
   .drop-title { font-size: 13px; }
-  .drop-save { align-self: stretch; margin-top: auto; }
+  .drop-actions { align-self: stretch; margin-top: auto; }
+  .drop-save { flex: 1; }
   .drop-meta { margin-bottom: 10px; }
 }
 @media (max-width: 600px) {
@@ -45,6 +47,7 @@
   .drop-picks { gap: 10px; }
   .drop-title { font-size: 11px; line-height: 1.45; }
   .drop-meta { font-size: 10px; }
+  .drop-actions { display: grid; }
   .drop-save { padding: 6px 3px; min-height: 44px; font-size: 10px; gap: 3px; }
   .drop-save svg { flex-shrink: 0; width: 12px; }
   .drop-progress { grid-template-columns: 1fr; gap: 16px; margin-top: 20px; }
