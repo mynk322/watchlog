@@ -305,7 +305,7 @@ function DiscoveryWorkspaceContent({ initialView, catalog, library, signedIn, au
         const target = history.map(item => movieKey(item.movie)).lastIndexOf(movieKey(movie));
         return history.map((item, i) => i === target ? { ...item, tonight: { previous: current, next: plan } } : item);
       });
-      downloadMovieNight(plan, film);
+      downloadMovieNight(plan, film, streaming.country);
       const time = new Date(plan.startsAt).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
       notify(`${film.title} is set for ${time}${current && current.movieKey !== plan.movieKey ? ", replacing your earlier plan" : ""}. Open the .ics file to add the reminder.`);
     } catch { notify("Couldn’t set tonight’s plan. Check your browser storage and try again."); }

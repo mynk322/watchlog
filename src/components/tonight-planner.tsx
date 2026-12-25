@@ -76,7 +76,7 @@ export function TonightPlanner({ entries, catalog, storageScope, ready, onDetail
   function calendar() {
     if (!plan || !plannedMovie) return;
     try {
-      downloadMovieNight(plan, plannedMovie);
+      downloadMovieNight(plan, plannedMovie, country);
       setFeedback("Calendar file downloaded. Open it in your calendar to add the event and reminder.");
     } catch { setFeedback("Couldn’t create the calendar file. Please try again."); }
   }
