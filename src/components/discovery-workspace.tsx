@@ -31,7 +31,7 @@ import "./taste-diary.css";
 import "./custom-lists.css";
 
 export type DiscoveryView = "discover" | "swipe" | "library" | "taste";
-interface Props { initialView: DiscoveryView; catalog: DiscoveryMovie[]; library: DiscoveryLibraryItem[]; libraryWatchDates: string[]; signedIn: boolean; authEnabled: boolean; live: boolean; libraryUnavailable: boolean; storageScope?: string; initialTaste: TasteEntry[]; sharedMovie?: DiscoveryMovie | null; rankingDay: string; pollsEnabled: boolean }
+interface Props { initialView: DiscoveryView; catalog: DiscoveryMovie[]; library: DiscoveryLibraryItem[]; libraryWatchDates: Readonly<Record<string, string>>; signedIn: boolean; authEnabled: boolean; live: boolean; libraryUnavailable: boolean; storageScope?: string; initialTaste: TasteEntry[]; sharedMovie?: DiscoveryMovie | null; rankingDay: string; pollsEnabled: boolean }
 interface UndoAction { movie: DiscoveryMovie; previous?: TasteEntry }
 const EMPTY_CATALOG: DiscoveryMovie[] = [];
 

@@ -73,10 +73,17 @@ describe("Cinema Passport", () => {
   });
 
   it("counts dated library watches alone and deduplicates their weeks with diary watches", () => {
-    const library = ["2025-12-30T12:00:00Z", "2026-01-06T12:00:00Z", "2026-01-06T12:00:00Z", "2026-01-14T12:00:00Z", "invalid"];
-    const diary = { ...entry(1, 2016), watchLog: { reaction: "loved" as const, note: "", loggedAt: library[1] } };
+    const library = { "1:MOVIE": "2026-01-06T12:00:00Z", "2:MOVIE": "2025-12-30T12:00:00Z", "3:MOVIE": "2026-01-06T12:00:00Z",
+      "4:MOVIE": "2026-01-14T12:00:00Z", "5:MOVIE": "invalid" };
+    const diary = { ...entry(1, 2016), watchLog: { reaction: "loved" as const, note: "", loggedAt: library["1:MOVIE"] } };
     expect(createCinemaPassport([entry(1, 2016)], "2026-01-12", library).streak).toBe(2);
     expect(createCinemaPassport([diary], "2026-01-12", library).streak).toBe(2);
     expect(createCinemaPassport([diary], "2026-01-14", library).streak).toBe(3);
+  });
+
+  it("uses the library date when a later diary note describes the same film", () => {
+    const library = { "1:MOVIE": "2026-01-06T12:00:00Z", "2:MOVIE": "2025-12-30T12:00:00Z" };
+    const diary = { ...entry(1, 2016), watchLog: { reaction: "loved" as const, note: "Recalled it later", loggedAt: "2026-01-12T12:00:00Z" } };
+    expect(createCinemaPassport([diary], "2026-01-12", library).streak).toBe(2);
   });
 });

@@ -59,18 +59,19 @@ const WEEK_MS = 7 * DAY_MS;
 const MONDAY = 4 * DAY_MS;
 const week = (time: number) => Math.floor((time - MONDAY) / WEEK_MS);
 
-export function weeklyWatchStreak(entries: TasteEntry[], day: string, libraryWatchDates: readonly string[] = []): number {
+export function weeklyWatchStreak(entries: TasteEntry[], day: string, libraryWatchDates: Readonly<Record<string, string>> = {}): number {
   if (!isDiscoveryDay(day)) return 0;
   const today = Date.parse(day);
-  const watched = new Set<number>();
+  const watchByFilm = new Map<string, number>();
   for (const entry of entries) {
     const time = watchedTime(entry);
-    if (entry.movie.mediaType === "MOVIE" && time !== null && time < today + DAY_MS) watched.add(week(time));
+    if (entry.movie.mediaType === "MOVIE" && time !== null && time < today + DAY_MS) watchByFilm.set(movieKey(entry.movie), time);
   }
-  for (const date of libraryWatchDates) {
+  for (const [film, date] of Object.entries(libraryWatchDates)) {
     const time = Date.parse(date);
-    if (time < today + DAY_MS) watched.add(week(time));
+    if (time < today + DAY_MS) watchByFilm.set(film, time);
   }
+  const watched = new Set([...watchByFilm.values()].map(week));
   let start = week(today);
   if (!watched.has(start)) start--;
   let count = 0;
@@ -78,7 +79,7 @@ export function weeklyWatchStreak(entries: TasteEntry[], day: string, libraryWat
   return count;
 }
 
-export function createCinemaPassport(entries: TasteEntry[], day: string, libraryWatchDates: readonly string[] = []): CinemaPassport {
+export function createCinemaPassport(entries: TasteEntry[], day: string, libraryWatchDates: Readonly<Record<string, string>> = {}): CinemaPassport {
   const favourites = entries.filter(entry => entry.action === "love")
     .sort((a, b) => (Date.parse(b.updatedAt) || 0) - (Date.parse(a.updatedAt) || 0));
   const picks = new Map<string, DiscoveryMovie>();
