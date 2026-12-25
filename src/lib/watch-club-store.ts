@@ -113,14 +113,16 @@ export async function mutateClub(clubId: string, token: string, action: ClubActi
     if (!member) return "join";
     if (!await budget(`write:${clubId}:${memberHash}`, 120, MINUTE, tx)) return "limited";
     const tmdbId = action.type === "add_film" ? action.film.tmdbId : action.tmdbId;
+    if (action.type === "remove_film") {
+      await tx.watchClubFilm.deleteMany({ where: { clubId, tmdbId, watchedAt: null } });
+      return "saved";
+    }
     const where = { clubId_tmdbId: { clubId, tmdbId } };
     const film = await tx.watchClubFilm.findUnique({ where, select: { watchedAt: true } });
     if (action.type === "add_film") {
       if (film) return "saved";
       if (await tx.watchClubFilm.count({ where: { clubId } }) >= WATCH_CLUB_MAX_FILMS) return "full";
       await tx.watchClubFilm.create({ data: { ...action.film, clubId, addedByHash: memberHash, addedByName: member.displayName } });
-    } else if (action.type === "remove_film") {
-      if (film) await tx.watchClubFilm.delete({ where });
     } else if (!film) return "film-missing";
     else if (action.type === "toggle_watched") {
       if (Boolean(film.watchedAt) !== action.watched) {

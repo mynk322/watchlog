@@ -107,8 +107,15 @@ describe("local preview", () => {
     const loved = applyClubPreviewAction(watched, react);
     const liked = applyClubPreviewAction(loved, { ...react, kind: "LIKED" });
     expect(liked.films[0]).toMatchObject({ watchedAt: new Date(1).toISOString(), myReaction: "LIKED", reactions: { LOVED: 0, LIKED: 1, MEH: 0 } });
-    expect(applyClubPreviewAction(liked, { ...watch, watched: false }).films[0].watchedAt).toBeNull();
-    expect(applyClubPreviewAction(liked, { type: "remove_film", tmdbId: 1 }).films).toEqual([]);
+    const unwatched = applyClubPreviewAction(liked, { ...watch, watched: false });
+    expect(unwatched.films[0].watchedAt).toBeNull();
+    expect(applyClubPreviewAction(unwatched, { type: "remove_film", tmdbId: 1 }).films).toEqual([]);
+  });
+
+  it("keeps a watched film and its reactions on a stale queue removal", () => {
+    const watched = applyClubPreviewAction(applyClubPreviewAction(club, add), watch);
+    const loved = applyClubPreviewAction(watched, react);
+    expect(applyClubPreviewAction(loved, { type: "remove_film", tmdbId: 1 })).toEqual(loved);
   });
 
   it("rejects missing films, reactions on unwatched films, unjoined viewers and new films at capacity", () => {

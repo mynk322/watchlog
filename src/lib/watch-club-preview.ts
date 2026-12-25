@@ -30,7 +30,9 @@ export function applyClubPreviewAction(club: ClubState, action: ClubAction, now 
       reactions: emptyClubReactions(), myReaction: null,
     }] };
   }
-  if (action.type === "remove_film") return { ...club, films: club.films.filter(film => film.tmdbId !== action.tmdbId) };
+  if (action.type === "remove_film") {
+    return { ...club, films: club.films.filter(film => film.tmdbId !== action.tmdbId || film.watchedAt !== null) };
+  }
   if (!club.films.some(film => film.tmdbId === action.tmdbId)) throw new Error("This film is no longer on the watchlist.");
   return { ...club, films: club.films.map(film => {
     if (film.tmdbId !== action.tmdbId) return film;
