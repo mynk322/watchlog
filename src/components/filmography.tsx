@@ -116,7 +116,7 @@ export function FilmographyDrawer({ person, entries, busy, onClose, onDetails, o
     const undone = await onUndoAdd(added);
     working.current = false;
     if (undone) setAdded([]);
-    setStatus(undone ? "Removed the films you just added." : "Couldn’t undo. Please try again.");
+    setStatus(undone ? "Undone. Films you’ve rated or logged since are kept." : "Couldn’t undo. Please try again.");
   }
 
   return <dialog ref={dialog} className="filmography-drawer" onCancel={onClose} onClick={e => { if (e.target === e.currentTarget) onClose(); }} aria-labelledby="filmography-title">

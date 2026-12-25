@@ -179,10 +179,10 @@ function DiscoveryWorkspaceContent({ initialView, catalog, library, signedIn, au
     return () => { clearTimeout(timer); controller.abort(); };
   }, [query, authEnabled, catalog]);
 
-  async function syncChoice(movie: DiscoveryMovie, entry?: TasteEntry, onlyIfNewer = false) {
+  async function syncChoice(movie: DiscoveryMovie, entry?: TasteEntry, onlyIfNewer = false, ifSavedAt?: string) {
     const res = await fetch("/api/discovery/feedback", {
       method: entry ? "PUT" : "DELETE", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(entry ? { movie: entry.movie, action: entry.action, watchLog:entry.watchLog, updatedAt:entry.updatedAt, onlyIfNewer, expectedUserId:storageScope } : { tmdbId: movie.tmdbId, mediaType: movie.mediaType, expectedUserId:storageScope }),
+      body: JSON.stringify(entry ? { movie: entry.movie, action: entry.action, watchLog:entry.watchLog, updatedAt:entry.updatedAt, onlyIfNewer, expectedUserId:storageScope } : { tmdbId: movie.tmdbId, mediaType: movie.mediaType, ifSavedAt, expectedUserId:storageScope }),
       signal: AbortSignal.timeout(10000),
     }).catch(() => null);
     if (!res?.ok) return false;
@@ -337,10 +337,11 @@ function DiscoveryWorkspaceContent({ initialView, catalog, library, signedIn, au
     if (busy) return false;
     try {
       setPending(signedIn);
-      for (const { movie } of added) {
+      for (const { movie, accountSavedAt } of added) {
         // A film rated or logged since the bulk add keeps that newer choice.
         if (entries.find(e => movieKey(e.movie) === movieKey(movie))?.action !== "save") continue;
-        if (signedIn && !(await syncChoice(movie))) return false;
+        // Without an account timestamp the save never synced, so only this device's copy is removed.
+        if (accountSavedAt && !(await syncChoice(movie, undefined, false, accountSavedAt))) return false;
         restoreTaste(movie, undefined, storageScope);
       }
       return true;

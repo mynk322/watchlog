@@ -70,8 +70,18 @@ export async function DELETE(request: Request) {
   const body = await request.json().catch(() => null);
   if (body?.expectedUserId && body.expectedUserId !== userId) return Response.json({ error:"Account changed. Refresh and retry." }, { status:409 });
   if (!Number.isSafeInteger(body?.tmdbId) || body.tmdbId < 1 || !["MOVIE", "TV"].includes(body?.mediaType)) return Response.json({ error: "A valid title is required." }, { status: 400 });
-  await prisma.tasteSignal.deleteMany({ where: { userId, tmdbId: body.tmdbId, mediaType: body.mediaType } });
-  return Response.json({ ok: true });
+  const identity = { userId, tmdbId: body.tmdbId, mediaType: body.mediaType };
+  if (body.ifSavedAt === undefined) {
+    await prisma.tasteSignal.deleteMany({ where: identity });
+    return Response.json({ ok: true });
+  }
+  const time = typeof body.ifSavedAt === "string" ? Date.parse(body.ifSavedAt) : NaN;
+  if (!Number.isFinite(time)) return Response.json({ error: "A valid save timestamp is required." }, { status: 400 });
+  // Undoing a save must not delete a rating or diary entry made since, on any device.
+  const { count } = await prisma.tasteSignal.deleteMany({ where: { ...identity, action: "save", updatedAt: new Date(time) } });
+  if (count) return Response.json({ ok: true });
+  const current = await prisma.tasteSignal.findUnique({ where: { userId_tmdbId_mediaType: identity } });
+  return Response.json({ ok: true, entry: current ? { movie: current.movie, action: current.action, watchLog: current.watchLog, updatedAt: current.updatedAt.toISOString() } : undefined });
 }
 
 // Merge a guest's choices on signup, without overwriting existing account feedback or Title rows.

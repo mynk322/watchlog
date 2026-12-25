@@ -93,3 +93,13 @@ it("reports which bulk saves were new so an existing rating is not treated as ad
   expect((await res.json()).created).toEqual(["2:MOVIE"]);
   expect(prisma.tasteSignal.createManyAndReturn).toHaveBeenCalledWith(expect.objectContaining({ skipDuplicates:true }));
 });
+it("undoes a bulk save only while it is unchanged, returning a newer diary entry", async () => {
+  const savedAt = "2026-12-01T12:00:00.000Z";
+  vi.mocked(prisma.tasteSignal.deleteMany).mockResolvedValue({ count:0 });
+  vi.mocked(prisma.tasteSignal.findUnique).mockResolvedValue({movie,action:"love",updatedAt:new Date("2026-12-02T12:00:00Z")} as never);
+  const res = await DELETE(request({tmdbId:movie.tmdbId,mediaType:movie.mediaType,ifSavedAt:savedAt}));
+  expect(prisma.tasteSignal.deleteMany).toHaveBeenCalledWith({where:{userId:"alice",tmdbId:movie.tmdbId,mediaType:movie.mediaType,action:"save",updatedAt:new Date(savedAt)}});
+  expect((await res.json()).entry.action).toBe("love");
+  expect((await DELETE(request({tmdbId:movie.tmdbId,mediaType:movie.mediaType,ifSavedAt:"nope"}))).status).toBe(400);
+  expect(prisma.tasteSignal.deleteMany).toHaveBeenCalledTimes(1);
+});
