@@ -43,7 +43,17 @@ export default async function DoubleFeaturePage({
       const { getDiscoveryCandidates } = await import("@/lib/tmdb");
       const fresh = (await getDiscoveryCandidates()).map(movie => ({ ...movie, mediaType: "MOVIE" as const }));
       if (fresh.length) {
-        catalog = [...new Map([...STARTER_CATALOG, ...fresh].map(movie => [movieKey(movie), movie])).values()];
+        const starterByKey = new Map(STARTER_CATALOG.map(movie => [movieKey(movie), movie]));
+        const merged = fresh.map(movie => {
+          const known = starterByKey.get(movieKey(movie));
+          if (!known) return movie;
+          return {
+            ...movie,
+            runtime: movie.runtime && movie.runtime > 0 ? movie.runtime : known.runtime,
+            genres: movie.genres.length ? movie.genres : known.genres,
+          };
+        });
+        catalog = [...new Map([...STARTER_CATALOG, ...merged].map(movie => [movieKey(movie), movie])).values()];
       }
     } catch {
       /* Starter catalog remains available offline. */
