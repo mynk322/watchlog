@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { encodeCustomListToken } from "./custom-list-share";
-import { filmPreview, listPreview, previewMetadata, TASTE_PREVIEW } from "./share-preview";
+import { doubleFeaturePreview, filmPreview, listPreview, previewMetadata, TASTE_PREVIEW } from "./share-preview";
 import { tasteBlendUrl } from "./taste-blend";
 import { STARTER_CATALOG } from "./starter-catalog";
 
@@ -75,5 +75,26 @@ describe("public share previews", () => {
     expect(preview.heading).toBe("Themed movie lists, ready to swipe.");
     expect(preview.posterUrls?.length).toBeGreaterThan(0);
     expect(new URL(preview.image).search).toBe("?kind=list");
+  });
+
+  it("builds a rich Double-Feature OG preview with both posters and total runtime", () => {
+    const preview = doubleFeaturePreview(new URLSearchParams({ a: "244786:MOVIE", b: "313369:MOVIE" }));
+    expect(preview.kind).toBe("double-feature");
+    expect(preview.heading).toBe("Whiplash + La La Land");
+    expect(preview.detail).toContain("3h 55m total");
+    expect(preview.detail).toContain("Damien Chazelle");
+    expect(preview.posterUrls).toHaveLength(2);
+    expect(new URL(preview.image).searchParams.get("kind")).toBe("double-feature");
+    expect(new URL(preview.image).searchParams.get("a")).toBe("244786:MOVIE");
+    expect(new URL(preview.image).searchParams.get("b")).toBe("313369:MOVIE");
+    const meta = previewMetadata(preview);
+    expect(meta.openGraph).toMatchObject({ title: "Whiplash + La La Land · Double Feature · Watchlog", images: [{ url: preview.image, width: 1200, height: 630 }] });
+  });
+
+  it("degrades invalid Double-Feature params to a safe fallback preview", () => {
+    const preview = doubleFeaturePreview(new URLSearchParams({ a: "244786:MOVIE", b: "244786:MOVIE" }));
+    expect(preview.kind).toBe("double-feature");
+    expect(preview.heading).toBe("Two great films. One unforgettable night.");
+    expect(new URL(preview.image).search).toBe("?kind=double-feature");
   });
 });
