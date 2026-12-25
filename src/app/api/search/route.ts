@@ -75,6 +75,7 @@ export async function GET(request: NextRequest) {
       popularity: r.popularity,
       genres: r.genres ?? [],
       runtime: r.runtime ?? null,
+      originalLanguage: r.originalLanguage,
       alreadyAdded: existingMap.get(`${r.tmdbId}-${mediaType}`) ?? null,
     };
   });
