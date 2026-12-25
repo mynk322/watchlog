@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { getTasteSnapshot, recordWatchLog, writeTaste } from "./discovery-store";
 import { STARTER_CATALOG } from "./starter-catalog";
-import { applyImportedTaste, backfillImportedWatchlist, CSV_ROW_LIMIT, matchTasteImport, parseTasteCsv, protectedWatchedKeys, type ImportRow } from "./taste-import";
+import { applyImportedTaste, backfillImportedWatchlist, CSV_ROW_LIMIT, matchTasteImport, parseTasteCsv, protectedWatchedKeys, SAMPLE_CINEPHILE_CSVS, type ImportRow } from "./taste-import";
 import { weekInFilm } from "./week-in-film";
 
 const [first, second, third] = STARTER_CATALOG;
@@ -112,6 +112,25 @@ describe("applyImportedTaste", () => {
     vi.stubGlobal("window", new EventTarget());
     return setItem;
   }
+
+  it("parses, matches, and saves the sample ratings and watchlist using the guest catalog", () => {
+    const setItem = storage();
+    const samples = SAMPLE_CINEPHILE_CSVS.map(({ text, name }) => parseTasteCsv(text, name));
+    expect(samples.map(({ format, error, malformedCount, truncated }) => ({ format, error, malformedCount, truncated }))).toEqual([
+      { format: "letterboxd-ratings", error: undefined, malformedCount: 0, truncated: false },
+      { format: "watchlist", error: undefined, malformedCount: 0, truncated: false },
+    ]);
+    const { matched, unmatched, duplicateCount } = matchTasteImport(samples.flatMap(sample => sample.rows), STARTER_CATALOG);
+    expect(unmatched).toEqual([]);
+    expect(duplicateCount).toBe(0);
+    expect(setItem).not.toHaveBeenCalled();
+
+    applyImportedTaste(matched);
+    expect(getTasteSnapshot().map(entry => [entry.action, entry.watchLog?.reaction])).toEqual([
+      ["love", "loved"], ["love", "loved"], ["love", "loved"], ["love", "loved"],
+      ["love", "liked"], ["seen", "meh"], ["save", undefined], ["save", undefined],
+    ]);
+  });
 
   it("writes in a single batch, preserving a watched entry and isolating scoped taste", () => {
     const setItem = storage();

@@ -5,6 +5,24 @@ import { filmForWatchlist } from "./tonight-plan";
 import { watchAction } from "./watch-log";
 
 export const CSV_ROW_LIMIT = 5_000;
+export const SAMPLE_CINEPHILE_CSVS = [
+  {
+    name: "sample-cinephile-ratings.csv",
+    text: `Date,Name,Year,Rating
+2024-01-05,Arrival,2016,5
+2024-01-06,Interstellar,2014,4.5
+2024-01-07,Spirited Away,2001,5
+2024-01-08,Parasite,2019,4.5
+2024-01-09,The Grand Budapest Hotel,2014,4
+2024-01-10,Ant-Man and the Wasp: Quantumania,2023,2.5`,
+  },
+  {
+    name: "sample-cinephile-watchlist.csv",
+    text: `Date,Name,Year
+2024-01-11,Blade Runner,1982
+2024-01-11,The Prestige,2006`,
+  },
+] as const;
 const RUNTIME_LOOKUP_LIMIT = 8;
 
 export type ImportSignal = "loved" | "liked" | "meh" | "watchlist";

@@ -9,6 +9,7 @@ import { movieKey, type DiscoveryMovie } from "@/lib/discovery-types";
 import { parseDiscoveryMovie } from "@/lib/discovery-validation";
 import {
   applyImportedTaste, backfillImportedWatchlist, CSV_ROW_LIMIT, importRowKey, matchTasteImport, normalizeImportTitle, parseTasteCsv,
+  SAMPLE_CINEPHILE_CSVS,
   type ImportedTaste, type ImportFormat, type ParsedImport,
 } from "@/lib/taste-import";
 import { MovieArt } from "./movie-art";
@@ -69,6 +70,7 @@ export function TasteImportStudio({ catalog, storageScope, day, tmdbLookupAvaila
     matchTasteImport(files.flatMap(file => file.rows), catalog, lookups), [files, catalog, lookups]);
   const malformedCount = files.reduce((count, file) => count + file.malformedCount, 0);
   const hasParsedFiles = files.some(file => file.format);
+  const availableSamples = SAMPLE_CINEPHILE_CSVS.filter(sample => !files.some(file => file.name === sample.name));
   const lookupCandidates = unmatched.filter(row => row.title.length <= 300 && !attempted.has(importRowKey(row)));
   const lookupRemaining = LOOKUP_LIMIT - attempted.size;
 
@@ -243,7 +245,13 @@ export function TasteImportStudio({ catalog, storageScope, day, tmdbLookupAvaila
         <div className="taste-import-panel-header"><div>
           <h2>Bring your film history.</h2>
           <p>Use Letterboxd’s ratings, watched, or watchlist CSV, or an IMDb ratings CSV.</p>
-        </div></div>
+        </div>
+          <button type="button" className="secondary-button"
+            disabled={reading || lookingUp || !availableSamples.length || files.length + availableSamples.length > FILE_LIMIT}
+            onClick={() => void readFiles(availableSamples.map(({ text, name }) => new File([text], name, { type: "text/csv" })))}>
+            Try Sample Cinephile CSV
+          </button>
+        </div>
         <label className="taste-import-drop" data-dragging={dragging} data-disabled={reading || lookingUp || files.length >= FILE_LIMIT}
           onDragOver={event => { event.preventDefault(); if (files.length < FILE_LIMIT && !reading && !lookingUp) setDragging(true); }}
           onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false); }}
@@ -280,7 +288,7 @@ export function TasteImportStudio({ catalog, storageScope, day, tmdbLookupAvaila
           <dl className="taste-import-counts">
             {SIGNALS.map(([signal, label]) => <div key={signal}><dt>{label}</dt><dd>{matched.filter(item => item.signal === signal).length}</dd></div>)}
           </dl>
-          <p>{duplicateCount} duplicates skipped · {malformedCount} malformed rows skipped</p>
+          <p>{duplicateCount} {duplicateCount === 1 ? "duplicate" : "duplicates"} skipped · {malformedCount} malformed rows skipped</p>
           {unmatched.length ? <details className="taste-import-unmatched">
             <summary>{filmCount(unmatched.length)} unmatched</summary>
             <ul>{unmatched.slice(0, unmatchedShown).map(row => <li key={importRowKey(row)}>{row.title}{row.year && ` (${row.year})`}</li>)}</ul>
