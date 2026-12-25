@@ -4,7 +4,7 @@ import { movieKey, type TasteEntry } from "./discovery-types";
 import { diaryEntries } from "./watch-log";
 import { movieShareUrl, WATCHLOG_SHARE_URL } from "./share-links";
 
-const ARCHETYPES: Record<string, string> = {
+export const ARCHETYPES: Record<string, string> = {
   Action: "The Adrenaline Seeker", Adventure: "The Wayfarer", Animation: "The Dream Weaver",
   Comedy: "The Bright Side", Crime: "The Case Cracker", Documentary: "The Truth Seeker",
   Drama: "The Soul Searcher", Family: "The Memory Maker", Fantasy: "The World Wanderer",

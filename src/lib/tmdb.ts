@@ -308,7 +308,8 @@ interface RawCredits {
  */
 export async function getCredits(
   tmdbId: number,
-  mediaType: MediaType
+  mediaType: MediaType,
+  maxDirectors = 2
 ): Promise<{ cast: CastMember[]; directors: DirectorCredit[] }> {
   try {
     const data = await tmdbFetch<RawCredits>(`/${mediaType}/${tmdbId}/credits`);
@@ -321,7 +322,7 @@ export async function getCredits(
       mediaType === "movie"
         ? (data.crew ?? [])
             .filter((c) => c.job === "Director")
-            .slice(0, 2)
+            .slice(0, maxDirectors)
             .map((c) => ({ id: c.id, name: c.name, role: "Director" as const, profilePath: c.profile_path }))
         : [];
     return { cast, directors };

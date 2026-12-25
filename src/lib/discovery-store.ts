@@ -1,4 +1,4 @@
-import { movieKey, type DiscoveryMovie, type TasteAction, type TasteEntry, type WatchReaction } from "./discovery-types";
+import { movieKey, type DiscoveryLibraryItem, type DiscoveryMovie, type TasteAction, type TasteEntry, type WatchReaction } from "./discovery-types";
 import { cleanWatchNote, watchAction } from "./watch-log";
 
 const KEY = "watchlog:taste:v1";
@@ -75,6 +75,9 @@ export function recordWatchLog(movie: DiscoveryMovie, reaction: WatchReaction, n
   writeTaste([entry, ...entries.filter(e => movieKey(e.movie) !== movieKey(movie))], scope);
   return { previous, entry };
 }
+
+/** Account titles expressed as taste entries; they carry no edit timestamp. */
+export const libraryTasteEntries = (library: DiscoveryLibraryItem[]): TasteEntry[] => library.map(m => ({ movie: m, action: m.status === "WATCHLIST" ? "save" : (m.rating ?? 0) >= 4 ? "love" : m.rating !== null && m.rating <= 2 ? "dislike" : "seen", updatedAt: "" }));
 
 export function mergeTasteEntries(library: TasteEntry[], account: TasteEntry[], local: TasteEntry[]) {
   const all = new Map([...library,...account].map(e => [movieKey(e.movie),e]));

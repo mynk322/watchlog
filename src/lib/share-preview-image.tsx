@@ -93,12 +93,41 @@ function PosterCollage({ posters, filmCount }: { posters: string[]; filmCount?: 
   );
 }
 
-function PreviewCard({ preview, poster, posters }: { preview: SharePreview; poster: string | null; posters: string[] }) {
+function WrappedPosters({ films, posters }: { films: NonNullable<SharePreview["films"]>; posters: (string | null)[] }) {
+  return <div style={{ display: "flex", gap: 14 }}>
+    {films.map((film, index) => <div key={index} style={{ display: "flex", flexDirection: "column", width: 150, gap: 12 }}>
+      {posters[index] ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={posters[index]!} alt="" width={150} height={225} style={{ borderRadius: 14, objectFit: "cover" }}/>
+      ) : <div style={{ width: 150, height: 225, display: "flex", alignItems: "center", justifyContent: "center", borderRadius: 14, border: "2px solid #59806d", background: "linear-gradient(150deg, #294c3d, #182824)", fontSize: 48, color: "#b8f2ce" }}>{`0${index + 1}`}</div>}
+      <span style={{ fontSize: 17, lineHeight: 1.3, color: "#f3f6ef", wordBreak: "break-word" }}>{film.title}</span>
+    </div>)}
+  </div>;
+}
+
+function WrappedCard({ preview, posters }: { preview: SharePreview; posters: (string | null)[] }) {
+  const films = preview.films ?? [];
+  return <div style={{ display: "flex", flex: 1, alignItems: "center", justifyContent: "space-between", gap: 32 }}>
+    <div style={{ display: "flex", flexDirection: "column", width: films.length ? 560 : 1000, gap: 20 }}>
+      <span style={{ fontSize: 26, color: "#b8f2ce" }}>{preview.period ? `${preview.period} in film` : "Monthly · All-time"}</span>
+      <div style={{ display: "flex", fontSize: 62, lineHeight: 1.06, fontWeight: 700, letterSpacing: -2 }}>{preview.heading}</div>
+      <span style={{ fontSize: 26, color: "#f3f6ef", lineHeight: 1.35 }}>{preview.detail}</span>
+      {!!preview.genres?.length && <span style={{ fontSize: 22, color: "#b0c1b9" }}>{preview.genres.join(" · ")}</span>}
+      {!!preview.director && <span style={{ fontSize: 22, color: "#b0c1b9" }}>{`Most-loved director: ${preview.director}`}</span>}
+    </div>
+    {!!films.length && <WrappedPosters films={films} posters={posters}/>}
+  </div>;
+}
+
+function PreviewCard({ preview, poster, posters }: { preview: SharePreview; poster: string | null; posters: (string | null)[] }) {
   const taste = preview.kind === "taste";
   const film = preview.kind === "film";
   const list = preview.kind === "list";
-  const badge = taste ? "A TASTE INVITE" : list ? "CURATED MOVIE LIST" : film ? "SHARED WITH YOU" : "FOLLOW YOUR TASTE";
-  const footerCta = taste
+  const wrapped = preview.kind === "wrapped";
+  const badge = wrapped ? "CINEMA WRAPPED" : taste ? "A TASTE INVITE" : list ? "CURATED MOVIE LIST" : film ? "SHARED WITH YOU" : "FOLLOW YOUR TASTE";
+  const footerCta = wrapped
+    ? "Get your Cinema Wrapped"
+    : taste
     ? "Compare your taste"
     : list
       ? "Swipe this list · Save to Watchlist"
@@ -113,7 +142,7 @@ function PreviewCard({ preview, poster, posters }: { preview: SharePreview; post
       </div>
       <span style={{ fontSize: 17, color: "#b8f2ce", letterSpacing: 2 }}>{badge}</span>
     </div>
-    <div style={{ display: "flex", flex: 1, alignItems: "center", justifyContent: "space-between", gap: 32 }}>
+    {wrapped ? <WrappedCard preview={preview} posters={posters}/> : <div style={{ display: "flex", flex: 1, alignItems: "center", justifyContent: "space-between", gap: 32 }}>
       <div style={{ display: "flex", flexDirection: "column", width: list ? 680 : 700, gap: 20 }}>
         {film && <span style={{ fontSize: 23, color: "#b8f2ce" }}>Worth watching together?</span>}
         {list && <span style={{ fontSize: 22, color: "#b8f2ce" }}>Shared custom list</span>}
@@ -123,7 +152,7 @@ function PreviewCard({ preview, poster, posters }: { preview: SharePreview; post
         <span style={{ fontSize: 24, color: "#b0c1b9", lineHeight: 1.35 }}>{preview.detail}</span>
       </div>
       {list ? (
-        <PosterCollage posters={posters} filmCount={preview.filmCount} />
+        <PosterCollage posters={posters.filter((src): src is string => Boolean(src))} filmCount={preview.filmCount} />
       ) : taste || !film ? <TasteTickets/> : poster ? (
         // Artwork is pre-fetched with a timeout; invalid bytes trigger the illustrated fallback.
         // eslint-disable-next-line @next/next/no-img-element
@@ -132,7 +161,7 @@ function PreviewCard({ preview, poster, posters }: { preview: SharePreview; post
         <svg width="105" height="105" viewBox="0 0 100 100"><circle cx="50" cy="50" r="47" stroke="#b8f2ce" strokeWidth="2" fill="none"/><path d="m40 28 31 22-31 22Z" fill="#b8f2ce"/></svg>
         <span style={{ fontSize: 19, letterSpacing: 3, color: "#b8f2ce" }}>YOUR NEXT PICK</span>
       </div>}
-    </div>
+    </div>}
     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", paddingTop: 20, borderTop: "1px solid #35473e" }}>
       <span style={{ fontSize: 22, color: "#b8f2ce" }}>{footerCta}<span style={{ color: "#b0c1b9" }}> · No signup needed</span></span>
       <span style={{ fontSize: 19, color: "#b0c1b9" }}>watchlog.mynk322.in</span>
@@ -143,14 +172,15 @@ function PreviewCard({ preview, poster, posters }: { preview: SharePreview; post
 /** Buffer before responding so even a corrupt upstream image degrades to a valid PNG. */
 export async function renderSharePreview(preview: SharePreview) {
   const poster = preview.kind === "list" ? null : await previewPoster(preview.posterUrl);
+  // Wrapped keeps empty slots so artwork stays beside its own title.
   const posters = preview.kind === "list"
     ? (await Promise.all((preview.posterUrls ?? []).slice(0, 4).map(previewPoster))).filter((src): src is string => Boolean(src))
-    : [];
+    : await Promise.all((preview.films ?? []).map(film => previewPoster(film.posterUrl)));
   let image: ArrayBuffer;
   try {
     image = await new ImageResponse(<PreviewCard preview={preview} poster={poster} posters={posters}/>, PREVIEW_SIZE).arrayBuffer();
   } catch (error) {
-    if (!poster && posters.length === 0) throw error;
+    if (!poster && !posters.some(Boolean)) throw error;
     image = await new ImageResponse(<PreviewCard preview={preview} poster={null} posters={[]}/>, PREVIEW_SIZE).arrayBuffer();
   }
   return new Response(image, { headers: {
