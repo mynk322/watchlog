@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { decodeCustomListToken, listSlug, resolveSharedListMovies } from "./custom-list-share";
+import { doubleFeatureUrl, parseDoubleFeatureParams, resolveDoubleFeaturePair } from "./double-feature";
 import { movieKey } from "./discovery-types";
 import { movieShareUrl, sharedFilm, WATCHLOG_SHARE_URL } from "./share-links";
 import { STARTER_CATALOG } from "./starter-catalog";
@@ -7,7 +8,7 @@ import { STARTER_CATALOG } from "./starter-catalog";
 export const PREVIEW_SIZE = { width: 1200, height: 630 };
 
 export interface SharePreview {
-  kind: "home" | "taste" | "film" | "list";
+  kind: "home" | "taste" | "film" | "list" | "double-feature";
   title: string;
   heading: string;
   description: string;
@@ -15,8 +16,9 @@ export interface SharePreview {
   url: string;
   image: string;
   posterUrl: string | null;
-  posterUrls?: string[];
+  posterUrls?: (string | null)[];
   filmCount?: number;
+  connectionLabel?: string;
 }
 
 function previewText(value: string, limit = 90) {
@@ -131,6 +133,56 @@ export function listPreview(token: string | null | undefined, slug?: string): Sh
     posterUrl: posterUrls[0] ?? null,
     posterUrls,
     filmCount: movies.length,
+  };
+}
+
+const DOUBLE_FEATURE_FALLBACK_PREVIEW: SharePreview = {
+  kind: "double-feature",
+  title: "Double-Feature Night Builder · Watchlog",
+  heading: "Two great films. One unforgettable night.",
+  description: "Pair any film with a complementary tonal, director, or theme companion and share the double bill with a friend. No signup needed.",
+  detail: "Complementary pairing · Total runtime · Shareable card",
+  url: new URL("/double-feature", WATCHLOG_SHARE_URL).toString(),
+  image: imageUrl({ kind: "double-feature" }),
+  posterUrl: STARTER_CATALOG[0]?.posterUrl ?? null,
+  posterUrls: STARTER_CATALOG.slice(0, 2).map(m => m.posterUrl).filter((url): url is string => Boolean(url)),
+  connectionLabel: "Double-feature night",
+};
+
+/** Only validated film keys and bundled catalog artwork. Never account data, DB, or arbitrary URLs. */
+export function doubleFeaturePreview(params: Pick<URLSearchParams, "get">): SharePreview {
+  const parsed = parseDoubleFeatureParams(params);
+  if (!parsed) return DOUBLE_FEATURE_FALLBACK_PREVIEW;
+
+  const pairing = resolveDoubleFeaturePair(parsed, STARTER_CATALOG);
+  const firstName = previewText(pairing.first.title, 42) || "Feature 1";
+  const secondName = previewText(pairing.second.title, 42) || "Feature 2";
+  const heading = previewText(`${firstName} + ${secondName}`, 86);
+  const posterUrls: [string | null, string | null] = [pairing.first.posterUrl ?? null, pairing.second.posterUrl ?? null];
+
+  const imgParams: Record<string, string> = {
+    kind: "double-feature",
+    a: parsed.firstKey,
+    b: parsed.secondKey,
+  };
+  if (!STARTER_CATALOG.some(m => movieKey(m) === parsed.firstKey) && parsed.firstFallbackTitle) {
+    imgParams.at = previewText(parsed.firstFallbackTitle, 60);
+  }
+  if (!STARTER_CATALOG.some(m => movieKey(m) === parsed.secondKey) && parsed.secondFallbackTitle) {
+    imgParams.bt = previewText(parsed.secondFallbackTitle, 60);
+  }
+
+  return {
+    kind: "double-feature",
+    title: `${firstName} + ${secondName} · Double Feature · Watchlog`,
+    heading,
+    description: `${pairing.runtimeLabel} · ${pairing.connectionReason}`,
+    detail: `${pairing.runtimeLabel} · ${pairing.connectionLabel}`,
+    url: doubleFeatureUrl(pairing.first, pairing.second),
+    image: imageUrl(imgParams),
+    posterUrl: pairing.first.posterUrl,
+    posterUrls,
+    connectionLabel: pairing.connectionLabel,
   };
 }
 

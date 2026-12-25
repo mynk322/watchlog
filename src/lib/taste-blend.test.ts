@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { STARTER_CATALOG } from "./starter-catalog";
 import { movieKey, type DiscoveryMovie, type TasteEntry } from "./discovery-types";
-import { rankBlendCandidates, parseTasteBlend, tasteBlendUrl, tasteCompatibility } from "./taste-blend";
+import { hasTasteBlendParam, rankBlendCandidates, parseTasteBlend, tasteBlendUrl, tasteCompatibility } from "./taste-blend";
 
 const movie = (id: number, genres = ["Drama"]): DiscoveryMovie => ({ ...STARTER_CATALOG[0], tmdbId: id, genres });
 const entry = (movie: DiscoveryMovie, action: TasteEntry["action"] = "love"): TasteEntry => ({ movie, action, updatedAt: "" });
@@ -25,6 +25,13 @@ describe("portable, isolated taste links", () => {
   });
   it.each(["", "#taste=%%%", `#taste=${"a".repeat(6001)}`, token({ v: 2, favourites: [[1, "MOVIE", "Film", []]] }), token({ v: 1, favourites: [] }), token({ v: 1, favourites: [[0, "MOVIE", "Film", []]] }), token({ v: 1, favourites: [[1, "PERSON", "Film", []]] }), token({ v: 1, favourites: [[1, "MOVIE", "Film", [3]]] }), token({ v: 1, favourites: [[1, "MOVIE", "Film", []], [1, "MOVIE", "Film", []]] })])("rejects invalid or unsupported payloads: %s", hash => {
     expect(parseTasteBlend(hash)).toBeNull();
+  });
+  it("distinguishes taste hashes from in-page anchor fragments and tolerates trailing copy whitespace", () => {
+    const url = new URL(tasteBlendUrl([movie(1)]));
+    expect(hasTasteBlendParam(url.hash)).toBe(true);
+    expect(hasTasteBlendParam("#main-content")).toBe(false);
+    expect(hasTasteBlendParam("")).toBe(false);
+    expect(parseTasteBlend(`${url.hash}   `)).toHaveLength(1);
   });
 });
 
