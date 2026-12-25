@@ -422,6 +422,10 @@ button, a { touch-action: manipulation; }
 .swipe-legend { display: flex; flex-wrap: wrap; gap: 18px; margin-top: 46px; }
 .swipe-legend p { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 9px; }
 .deck-wrap { min-width: 0; position: relative; }
+.swipe-moods { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.swipe-moods>button { padding: 0 10px; min-height: 44px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--muted); font-size: 11px; }
+.swipe-moods>button:hover { color: var(--accent); }
+.swipe-moods>button[aria-pressed="true"] { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
 .deck-stack { position: relative; padding-top: 9px; }
 .deck-behind { position: absolute; inset: 0 13px 20px; border: 1px solid var(--border); border-radius: 19px; background: var(--surface-elevated); transform: rotate(3deg); }
 .swipe-card { position: relative; height: 490px; overflow: hidden; border: 1px solid var(--border); border-radius: 16px; color: var(--cinema-ink); cursor: grab; user-select: none; background: var(--surface); }
@@ -439,7 +443,7 @@ button, a { touch-action: manipulation; }
 .swipe-controls>.swipe-love>span { color: var(--accent); border-color: var(--accent); background: var(--accent-soft); }
 .swipe-controls>.swipe-dislike>span { color: var(--muted); }
 .swipe-controls>button:hover>span { transform: translateY(-3px); }
-.deck-secondary { display: flex; justify-content: space-between; gap: 12px; padding: 0 4px; }
+.deck-secondary { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 8px; padding: 0 4px; }
 .deck-secondary>button { display: flex; align-items: center; gap: 6px; min-height: 44px; font-size: 11px; color: var(--muted); }
 .taste-milestone { position: absolute; top: 20px; left: 10px; right: 10px; z-index: 5; background: var(--surface); border: 1px solid var(--accent); border-radius: 9px; display: flex; align-items: center; gap: 9px; padding: 13px 12px; box-shadow: 0 5px 25px #0005; }
 .taste-milestone>svg { color: var(--accent); flex-shrink: 0; }
