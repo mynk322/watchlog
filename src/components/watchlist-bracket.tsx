@@ -86,15 +86,16 @@ function BracketWinner({ movie, winnerPath, challengePath, onReplay, shared }: {
   movie: DiscoveryMovie; winnerPath: string; challengePath: string; onReplay: () => void; shared: boolean;
 }) {
   const [feedback, setFeedback] = useState("");
-  const [manualLink, setManualLink] = useState("");
+  const [manualLink, setManualLink] = useState<{ url: string; label: string } | null>(null);
 
   async function copyChallenge() {
     const url = new URL(challengePath, window.location.origin).toString();
     try {
       await navigator.clipboard.writeText(url);
+      setManualLink(null);
       setFeedback("Challenge link copied. Send it to a friend to play the same bracket.");
     } catch {
-      setManualLink(url);
+      setManualLink({ url, label: "Challenge link" });
       setFeedback("Copy this link to challenge a friend.");
     }
   }
@@ -126,14 +127,17 @@ function BracketWinner({ movie, winnerPath, challengePath, onReplay, shared }: {
       </div>
     </div>
     <div className="bracket-actions">
-      <ShareButton className="primary-button" url={winnerPath} title={`Tonight’s Pick: ${movie.title}`}/>
+      <ShareButton className="primary-button" url={winnerPath} title={`Tonight’s Pick: ${movie.title}`} onUnavailable={url => {
+        setManualLink({ url, label: "Winner card link" });
+        setFeedback("Copy this link to share your winner card.");
+      }}/>
       <button type="button" className="secondary-button" onClick={downloadCalendar}><CalendarDays size={16}/> Add reminder (.ics)</button>
       {shared ? <Link className="secondary-button" href={challengePath}>Play this bracket <ArrowRight size={16}/></Link>
         : <button type="button" className="secondary-button" onClick={() => void copyChallenge()}><Link2 size={16}/> Challenge a Friend’s Bracket</button>}
     </div>
     <p className="bracket-hint">Reminder: next 7:30 p.m. in your local time, with a 30-minute alert.</p>
     <p className="bracket-hint" role="status">{feedback}</p>
-    {manualLink && <input className="bracket-link" aria-label="Challenge link" readOnly value={manualLink} onFocus={event => event.target.select()}/>}
+    {manualLink && <input className="bracket-link" aria-label={manualLink.label} readOnly value={manualLink.url} onFocus={event => event.target.select()}/>}
     {!shared && <button type="button" className="text-link" onClick={onReplay}>Play again</button>}
   </div>;
 }
