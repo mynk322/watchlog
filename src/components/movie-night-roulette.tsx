@@ -6,11 +6,10 @@ import { getTasteServerSnapshot, getTasteSnapshot, mergeTasteEntries, subscribeT
 import type { TasteEntry } from "@/lib/discovery-types";
 import {
   addEntries, customEntry, EMPTY_ROULETTE, filmHref, parseRoulette, randomIndex, randomSample, spinRotation, wedgePath,
-  isTonight, resultShareUrl, tonightStart, watchlistEntries, ROULETTE_LIMIT, ROULETTE_MIN, ROULETTE_TITLE_LIMIT,
+  isTonight, lockCalendar, resultShareUrl, tonightStart, watchlistEntries, ROULETTE_LIMIT, ROULETTE_MIN, ROULETTE_TITLE_LIMIT,
   type RouletteEntry, type RouletteLock, type RouletteResult, type RouletteState,
 } from "@/lib/roulette";
 import { getGhostServerSnapshot, getGhostSnapshot, subscribeGhost } from "@/lib/ghost-watchlist";
-import { movieNightCalendar } from "@/lib/tonight-plan";
 import { PendingLink as Link } from "./pending-link";
 import { ShareButton } from "./share-button";
 import "./roulette.css";
@@ -53,9 +52,7 @@ function guestSnapshot() {
 }
 
 function downloadReminder(lock: RouletteLock) {
-  const [tmdbId, mediaType] = lock.pick.id.split(":");
-  const film = mediaType === "MOVIE" || mediaType === "TV" ? { tmdbId: Number(tmdbId), mediaType: mediaType as "MOVIE" | "TV" } : {};
-  const calendar = movieNightCalendar(lock, { title: lock.pick.title, ...film }, `${window.location.origin}/roulette`);
+  const calendar = lockCalendar(lock);
   const url = URL.createObjectURL(new Blob([calendar], { type: "text/calendar;charset=utf-8" }));
   const link = document.createElement("a");
   link.href = url;

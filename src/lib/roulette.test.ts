@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addEntries, customEntry, EMPTY_ROULETTE, filmEntry, filmHref, isTonight, parseRoulette, watchlistEntries, randomIndex, randomSample, resultShareUrl, ROULETTE_LIMIT, sharedResult, spinRotation, tonightStart, wedgePath } from "./roulette";
+import { addEntries, customEntry, EMPTY_ROULETTE, filmEntry, filmHref, isTonight, lockCalendar, parseRoulette, watchlistEntries, randomIndex, randomSample, resultShareUrl, ROULETTE_LIMIT, sharedResult, spinRotation, tonightStart, wedgePath } from "./roulette";
 import { roulettePreview } from "./share-preview";
 
 const film = filmEntry({ tmdbId: 27205, mediaType: "MOVIE", title: "Inception", releaseYear: 2010, posterUrl: "https://image.tmdb.org/t/p/w500/a.jpg" });
@@ -96,6 +96,12 @@ describe("tonight's lock", () => {
     expect(isTonight(start, new Date(2026, 11, 20, 23, 40))).toBe(true);
     expect(isTonight(start, new Date(2026, 11, 21, 3, 59))).toBe(true);
     expect(isTonight(start, new Date(2026, 11, 21, 4, 0))).toBe(false);
+  });
+
+  it("links the calendar reminder to the locked result", () => {
+    const ics = lockCalendar(lock).replace(/\r\n /g, "");
+    expect(ics).toContain(`URL:${resultShareUrl(lock)}`);
+    expect(ics).toContain("mode=elimination&n=5");
   });
 
   it("expires at the end of the local day", () => {

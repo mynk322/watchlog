@@ -1,6 +1,7 @@
 import { movieKey, type DiscoveryMovie, type TasteEntry } from "./discovery-types";
 import type { GhostItem } from "./ghost-watchlist";
 import { WATCHLOG_SHARE_URL } from "./share-links";
+import { movieNightCalendar } from "./tonight-plan";
 
 export const ROULETTE_MIN = 3;
 export const ROULETTE_LIMIT = 8;
@@ -126,6 +127,13 @@ export function resultShareUrl({ pick, mode, finalists }: RouletteResult, base =
   url.searchParams.set("mode", mode);
   url.searchParams.set("n", String(finalists));
   return url.toString();
+}
+
+/** The reminder links back to the shared result, not an empty wheel. */
+export function lockCalendar(lock: RouletteLock, now = new Date()) {
+  const [tmdbId, mediaType] = lock.pick.id.split(":");
+  const film = FILM_ID.test(lock.pick.id) ? { tmdbId: Number(tmdbId), mediaType: mediaType as "MOVIE" | "TV" } : {};
+  return movieNightCalendar(lock, { title: lock.pick.title, ...film }, resultShareUrl(lock), now);
 }
 
 /** Reads the public fields of a shared result link; anything incomplete is ignored. */
