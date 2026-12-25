@@ -1,0 +1,10 @@
+.movie-night-calendar { min-width: 0; max-width: 100%; }
+.movie-night-calendar-label { display: flex; align-items: center; gap: 7px; font-size: 12px; font-weight: 650; margin-bottom: 6px; }
+.movie-night-presets { display: flex; flex-wrap: wrap; gap: 6px; }
+.movie-night-presets .secondary-button { padding: 8px 10px; }
+.movie-night-calendar-status { font-size: 11px; line-height: 1.5; overflow-wrap: anywhere; }
+.movie-night-calendar-status:not(:empty) { margin-top: 7px; }
+.hero-buttons { flex-wrap: wrap; }
+.hero-buttons .movie-night-calendar { flex-basis: 100%; margin-top: 5px; padding-bottom: 12px; }
+.hero-buttons .movie-night-presets .secondary-button { background: rgb(8 10 13 / .55); color: var(--cinema-ink); border-color: rgb(255 255 255 / .3); }
+.dialog-copy .movie-night-calendar { margin-top: 15px; }

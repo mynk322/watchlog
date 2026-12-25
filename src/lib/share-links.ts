@@ -3,7 +3,7 @@ import { tasteBlendUrl } from "./taste-blend";
 
 export const WATCHLOG_SHARE_URL = "https://watchlog.mynk322.in/";
 
-export function movieShareUrl(movie: DiscoveryMovie, base = WATCHLOG_SHARE_URL) {
+export function movieShareUrl(movie: Pick<DiscoveryMovie, "tmdbId" | "mediaType" | "title">, base = WATCHLOG_SHARE_URL) {
   const url = new URL("/", base);
   url.searchParams.set("film", movieKey(movie));
   url.searchParams.set("q", movie.title.slice(0, 160));

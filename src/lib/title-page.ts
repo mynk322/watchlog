@@ -3,6 +3,7 @@ import { prisma } from "./prisma";
 import { getDetails, getCredits } from "./tmdb";
 import { toTmdbMediaType } from "./dto";
 import { parseTitleRef } from "./tmdb-shared";
+import { STARTER_CATALOG } from "./starter-catalog";
 import type { MediaType } from "./types";
 
 /**
@@ -99,8 +100,14 @@ async function fromTmdb(ref: string, tmdbId: number, mediaType: MediaType): Prom
  * metadata is identical and it gives a canonical id — otherwise we fetch it live from TMDB.
  * Returns null when nothing matches, so the page can 404.
  */
-export async function resolveBaseTitle(id: string): Promise<BaseTitle | null> {
+export async function resolveBaseTitle(id: string, { database = true, tmdb = true } = {}): Promise<BaseTitle | null> {
   const ref = parseTitleRef(id);
+  if (!database) {
+    if (!ref) return null;
+    const starter = STARTER_CATALOG.find(movie => movie.tmdbId === ref.tmdbId && movie.mediaType === ref.mediaType);
+    if (starter) return { ...starter, id, watchUrl: starter.watchUrl ?? null, topCast: null, directors: null };
+    return tmdb ? fromTmdb(id, ref.tmdbId, ref.mediaType) : null;
+  }
   if (!ref) {
     const row = await prisma.title.findUnique({ where: { id } });
     return row ? fromRow(row) : null;
@@ -111,5 +118,5 @@ export async function resolveBaseTitle(id: string): Promise<BaseTitle | null> {
   });
   if (existing) return fromRow(existing);
 
-  return fromTmdb(id, ref.tmdbId, ref.mediaType);
+  return tmdb ? fromTmdb(id, ref.tmdbId, ref.mediaType) : null;
 }
