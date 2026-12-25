@@ -26,7 +26,9 @@ export function WatchlistBracket({ saved }: { saved: DiscoveryMovie[] }) {
     <div className="bracket-intro">
       <span className="bracket-icon"><Trophy size={23}/></span>
       <div><p className="eyebrow">Watchlist Bracket Showdown</p>
-        <h2 id="watchlist-bracket-title" ref={heading} tabIndex={-1}>Pick Tonight’s Movie in 3 Taps</h2>
+        <h2 id="watchlist-bracket-title" ref={heading} tabIndex={-1}>
+          {game ? `Pick Tonight’s Movie in ${game.films.length - 1} Taps` : films.length >= 8 ? "Pick Tonight’s Movie" : "Pick Tonight’s Movie in 3 Taps"}
+        </h2>
         <p>Two films go head-to-head. Keep picking until only one is left.</p>
       </div>
     </div>
