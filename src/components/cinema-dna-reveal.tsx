@@ -102,7 +102,12 @@ export function CinemaDnaReveal({
   const reduceMotion = useReducedMotion();
   const dna = computeCinemaDna(entries);
   const [frozenPicks] = useState(() => topPicks.slice(0, 5));
-  const shelf = frozenPicks.length ? frozenPicks : topPicks.slice(0, 5);
+  const entryByKey = new Map(entries.map((entry) => [movieKey(entry.movie), entry]));
+  // Keep saved picks in place so tapping Save doesn't shift cards, but drop picks the user skipped/rated in details.
+  const shelf = (frozenPicks.length ? frozenPicks : topPicks.slice(0, 5)).filter((movie) => {
+    const existing = entryByKey.get(movieKey(movie));
+    return !existing || existing.action === "save";
+  });
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: reduceMotion ? "auto" : "smooth" });
