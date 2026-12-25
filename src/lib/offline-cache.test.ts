@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { readOfflineCache, setActiveOfflineScope, writeOfflineCache } from "./offline-cache";
+import { mirrorOfflineTitle, readOfflineCache, setActiveOfflineScope, writeOfflineCache } from "./offline-cache";
 import { STARTER_CATALOG } from "./starter-catalog";
 
 const [first, second] = STARTER_CATALOG;
@@ -33,6 +33,20 @@ describe("offline snapshots", () => {
     expect(storage.get(prefix + "active")).toBe("account:user_a");
     setActiveOfflineScope();
     expect(storage.get(prefix + "active")).toBe("guest");
+  });
+
+  it("mirrors individual library additions, status changes and removals without replacing the snapshot", () => {
+    writeOfflineCache("user_a", { watchlist: [second], picks: [first] });
+    mirrorOfflineTitle("user_a", first, true);
+    expect(readOfflineCache("user_a")?.watchlist.map(movie => movie.title)).toEqual([first.title, second.title]);
+    mirrorOfflineTitle("user_b", first, false);
+    mirrorOfflineTitle(undefined, first, true);
+    mirrorOfflineTitle("user_a", null, false);
+    expect(readOfflineCache()).toBeNull();
+    expect(readOfflineCache("user_a")?.watchlist).toHaveLength(2);
+    mirrorOfflineTitle("user_a", first, false);
+    mirrorOfflineTitle("user_a", second, false);
+    expect(readOfflineCache("user_a")).toMatchObject({ watchlist: [], picks: [{ title: first.title }] });
   });
 
   it("bounds snapshots and ignores invalid or duplicate titles", () => {

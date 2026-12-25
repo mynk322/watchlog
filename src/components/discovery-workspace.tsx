@@ -104,8 +104,8 @@ function DiscoveryWorkspaceContent({ initialView, catalog, library, signedIn, au
   const includeGems = filters.mood === "Hidden gems" || filters.reach === "gems";
   const allRanked = useMemo(() => rankDiscoveryPicks(catalog, entries, "For you", rankingDay, includeGems), [catalog, entries, rankingDay, includeGems]);
   useEffect(() => {
-    if (libraryUnavailable) return;
-    // Wait until guest or pending on-device choices have hydrated.
+    if (!storageScope || libraryUnavailable) return;
+    // Wait until pending on-device choices have hydrated.
     const timer = setTimeout(() => {
       if (getTasteSnapshot(storageScope) !== local) return;
       writeOfflineCache(storageScope, { watchlist: entries.filter(entry => entry.action === "save").map(entry => entry.movie) });

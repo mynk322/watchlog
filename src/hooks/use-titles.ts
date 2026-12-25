@@ -1,9 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { useAuth } from "@clerk/nextjs";
+import { mirrorOfflineTitle } from "@/lib/offline-cache";
 import type { TitleDTO, TitleStatus } from "@/lib/types";
 
 export function useTitles(status: TitleStatus) {
+  const { userId } = useAuth();
   const [titles, setTitles] = useState<TitleDTO[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -24,21 +27,25 @@ export function useTitles(status: TitleStatus) {
     return () => window.removeEventListener("titles:changed", handler);
   }, [refresh]);
 
-  const updateStatus = useCallback(async (id: string, newStatus: TitleStatus) => {
+  const updateStatus = useCallback(async (title: TitleDTO, newStatus: TitleStatus) => {
+    const { id } = title;
     setTitles((prev) => prev.filter((t) => t.id !== id));
-    await fetch(`/api/titles/${id}`, {
+    const res = await fetch(`/api/titles/${id}`, {
       method: "PATCH",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ status: newStatus }),
     });
+    if (res.ok) mirrorOfflineTitle(userId, title, newStatus === "WATCHLIST");
     window.dispatchEvent(new CustomEvent("titles:changed"));
-  }, []);
+  }, [userId]);
 
-  const removeTitle = useCallback(async (id: string) => {
+  const removeTitle = useCallback(async (title: TitleDTO) => {
+    const { id } = title;
     setTitles((prev) => prev.filter((t) => t.id !== id));
-    await fetch(`/api/titles/${id}`, { method: "DELETE" });
+    const res = await fetch(`/api/titles/${id}`, { method: "DELETE" });
+    if (res.ok) mirrorOfflineTitle(userId, title, false);
     window.dispatchEvent(new CustomEvent("titles:changed"));
-  }, []);
+  }, [userId]);
 
   const updateRating = useCallback(async (id: string, rating: number | null) => {
     setTitles((prev) => prev.map((t) => (t.id === id ? { ...t, rating } : t)));

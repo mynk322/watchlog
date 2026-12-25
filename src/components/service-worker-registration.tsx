@@ -2,6 +2,7 @@
 
 import { useAuth } from "@clerk/nextjs";
 import { useEffect } from "react";
+import { trackGuestOfflineWatchlist } from "@/lib/discovery-store";
 import { setActiveOfflineScope } from "@/lib/offline-cache";
 
 function AccountOfflineScope() {
@@ -13,6 +14,8 @@ function AccountOfflineScope() {
 }
 
 export function ServiceWorkerRegistration({ authEnabled }: { authEnabled: boolean }) {
+  useEffect(trackGuestOfflineWatchlist, []);
+
   useEffect(() => {
     if (!authEnabled) setActiveOfflineScope();
     if (process.env.NODE_ENV === "production" && "serviceWorker" in navigator) {

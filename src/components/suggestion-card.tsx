@@ -4,12 +4,15 @@ import { useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
+import { useAuth } from "@clerk/nextjs";
 import { Film, Tv, User, Check, Plus, X, Loader2 } from "lucide-react";
 import type { SuggestionDTO } from "@/lib/types";
+import { mirrorOfflineTitle } from "@/lib/offline-cache";
 
 /** One received recommendation in the inbox: sender, title, note, and add/dismiss actions. */
 export function SuggestionCard({ suggestion }: { suggestion: SuggestionDTO }) {
   const router = useRouter();
+  const { userId } = useAuth();
   const [gone, setGone] = useState(false);
   const [added, setAdded] = useState(suggestion.inLibrary);
   const [busy, setBusy] = useState<null | "add" | "dismiss">(null);
@@ -30,6 +33,7 @@ export function SuggestionCard({ suggestion }: { suggestion: SuggestionDTO }) {
       setError("Couldn't add to your watchlist");
       return;
     }
+    mirrorOfflineTitle(userId, suggestion, true);
     setAdded(true);
     router.refresh();
   }

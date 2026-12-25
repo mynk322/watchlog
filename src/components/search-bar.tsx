@@ -8,6 +8,7 @@ import { Search, Plus, Check, Loader2, X } from "lucide-react";
 import type { SearchResultDTO, TitleStatus } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { MIN_YEAR, MAX_YEAR, parseYear, titleHref } from "@/lib/tmdb-shared";
+import { mirrorOfflineTitle } from "@/lib/offline-cache";
 import {
   addGhostItem,
   getGhostServerSnapshot,
@@ -47,7 +48,7 @@ export function SearchBar() {
   const cacheRef = useRef<Map<string, SearchResultDTO[]>>(new Map());
   const abortRef = useRef<AbortController | null>(null);
 
-  const { isSignedIn } = useAuth();
+  const { isSignedIn, userId } = useAuth();
   // Guests don't have a server collection; their "already added" state lives in the ghost store.
   const ghostItems = useSyncExternalStore(subscribeGhost, getGhostSnapshot, getGhostServerSnapshot);
 
@@ -146,6 +147,7 @@ export function SearchBar() {
         body: JSON.stringify({ tmdbId: item.tmdbId, mediaType: item.mediaType, status }),
       });
       if (res.ok) {
+        mirrorOfflineTitle(userId, item, status === "WATCHLIST");
         setResults((prev) =>
           prev.map((r) =>
             r.tmdbId === item.tmdbId && r.mediaType === item.mediaType ? { ...r, alreadyAdded: status } : r

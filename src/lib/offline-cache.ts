@@ -53,3 +53,18 @@ export function writeOfflineCache(userId: string | undefined, update: Partial<Of
     if (value.length <= MAX_JSON_LENGTH && localStorage.getItem(key) !== value) localStorage.setItem(key, value);
   } catch { /* Never let an optional snapshot block the main app. */ }
 }
+
+type MovieIdentity = Pick<DiscoveryMovie, "tmdbId" | "mediaType">;
+
+export function updateOfflineWatchlist(userId: string, saved: DiscoveryMovie[], removed: MovieIdentity[]) {
+  if (!saved.length && !removed.length) return;
+  const changed = new Set([...saved, ...removed].map(movieKey));
+  const previous = readOfflineCache(userId)?.watchlist ?? [];
+  writeOfflineCache(userId, { watchlist: [...saved, ...previous.filter(movie => !changed.has(movieKey(movie)))] });
+}
+
+export function mirrorOfflineTitle(userId: string | null | undefined, title: unknown, saved: boolean) {
+  if (!userId) return;
+  const movie = parseDiscoveryMovie(title);
+  if (movie) updateOfflineWatchlist(userId, saved ? [movie] : [], saved ? [] : [movie]);
+}

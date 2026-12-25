@@ -1,5 +1,8 @@
 import { movieKey, type DiscoveryMovie, type TasteAction, type TasteEntry, type WatchReaction } from "./discovery-types";
 import { cleanWatchNote, watchAction } from "./watch-log";
+import { getGhostItems, subscribeGhost } from "./ghost-watchlist";
+import { parseDiscoveryMovie } from "./discovery-validation";
+import { updateOfflineWatchlist, writeOfflineCache } from "./offline-cache";
 
 const KEY = "watchlog:taste:v1";
 const EVENT = "watchlog:taste-changed";
@@ -31,7 +34,21 @@ export function subscribeTaste(callback: () => void, scope?: string) {
 
 export function writeTaste(entries: TasteEntry[], scope?: string): void {
   // Do not claim a save succeeded when storage is full or disabled.
+  const previous = scope ? getTasteSnapshot(scope) : [];
   localStorage.setItem(storageKey(scope), JSON.stringify(entries));
+  if (scope) {
+    const previousByKey = new Map(previous.map(entry => [movieKey(entry.movie), entry]));
+    const keys = new Set(entries.map(entry => movieKey(entry.movie)));
+    const changed = entries.filter(entry => previousByKey.get(movieKey(entry.movie)) !== entry);
+    updateOfflineWatchlist(
+      scope,
+      changed.filter(entry => entry.action === "save").map(entry => entry.movie),
+      [
+        ...changed.filter(entry => entry.action !== "save"),
+        ...previous.filter(entry => entry.action === "save" && !keys.has(movieKey(entry.movie))),
+      ].map(entry => entry.movie),
+    );
+  }
   window.dispatchEvent(new Event(EVENT));
 }
 
@@ -84,6 +101,22 @@ export function mergeTasteEntries(library: TasteEntry[], account: TasteEntry[], 
     if (!current || !current.updatedAt || Date.parse(entry.updatedAt) >= Date.parse(current.updatedAt)) all.set(movieKey(entry.movie),entry);
   }
   return [...all.values()];
+}
+
+export function trackGuestOfflineWatchlist() {
+  const sync = () => {
+    const ghostEntries = getGhostItems().flatMap(item => {
+      const movie = item?.status === "WATCHLIST" ? parseDiscoveryMovie(item) : null;
+      return movie ? [{ movie, action: "save" as const, updatedAt: "" }] : [];
+    });
+    const watchlist = mergeTasteEntries(ghostEntries, [], getTasteSnapshot())
+      .filter(entry => entry.action === "save").map(entry => entry.movie);
+    writeOfflineCache(undefined, { watchlist });
+  };
+  const stopGhost = subscribeGhost(sync);
+  const stopTaste = subscribeTaste(sync);
+  sync();
+  return () => { stopGhost(); stopTaste(); };
 }
 
 export function guestTasteImport(batch: TasteEntry[], library: DiscoveryMovie[], account: TasteEntry[]) {
