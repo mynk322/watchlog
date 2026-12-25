@@ -219,7 +219,7 @@ export function MovieNightRoulette({ catalog, account, storageScope, shared }: {
       </div>
       <p className="roulette-note" aria-live="polite">{lockNotice}</p>
       <div className="roulette-round">
-        {!lock && !elimination && picked && wheel.length > ROULETTE_MIN && <button type="button" className="secondary-button" onClick={() => spin([...out, picked.id])}>Not that one, spin without it</button>}
+        {!lock && !elimination && picked && wheel.length >= ROULETTE_MIN && <button type="button" className="secondary-button" onClick={() => spin([...out, picked.id])}>Not that one, spin without it</button>}
         {!lock && (out.length > 0 || (elimination && picked)) && <button type="button" className="secondary-button" disabled={spinning} onClick={resetRound}><RotateCcw size={15}/>Put every film back</button>}
       </div>
     </section>
