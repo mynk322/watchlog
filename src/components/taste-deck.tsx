@@ -84,8 +84,8 @@ export function TasteDeck({ catalog, entries, onAction, onUndo, canUndo, busy, s
           {snoozedKeys.size > 0 && <button className="text-link" onClick={onResetSnoozed}>Bring back snoozed films</button>}
         </> : <>
           <h2>You’ve explored this collection.</h2><p>Your choices are saved. {savedCount ? "Your watchlist still has films for your next movie night." : "Search for more films, or review your hidden choices. You never need to rate a film you haven’t seen."}</p><Link href={savedCount ? "/library" : "/#find-film"} className="primary-button">{savedCount ? "Choose from my watchlist" : "Find another film"} <ArrowRight size={17}/></Link>
-          {skipped.length > 0 && <button className="text-link" disabled={disabled} onClick={onResetSkipped}>Revisit skipped films</button>}
         </>}
+        {skipped.length > 0 && <button className="text-link" disabled={disabled} onClick={onResetSkipped}>Revisit skipped films</button>}
       </div>}
       {!movie && canUndo && <button className="text-link end-undo" disabled={disabled} onClick={onUndo}><RotateCcw size={16}/>Undo last choice</button>}
     </section>
