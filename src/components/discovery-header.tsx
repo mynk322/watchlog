@@ -33,6 +33,7 @@ export function DiscoveryHeader({ signedIn, authEnabled }: { signedIn: boolean; 
       {open && <nav className="more-menu" aria-label="More navigation">
         <Link href="/lists" onClick={() => setOpen(false)}>Custom movie lists</Link>
         <Link href="/library?tab=diary" onClick={() => setOpen(false)}>My taste diary</Link>
+        <Link href="/roulette" onClick={() => setOpen(false)}>Movie night spin wheel</Link>
         <div className="menu-theme"><span>Appearance</span><ThemeToggle persist={signedIn}/></div>
         {authEnabled && <>
           <Link href="/people" onClick={() => setOpen(false)}><Users size={17}/>Find your people</Link>
