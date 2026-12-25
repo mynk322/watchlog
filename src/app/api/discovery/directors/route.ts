@@ -11,7 +11,7 @@ export async function GET(request: Request) {
     if (!allowed) return Response.json({ directors: {} }, { status: 429 });
   }
   const results = await Promise.all(ids.map(async id => {
-    const { cast, directors } = await getCredits(Number(id), "movie");
+    const { cast, directors } = await getCredits(Number(id), "movie", Infinity);
     // getCredits reports an upstream failure as empty credits; leave those unknown.
     return cast.length || directors.length ? [id, directors.map(person => person.name)] as const : null;
   }));

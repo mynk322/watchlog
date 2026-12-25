@@ -17,6 +17,7 @@ it("returns directors for a guest, leaving failed lookups unknown and uncached",
   const response = await GET(request("11,12"));
   expect(await response.json()).toEqual({ directors: { "11": ["A Director"] } });
   expect(response.headers.get("cache-control")).toBe("no-store");
+  expect(getCredits).toHaveBeenCalledWith(11, "movie", Infinity);
 });
 
 it("degrades without configuration and rejects bad or oversized requests without upstream calls", async () => {

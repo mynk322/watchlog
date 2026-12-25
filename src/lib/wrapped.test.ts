@@ -49,6 +49,14 @@ describe("cinema wrapped", () => {
     expect(buildWrapped([logged(900001, "meh", "2026-12-04T00:00:00Z")], "all", { 900001: ["Someone Else"] }).director).toBeNull();
   });
 
+  it("gives every co-director of a bundled film a vote", () => {
+    for (const [id, name] of [[809, "Andrew Adamson"], [324857, "Rodney Rothman"]] as const) {
+      const solo = logged(900001, "liked", "2026-12-01T00:00:00Z");
+      const history = [logged(id, "loved", "2026-12-02T00:00:00Z"), solo, logged(900002, "loved", "2026-12-02T00:00:00Z")];
+      expect(buildWrapped(history, "all", { 900001: [name], 900002: ["Zed"] }).director).toEqual({ name, count: 2 });
+    }
+  });
+
   it("counts a month of swipes with nothing watched", () => {
     const swipe: TasteEntry = { movie: movie(10), action: "pass", updatedAt: "2026-10-03T00:00:00Z" };
     expect(wrappedMonths([swipe], "2026-12-01")).toEqual(["2026-12", "2026-10"]);
