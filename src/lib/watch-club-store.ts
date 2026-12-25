@@ -1,5 +1,5 @@
 import "server-only";
-import { createHash, randomBytes } from "node:crypto";
+import { createHash, createHmac, randomBytes } from "node:crypto";
 import type { Prisma } from "@/generated/prisma/client";
 import { takePollBudget } from "./movie-night-poll-store";
 import { prisma } from "./prisma";
@@ -10,6 +10,7 @@ import {
 
 const hash = (value: string) => createHash("sha256").update(value).digest("hex");
 const MINUTE = 60_000;
+const CREATE_WINDOW = 10 * MINUTE;
 export const newClubToken = () => randomBytes(32).toString("hex");
 const budget = (action: string, limit: number, window = MINUTE, db: Pick<typeof prisma, "$queryRaw"> = prisma) =>
   takePollBudget(`club:${action}`, limit, window, db);
@@ -32,8 +33,15 @@ async function activeClub(tx: Prisma.TransactionClient, clubId: string) {
   return rows.length > 0;
 }
 
-export async function createClub({ name, displayName }: { name: string; displayName: string }, token: string) {
-  const allowed = await budget("create", 20, 10 * MINUTE);
+export async function createClub({ name, displayName }: { name: string; displayName: string }, token: string, address?: string) {
+  if (address) {
+    const secret = process.env.TMDB_API_KEY || process.env.DATABASE_URL;
+    if (!secret) throw new Error("Live Watch Clubs are not configured");
+    const now = Date.now();
+    const bucket = createHmac("sha256", secret).update(`club-create:${Math.floor(now / CREATE_WINDOW)}:${address}`).digest("hex");
+    if (!await takePollBudget(`club:create-client:${bucket}`, 5, CREATE_WINDOW, prisma, now)) return null;
+  }
+  const allowed = await budget("create", 20, CREATE_WINDOW);
   if (!allowed) return null;
   await cleanupExpired();
   const id = randomBytes(16).toString("hex");

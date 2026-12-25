@@ -37,7 +37,22 @@ it("sets a scoped private membership cookie on creation without exposing the mem
   expect(response.cookies.get("wl_club")).toMatchObject({ value: memberToken, httpOnly: true,
     path: `${api}/${id}`, sameSite: "strict", secure: true });
   expect(await response.json()).toEqual({ id, deleteToken });
-  expect(createClub).toHaveBeenCalledWith(createBody, memberToken);
+  expect(createClub).toHaveBeenCalledWith(createBody, memberToken, undefined);
+});
+
+it("uses only a valid Vercel client address when hosted on Vercel", async () => {
+  const input = (address: string) => request("POST", api, createBody, {
+    "x-vercel-forwarded-for": address, "x-forwarded-for": "192.0.2.2",
+  });
+  vi.mocked(createClub).mockResolvedValue(null);
+  vi.stubEnv("VERCEL", "");
+  await POST(input("192.0.2.1"));
+  expect(createClub).toHaveBeenLastCalledWith(createBody, memberToken, undefined);
+  vi.stubEnv("VERCEL", "1");
+  expect((await POST(input("192.0.2.1"))).status).toBe(429);
+  expect(createClub).toHaveBeenLastCalledWith(createBody, memberToken, "192.0.2.1");
+  await POST(input("192.0.2.1, 192.0.2.2"));
+  expect(createClub).toHaveBeenLastCalledWith(createBody, memberToken, undefined);
 });
 
 it("rejects invalid, cross-origin and unconfigured create requests before touching storage", async () => {
