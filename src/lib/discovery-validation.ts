@@ -5,6 +5,10 @@ import { parseWatchLog, watchAction } from "./watch-log";
 const ACTIONS: TasteAction[] = ["love", "dislike", "save", "seen", "pass"];
 export const isTasteAction = (value: unknown): value is TasteAction => ACTIONS.includes(value as TasteAction);
 const artUrl = (value: unknown) => typeof value === "string" && /^https:\/\/image\.tmdb\.org\/t\/p\/[a-zA-Z0-9/_\-.]+$/.test(value) ? value : null;
+const personIds = (value: unknown, limit: number) => Array.isArray(value)
+  ? [...new Set(value.slice(0, limit).filter((id): id is number => Number.isSafeInteger(id) && id > 0))] : undefined;
+const keywords = (value: unknown) => Array.isArray(value)
+  ? [...new Set(value.slice(0, 100).flatMap(term => typeof term === "string" && term.length <= 120 && term.trim() ? [term.trim().toLowerCase()] : []))] : undefined;
 
 export function parseDiscoveryMovie(value: unknown): DiscoveryMovie | null {
   if (!value || typeof value !== "object") return null;
@@ -21,6 +25,11 @@ export function parseDiscoveryMovie(value: unknown): DiscoveryMovie | null {
     genres: Array.isArray(m.genres) ? m.genres.filter((g): g is string => typeof g === "string" && g.length < 60).slice(0, 20) : [],
     runtime: Number.isInteger(m.runtime) && Number(m.runtime) > 0 && Number(m.runtime) < 1500 ? Number(m.runtime) : null,
     voteAverage: typeof m.voteAverage === "number" && Number.isFinite(m.voteAverage) ? Math.min(10, Math.max(0, m.voteAverage)) : 0,
+    ...(Array.isArray(m.directorIds) ? { directorIds: personIds(m.directorIds, 3) } : {}),
+    ...(Array.isArray(m.castIds) ? { castIds: personIds(m.castIds, 8) } : {}),
+    ...(Array.isArray(m.keywords) ? { keywords: keywords(m.keywords) } : {}),
+    ...(m.originalLanguage === null || (typeof m.originalLanguage === "string" && /^[a-z]{2,3}$/.test(m.originalLanguage))
+      ? { originalLanguage: m.originalLanguage } : {}),
   };
 }
 

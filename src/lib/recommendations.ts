@@ -128,6 +128,7 @@ function toDTO(item: TmdbListItem): TrendingDTO {
     livePopularity: true,
     genres: item.genres,
     runtime: item.runtime,
+    originalLanguage: item.originalLanguage,
     alreadyAdded: null,
   };
 }

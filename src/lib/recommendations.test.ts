@@ -29,6 +29,7 @@ const rec = (tmdbId: number) => ({
   popularity: 1,
   genres: ["Drama"],
   runtime: 95,
+  originalLanguage: "fr",
 });
 
 const owned = (tmdbId: number, over: Record<string, unknown> = {}) => ({
@@ -56,6 +57,7 @@ describe("getRecommendationsForUser", () => {
     const res = await getRecommendationsForUser("new-user");
     expect(res.personalized).toBe(false);
     expect(res.items.map((i) => i.tmdbId)).toEqual([9]);
+    expect(res.items[0].originalLanguage).toBe("fr");
     expect(recMock).not.toHaveBeenCalled();
   });
 
@@ -76,6 +78,7 @@ describe("getRecommendationsForUser", () => {
     expect(ids).not.toContain(11); // owned excluded
     expect(ids).not.toContain(10);
     expect(res.items[0]).toMatchObject({ mediaType: "MOVIE", alreadyAdded: null, genres: ["Drama"], runtime: 95, releaseDate: "2020-01-01", voteCount: 1500 });
+    expect(res.items[0].originalLanguage).toBe("fr");
   });
 
   it("filters a warm candidate cache against newly saved and removed titles without refetching seeds", async () => {

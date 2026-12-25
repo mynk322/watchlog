@@ -53,6 +53,7 @@ export interface SearchResultDTO {
   popularity: number;
   genres: string[];
   runtime: number | null;
+  originalLanguage?: string | null;
   alreadyAdded: TitleStatus | null;
 }
 
@@ -73,6 +74,7 @@ export interface TrendingDTO {
   livePopularity?: true;
   genres: string[];
   runtime: number | null;
+  originalLanguage?: string | null;
   alreadyAdded: TitleStatus | null;
 }
 
