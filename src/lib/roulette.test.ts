@@ -86,7 +86,16 @@ describe("tonight's lock", () => {
   it("starts at 7:30pm, or later the same evening once that has passed", () => {
     expect(tonightStart(new Date(2026, 11, 20, 12, 0))).toEqual(new Date(2026, 11, 20, 19, 30));
     expect(tonightStart(new Date(2026, 11, 20, 21, 0))).toEqual(new Date(2026, 11, 20, 21, 45));
-    expect(tonightStart(new Date(2026, 11, 20, 23, 40))).toEqual(new Date(2026, 11, 20, 23, 59));
+    expect(tonightStart(new Date(2026, 11, 20, 19, 0))).toEqual(new Date(2026, 11, 20, 19, 30));
+    expect(tonightStart(new Date(2026, 11, 20, 19, 10))).toEqual(new Date(2026, 11, 20, 19, 55));
+    expect(tonightStart(new Date(2026, 11, 20, 23, 40))).toEqual(new Date(2026, 11, 21, 0, 25));
+  });
+
+  it("keeps a lock that starts just past midnight until 4am", () => {
+    const start = new Date(2026, 11, 21, 0, 25).toISOString();
+    expect(isTonight(start, new Date(2026, 11, 20, 23, 40))).toBe(true);
+    expect(isTonight(start, new Date(2026, 11, 21, 3, 59))).toBe(true);
+    expect(isTonight(start, new Date(2026, 11, 21, 4, 0))).toBe(false);
   });
 
   it("expires at the end of the local day", () => {

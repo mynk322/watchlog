@@ -104,17 +104,19 @@ export function parseRoulette(raw: string | null): RouletteState {
   } catch { return EMPTY_ROULETTE; }
 }
 
-/** A lock lasts until the end of the local day it was made for. */
-export const isTonight = (startsAt: string, now = new Date()) => new Date(startsAt).toDateString() === now.toDateString();
+/** A lock lasts until the end of the local day it starts on, or 4am for a start just past midnight. */
+export function isTonight(startsAt: string, now = new Date()) {
+  const start = new Date(startsAt);
+  const expires = new Date(start);
+  expires.setHours(start.getHours() < 4 ? 4 : 24, 0, 0, 0);
+  return now < expires && start.getTime() - now.getTime() < 24 * 60 * 60_000;
+}
 
-/** 7:30pm today, or 45 minutes from now once that has passed, never spilling into tomorrow. */
+/** 7:30pm today, or 45 minutes from now when that is under 30 minutes away, so the alarm is never in the past. */
 export function tonightStart(now = new Date()) {
   const evening = new Date(now);
   evening.setHours(19, 30, 0, 0);
-  if (evening > now) return evening;
-  const lastMinute = new Date(now);
-  lastMinute.setHours(23, 59, 0, 0);
-  return new Date(Math.min(now.getTime() + 45 * 60_000, lastMinute.getTime()));
+  return evening.getTime() - now.getTime() >= 30 * 60_000 ? evening : new Date(now.getTime() + 45 * 60_000);
 }
 
 export function resultShareUrl({ pick, mode, finalists }: RouletteResult, base = WATCHLOG_SHARE_URL) {
