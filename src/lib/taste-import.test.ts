@@ -171,6 +171,13 @@ describe("applyImportedTaste", () => {
     expect(weekInFilm(getTasteSnapshot(), new Date().toISOString().slice(0, 10)).count).toBe(0);
   });
 
+  it("keeps a skip-only log when quick seeding a favorite", () => {
+    storage();
+    const { entry } = recordWatchLog(first, "skip", "Keep my note");
+    applyImportedTaste([{ movie: first, signal: "loved" }]);
+    expect(getTasteSnapshot()[0]).toMatchObject({ action: "love", watchLog: entry.watchLog });
+  });
+
   it.each([["dated", "2017-01-05"], ["undated", ""]])("updates a %s CSV rating without rewriting the existing diary timestamps or note", (_, date) => {
     storage();
     const previousLog = { reaction: "liked" as const, note: "Keep my note", loggedAt: "2020-02-05T12:00:00.000Z", watchedAt: "2020-02-04T09:00:00.000Z" };
@@ -178,6 +185,18 @@ describe("applyImportedTaste", () => {
     const csv = parseTasteCsv(`Date Rated,Title,Year,Your Rating\n${date},Interstellar,2014,10`);
     applyImportedTaste(matchTasteImport(csv.rows, [first]).matched);
     expect(getTasteSnapshot()[0]).toMatchObject({ action: "love", watchLog: { ...previousLog, reaction: "loved" } });
+  });
+
+  it.each([[8, "liked"], [6, "meh"]])("does not date an undated IMDb rating of %i back to a skip-only log", (rating, reaction) => {
+    storage();
+    const skippedAt = "2020-02-05T12:00:00.000Z";
+    const note = "Keep my note";
+    writeTaste([{ movie: first, action: "pass", updatedAt: skippedAt, watchLog: { reaction: "skip", loggedAt: skippedAt, note } }]);
+    const csv = parseTasteCsv(`Date Rated,Title,Year,Your Rating\n,Interstellar,2014,${rating}`);
+    applyImportedTaste(matchTasteImport(csv.rows, [first]).matched);
+    const [entry] = getTasteSnapshot();
+    expect(entry.watchLog).toEqual({ reaction, loggedAt: entry.updatedAt, note });
+    expect(weekInFilm([entry], "2020-02-05").count).toBe(0);
   });
 
   it("backfills at most eight missing movie runtimes without replacing a newer rating", async () => {

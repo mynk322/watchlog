@@ -194,13 +194,15 @@ export function applyImportedTaste(items: ImportedTaste[], scope?: string, accou
       action: signal === "watchlist" ? "save" : watchAction(signal), updatedAt };
     if (signal !== "watchlist") {
       const importedAt = isDiscoveryDay(date) ? new Date(date).toISOString() : undefined;
-      if (log && (!importedAt || log.reaction !== "skip" || log.watchedAt)) {
+      if (log && (log.reaction !== "skip" || log.watchedAt)) {
         const favoriteSeed = signal === "loved" && !importedAt && !explicitRating;
         entry.watchLog = favoriteSeed && watchAction(log.reaction) === "love" ? log : { ...log, reaction: signal };
       } else if (importedAt) {
         entry.watchLog = { reaction: signal, loggedAt: importedAt, watchedAt: importedAt, note: log?.note ?? "" };
       } else if (signal !== "loved") {
-        entry.watchLog = { reaction: signal, loggedAt: updatedAt, note: "" };
+        entry.watchLog = { reaction: signal, loggedAt: updatedAt, note: log?.note ?? "" };
+      } else if (!explicitRating && log) {
+        entry.watchLog = log;
       }
     }
     updates.push(entry);
