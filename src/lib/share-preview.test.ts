@@ -1,10 +1,26 @@
 import { describe, expect, it } from "vitest";
 import { encodeCustomListToken } from "./custom-list-share";
-import { filmPreview, listPreview, previewMetadata, TASTE_PREVIEW } from "./share-preview";
+import { bracketPreview, filmPreview, listPreview, previewMetadata, TASTE_PREVIEW } from "./share-preview";
 import { tasteBlendUrl } from "./taste-blend";
 import { STARTER_CATALOG } from "./starter-catalog";
+import { encodeBracket } from "./watchlist-bracket";
 
 describe("public share previews", () => {
+  it("uses the named winner for a bracket card, not an unplayed challenge", () => {
+    const films = STARTER_CATALOG.slice(0, 4);
+    const token = encodeBracket(films);
+    expect(bracketPreview(token, null)).toBeNull();
+    expect(bracketPreview(token, "7")).toBeNull();
+    const preview = bracketPreview(token, "2")!;
+    expect(previewMetadata(preview).openGraph).toMatchObject({
+      title: `Tonight’s Pick: ${films[2].title} · Watchlog`,
+      images: [{ url: preview.image, width: 1200, height: 630 }],
+    });
+    expect(preview.posterUrl).toBe(films[2].posterUrl);
+    expect(new URL(preview.image).searchParams.get("kind")).toBe("bracket");
+    expect(new URL(preview.url).searchParams.get("w")).toBe("2");
+  });
+
   it("resolves an exact film from the public catalog, not an untrusted title hint", () => {
     const preview = filmPreview(new URLSearchParams({ film: "27205:MOVIE", q: "Wrong film", userId: "private" }));
     expect(preview.heading).toBe("Inception");

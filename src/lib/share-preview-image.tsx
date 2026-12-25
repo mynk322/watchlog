@@ -97,14 +97,15 @@ function PreviewCard({ preview, poster, posters }: { preview: SharePreview; post
   const taste = preview.kind === "taste";
   const film = preview.kind === "film";
   const list = preview.kind === "list";
-  const badge = taste ? "A TASTE INVITE" : list ? "CURATED MOVIE LIST" : film ? "SHARED WITH YOU" : "FOLLOW YOUR TASTE";
+  const bracket = preview.kind === "bracket";
+  const badge = taste ? "A TASTE INVITE" : list ? "CURATED MOVIE LIST" : film ? "SHARED WITH YOU" : bracket ? "TONIGHT’S PICK" : "FOLLOW YOUR TASTE";
   const footerCta = taste
     ? "Compare your taste"
     : list
       ? "Swipe this list · Save to Watchlist"
       : film
         ? "Find your next great watch"
-        : "Find your people. Find your films.";
+        : bracket ? "Play the same bracket" : "Find your people. Find your films.";
   return <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", padding: "45px 56px 36px", background: "#101a18", backgroundImage: "radial-gradient(ellipse at 95% 5%, #28483d 0%, #101a18 70%)", color: "#f3f6ef" }}>
     <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
       <div style={{ display: "flex", alignItems: "center", gap: 11 }}>
@@ -124,7 +125,7 @@ function PreviewCard({ preview, poster, posters }: { preview: SharePreview; post
       </div>
       {list ? (
         <PosterCollage posters={posters} filmCount={preview.filmCount} />
-      ) : taste || !film ? <TasteTickets/> : poster ? (
+      ) : taste || (!film && !bracket) ? <TasteTickets/> : poster ? (
         // Artwork is pre-fetched with a timeout; invalid bytes trigger the illustrated fallback.
         // eslint-disable-next-line @next/next/no-img-element
         <img src={poster} alt="" width={258} height={387} style={{ borderRadius: 15, objectFit: "cover", boxShadow: "0 16px 40px #0007" }}/>
