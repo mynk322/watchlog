@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach, vi, type Mock } from "vitest";
+import { describe, it, expect, afterEach, beforeEach, vi, type Mock } from "vitest";
 
 vi.mock("@clerk/nextjs/server", () => ({ auth: vi.fn() }));
 vi.mock("@/lib/tmdb", () => ({ searchTitles: vi.fn() }));
@@ -16,9 +16,9 @@ const searchMock = searchTitles as unknown as Mock;
 const titleMock = prisma.title as unknown as Record<string, Mock>;
 const rateLimitMock = rateLimit as unknown as Mock;
 
-function req(qs: string) {
+function req(qs: string, ip = "1.2.3.4") {
   return {
-    headers: { get: (h: string) => (h === "x-forwarded-for" ? "1.2.3.4" : null) },
+    headers: { get: (h: string) => (h === "x-forwarded-for" ? ip : null) },
     nextUrl: { searchParams: new URLSearchParams(qs) },
   } as unknown as Parameters<typeof GET>[0];
 }
@@ -39,8 +39,13 @@ const TMDB_RESULT = {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.stubEnv("DATABASE_URL", "configured");
   searchMock.mockResolvedValue([TMDB_RESULT]);
   rateLimitMock.mockResolvedValue({ allowed: true, remaining: 9, resetAt: 0 }); // under the limit by default
+});
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
 });
 
 describe("GET /api/search", () => {
@@ -65,6 +70,21 @@ describe("GET /api/search", () => {
       searchMock.mockRejectedValueOnce(new Error("Upstream unavailable"));
       expect((await GET(req("q=Batman&import=1"))).status).toBe(503);
     } finally { vi.unstubAllEnvs(); }
+  });
+
+  it("limits anonymous preview lookups per IP, resetting the counter in the next window", async () => {
+    vi.stubEnv("DATABASE_URL", undefined);
+    const now = vi.spyOn(Date, "now").mockReturnValue(1_200_000);
+    const guestRequest = req("q=Batman&import=1");
+    for (let i = 0; i < 10; i++) expect((await GET(guestRequest)).status).toBe(200);
+    const blocked = await GET(guestRequest);
+    expect(blocked.status).toBe(429);
+    await expect(blocked.json()).resolves.toMatchObject({ limited: true });
+    expect(searchMock).toHaveBeenCalledTimes(10);
+    expect((await GET(req("q=Batman&import=1", "2.3.4.5"))).status).toBe(200);
+    now.mockReturnValue(1_800_000);
+    expect((await GET(guestRequest)).status).toBe(200);
+    expect(rateLimitMock).not.toHaveBeenCalled();
   });
 
   it("returns results for a logged-out visitor without touching the DB (alreadyAdded null)", async () => {
