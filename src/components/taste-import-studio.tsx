@@ -8,7 +8,7 @@ import { getTasteSnapshot } from "@/lib/discovery-store";
 import { movieKey, type DiscoveryMovie } from "@/lib/discovery-types";
 import { parseDiscoveryMovie } from "@/lib/discovery-validation";
 import {
-  applyImportedTaste, CSV_ROW_LIMIT, importRowKey, matchTasteImport, normalizeImportTitle, parseTasteCsv,
+  applyImportedTaste, backfillImportedWatchlist, CSV_ROW_LIMIT, importRowKey, matchTasteImport, normalizeImportTitle, parseTasteCsv,
   type ImportedTaste, type ImportFormat, type ParsedImport,
 } from "@/lib/taste-import";
 import { MovieArt } from "./movie-art";
@@ -161,12 +161,13 @@ export function TasteImportStudio({ catalog, storageScope, day, tmdbLookupAvaila
   function save(items: ImportedTaste[]) {
     setSaveError("");
     try {
-      const count = applyImportedTaste(items, storageScope, accountWatchedKeys);
+      const updates = applyImportedTaste(items, storageScope, accountWatchedKeys);
       const entries = getTasteSnapshot(storageScope);
       const favorites = entries.filter(entry => entry.action === "love")
         .sort((a, b) => Number(a.watchLog?.reaction === "liked") - Number(b.watchLog?.reaction === "liked"))
         .slice(0, 4).map(entry => entry.movie);
-      setSuccess({ count, favorites, genres: tasteGenres(entries).map(genre => genre.name) });
+      setSuccess({ count: updates.length, favorites, genres: tasteGenres(entries).map(genre => genre.name) });
+      if (tmdbLookupAvailable) void backfillImportedWatchlist(updates, catalog, storageScope).catch(() => {});
     } catch {
       setSaveError("Your browser couldn’t save these choices. Free up local storage or allow site data, then try again.");
     }

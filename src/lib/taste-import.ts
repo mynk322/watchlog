@@ -1,9 +1,11 @@
 import { isDiscoveryDay } from "./discovery-day";
-import { getTasteSnapshot, writeTaste } from "./discovery-store";
+import { backfillSavedRuntime, getTasteSnapshot, writeTaste } from "./discovery-store";
 import { movieKey, type DiscoveryLibraryItem, type DiscoveryMovie, type TasteEntry } from "./discovery-types";
+import { filmForWatchlist } from "./tonight-plan";
 import { watchAction } from "./watch-log";
 
 export const CSV_ROW_LIMIT = 5_000;
+const RUNTIME_LOOKUP_LIMIT = 8;
 
 export type ImportSignal = "loved" | "liked" | "meh" | "watchlist";
 type UnratedMode = "watched" | "watchlist";
@@ -205,5 +207,13 @@ export function applyImportedTaste(items: ImportedTaste[], scope?: string, accou
     entries.delete(key);
   }
   if (updates.length) writeTaste([...updates, ...entries.values()], scope);
-  return updates.length;
+  return updates;
+}
+
+export async function backfillImportedWatchlist(entries: TasteEntry[], catalog: DiscoveryMovie[], scope?: string) {
+  const missing = entries.filter(entry => entry.action === "save" && entry.movie.mediaType === "MOVIE" && !(entry.movie.runtime && entry.movie.runtime > 0));
+  await Promise.all(missing.slice(0, RUNTIME_LOOKUP_LIMIT).map(async entry => {
+    const { runtime } = await filmForWatchlist(entry.movie, catalog);
+    if (runtime && runtime > 0) backfillSavedRuntime(entry, runtime, scope);
+  }));
 }

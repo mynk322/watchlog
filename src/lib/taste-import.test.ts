@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { getTasteSnapshot, recordWatchLog } from "./discovery-store";
 import { STARTER_CATALOG } from "./starter-catalog";
-import { applyImportedTaste, CSV_ROW_LIMIT, matchTasteImport, parseTasteCsv, protectedWatchedKeys, type ImportRow } from "./taste-import";
+import { applyImportedTaste, backfillImportedWatchlist, CSV_ROW_LIMIT, matchTasteImport, parseTasteCsv, protectedWatchedKeys, type ImportRow } from "./taste-import";
 import { weekInFilm } from "./week-in-film";
 
 const [first, second, third] = STARTER_CATALOG;
@@ -119,7 +119,7 @@ describe("applyImportedTaste", () => {
     setItem.mockClear();
     expect(applyImportedTaste([
       { movie: first, signal: "watchlist" }, { movie: second, signal: "meh" }, { movie: third, signal: "watchlist" }
-    ], "alice")).toBe(2);
+    ], "alice")).toHaveLength(2);
     expect(setItem).toHaveBeenCalledTimes(1);
     expect(getTasteSnapshot("alice")).toMatchObject([
       { movie: second, action: "seen", watchLog: { reaction: "meh" } }, { movie: third, action: "save" }, entry,
@@ -129,10 +129,10 @@ describe("applyImportedTaste", () => {
 
   it("does not write an empty or redundant batch and surfaces storage failure", () => {
     const setItem = storage();
-    expect(applyImportedTaste([])).toBe(0);
+    expect(applyImportedTaste([])).toEqual([]);
     expect(setItem).not.toHaveBeenCalled();
     applyImportedTaste([{ movie: first, signal: "watchlist" }]);
-    expect(applyImportedTaste([{ movie: first, signal: "watchlist" }])).toBe(0);
+    expect(applyImportedTaste([{ movie: first, signal: "watchlist" }])).toEqual([]);
     setItem.mockImplementationOnce(() => { throw new Error("Storage unavailable"); });
     expect(() => applyImportedTaste([{ movie: second, signal: "liked" }])).toThrow("Storage unavailable");
     expect(getTasteSnapshot()).toMatchObject([{ movie: first, action: "save" }]);
@@ -145,9 +145,9 @@ describe("applyImportedTaste", () => {
       { movie: second, action: "pass", updatedAt: date, watchLog: { reaction: "skip", loggedAt: date, watchedAt: date, note: "" } },
     ]);
     expect(getTasteSnapshot("alice")).toEqual([]);
-    expect(applyImportedTaste([{ movie: first, signal: "watchlist" }, { movie: second, signal: "watchlist" }], "alice", keys)).toBe(0);
+    expect(applyImportedTaste([{ movie: first, signal: "watchlist" }, { movie: second, signal: "watchlist" }], "alice", keys)).toEqual([]);
     expect(setItem).not.toHaveBeenCalled();
-    expect(applyImportedTaste([{ movie: first, signal: "liked" }, { movie: third, signal: "watchlist" }], "alice", keys)).toBe(2);
+    expect(applyImportedTaste([{ movie: first, signal: "liked" }, { movie: third, signal: "watchlist" }], "alice", keys)).toHaveLength(2);
     expect(getTasteSnapshot("alice")).toMatchObject([{ movie: first, action: "love" }, { movie: third, action: "save" }]);
   });
 
@@ -170,5 +170,31 @@ describe("applyImportedTaste", () => {
     expect(getTasteSnapshot()[0].watchLog).toEqual({ reaction: "loved", note: entry.watchLog.note, loggedAt: date, watchedAt: date });
     expect(weekInFilm(getTasteSnapshot(), "2017-01-06").count).toBe(1);
     expect(weekInFilm(getTasteSnapshot(), new Date().toISOString().slice(0, 10)).count).toBe(0);
+  });
+
+  it("backfills at most eight missing movie runtimes without replacing a newer rating", async () => {
+    storage();
+    const movies = STARTER_CATALOG.slice(0, 10).map(movie => ({ ...movie, runtime: null }));
+    const updates = applyImportedTaste([
+      { movie: { ...second, tmdbId: 1111 }, signal: "watchlist" },
+      { movie: { ...third, tmdbId: 2222, mediaType: "TV", runtime: null }, signal: "watchlist" },
+      ...movies.map(movie => ({ movie, signal: "watchlist" as const })),
+    ], "alice");
+    const fetchRuntime = vi.fn().mockImplementation(async () => Response.json({ runtime: 90 }));
+    fetchRuntime.mockRejectedValueOnce(new Error("Unavailable"));
+    vi.stubGlobal("fetch", fetchRuntime);
+    await backfillImportedWatchlist([], [], "alice");
+    expect(fetchRuntime).not.toHaveBeenCalled();
+    const backfill = backfillImportedWatchlist(updates, [], "alice");
+    recordWatchLog(movies[1], "loved", "", "alice");
+    await backfill;
+    expect(fetchRuntime).toHaveBeenCalledTimes(8);
+    expect(fetchRuntime).toHaveBeenCalledWith(`/api/discovery/runtime?id=${movies[2].tmdbId}`, { signal: expect.any(AbortSignal) });
+    const current = new Map(getTasteSnapshot("alice").map(entry => [entry.movie.tmdbId, entry]));
+    expect(current.get(movies[0].tmdbId)?.movie.runtime).toBeNull();
+    expect(current.get(movies[1].tmdbId)).toMatchObject({ action: "love", movie: { runtime: null } });
+    expect(current.get(movies[2].tmdbId)).toMatchObject({ action: "save", movie: { runtime: 90 } });
+    expect(current.get(movies[8].tmdbId)?.movie.runtime).toBeNull();
+    expect(getTasteSnapshot()).toEqual([]);
   });
 });
