@@ -68,3 +68,39 @@ test("a watchlist log can be retried after the browser rejects the write", async
   await page.getByRole("button", { name: `Edit log for ${movie.title}` }).click();
   await expect(meh).toHaveAttribute("aria-pressed", "true");
 });
+
+for (const exit of ["Done", "View diary"] as const) {
+  test(`${exit} saves a note typed after the reaction, and waits for a successful write`, async ({ page }) => {
+    const noteText = "The ending stayed with me.";
+    await page.addInitScript(({ movie, noteText }) => {
+      localStorage.setItem("watchlog:taste:v1", JSON.stringify([{ movie, action: "save", updatedAt: "2024-01-01" }]));
+      const setItem = Storage.prototype.setItem;
+      let rejectNote = true;
+      Storage.prototype.setItem = function(key, value) {
+        if (key === "watchlog:taste:v1" && rejectNote && value.includes(noteText)) {
+          rejectNote = false;
+          throw new DOMException("Storage full", "QuotaExceededError");
+        }
+        setItem.call(this, key, value);
+      };
+    }, { movie, noteText });
+    await page.goto("/library");
+    await page.getByRole("button", { name: "Seen it? Rate it" }).click();
+    const sheet = page.getByRole("dialog", { name: movie.title, exact: true });
+    await sheet.getByRole("button", { name: "Loved", exact: true }).click();
+    const note = sheet.getByRole("textbox", { name: /One line to remember/ });
+    await note.fill(noteText);
+
+    const leave = sheet.getByRole(exit === "Done" ? "button" : "link", { name: exit });
+    await leave.click();
+    await expect(sheet.getByText("Couldn’t save your watch log. Try again.", { exact: true })).toBeVisible();
+    await expect(note).toHaveValue(noteText);
+    await expect(page).toHaveURL(/\/library$/);
+
+    await leave.click();
+    await expect(sheet).toHaveCount(0);
+    if (exit === "Done") await page.getByRole("tab", { name: /^Diary/ }).click();
+    await expect(page).toHaveURL(/\/library\?tab=diary$/);
+    await expect(page.getByText(noteText, { exact: true })).toBeVisible();
+  });
+}

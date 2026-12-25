@@ -1,6 +1,7 @@
 "use client";
 
 import { Bookmark, Check, Heart, Meh, ThumbsUp, X } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
 import { movieKey, type DiscoveryMovie, type TasteEntry, type WatchLog, type WatchReaction } from "@/lib/discovery-types";
 import { buildPostWatchNextUp } from "@/lib/post-watch-next";
@@ -9,6 +10,7 @@ import { MovieArt } from "./movie-art";
 import { PendingLink as Link } from "./pending-link";
 import "./post-watch-sheet.css";
 
+const diaryHref = "/library?tab=diary";
 const reactions = [
   { value: "loved", label: "Loved", Icon: Heart },
   { value: "liked", label: "Liked", Icon: ThumbsUp },
@@ -27,6 +29,7 @@ export function PostWatchSheet({ movie, watchLog, catalog, entries, rankingDay, 
   onOpenMovie: (movie: DiscoveryMovie) => void;
   onClose: () => void;
 }) {
+  const router = useRouter();
   const dialog = useRef<HTMLDialogElement>(null);
   const id = useId();
   const locked = useRef(false);
@@ -47,6 +50,7 @@ export function PostWatchSheet({ movie, watchLog, catalog, entries, rankingDay, 
   const [picks, setPicks] = useState(() => nextFor(watchLog?.reaction));
   const { reaction, nextUp } = picks;
   const cleanNote = cleanWatchNote(note);
+  const noteChanged = cleanNote !== savedNote;
 
   useEffect(() => {
     const element = dialog.current;
@@ -72,16 +76,23 @@ export function PostWatchSheet({ movie, watchLog, catalog, entries, rankingDay, 
     finally { locked.current = false; setBusy(false); }
   }
 
-  function log(nextReaction: WatchReaction) {
+  function log(nextReaction: WatchReaction, afterSave?: () => void) {
     if (locked.current) return;
     if (nextReaction !== reaction) setPicks(nextFor(nextReaction));
     void commit(() => onLog(movie, nextReaction, cleanNote), () => {
       setSavedNote(cleanNote);
       setStatus("Saved to your diary.");
+      if (dialog.current?.open) afterSave?.();
     }, () => {
       setPicks(picks);
       setStatus("Couldn’t save your watch log. Try again.");
     });
+  }
+
+  function finish(afterSave: () => void) {
+    if (locked.current) return;
+    if (reaction && noteChanged) log(reaction, afterSave);
+    else afterSave();
   }
 
   function saveNext(nextMovie: DiscoveryMovie) {
@@ -104,8 +115,8 @@ export function PostWatchSheet({ movie, watchLog, catalog, entries, rankingDay, 
       {reaction === "skip" && <p className="post-watch-muted">Skipped · not watched. Pick a reaction to mark it watched.</p>}
       <label className="post-watch-label" htmlFor={`${id}-note`}>One line to remember it by (optional)</label>
       <div className="post-watch-note">
-        <input id={`${id}-note`} type="text" maxLength={180} value={note} onChange={event => setNote(event.target.value)} placeholder="That ending stayed with me…"/>
-        {reaction && cleanNote !== savedNote && <button type="button" disabled={busy}
+        <input id={`${id}-note`} type="text" maxLength={180} readOnly={busy} value={note} onChange={event => setNote(event.target.value)} placeholder="That ending stayed with me…"/>
+        {reaction && noteChanged && <button type="button" disabled={busy}
           onClick={() => log(reaction)}>Save note</button>}
       </div>
       {!reaction && <p className="post-watch-muted">Your reaction saves your note too.</p>}
@@ -131,8 +142,12 @@ export function PostWatchSheet({ movie, watchLog, catalog, entries, rankingDay, 
         </ul>}
       </section>}
       <footer className="post-watch-footer">
-        <Link href="/library?tab=diary" className="text-link" onNavigate={onClose}>View diary</Link>
-        <button type="button" className="primary-button" onClick={onClose}>Done</button>
+        <Link href={diaryHref} className="text-link" aria-disabled={busy} onNavigate={event => {
+          if (!locked.current && !(reaction && noteChanged)) { onClose(); return; }
+          event.preventDefault();
+          finish(() => { onClose(); router.push(diaryHref); });
+        }}>View diary</Link>
+        <button type="button" className="primary-button" aria-disabled={busy} onClick={() => finish(onClose)}>Done</button>
       </footer>
     </div>
   </dialog>;
