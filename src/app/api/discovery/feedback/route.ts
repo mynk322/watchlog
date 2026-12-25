@@ -83,7 +83,7 @@ export async function POST(request: Request) {
   const entries = body.entries.map(parseTasteEntry);
   if (entries.some((e: unknown) => !e)) return Response.json({ error: "Invalid guest choices." }, { status: 400 });
   await prisma.tasteSignal.createMany({
-    data: entries.map((e: NonNullable<ReturnType<typeof parseTasteEntry>>) => ({ userId, tmdbId: e.movie.tmdbId, mediaType: e.movie.mediaType, action: e.action, movie: jsonMovie(e.movie), ...(e.watchLog ? { watchLog: jsonMovie(e.watchLog) } : {}) })),
+    data: entries.map((e: NonNullable<ReturnType<typeof parseTasteEntry>>) => ({ userId, tmdbId: e.movie.tmdbId, mediaType: e.movie.mediaType, action: e.action, movie: jsonMovie(e.movie), ...(e.watchLog ? { watchLog: jsonMovie(e.watchLog) } : {}), ...(Date.parse(e.updatedAt) <= Date.now() + 60_000 ? { updatedAt: new Date(e.updatedAt) } : {}) })),
     skipDuplicates: true,
   });
   const signals = await prisma.tasteSignal.findMany({ where: { userId }, orderBy: { updatedAt: "desc" } });

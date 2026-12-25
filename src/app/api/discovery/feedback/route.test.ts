@@ -87,3 +87,9 @@ it("retains a guest's original diary date and note on signup", async () => {
   await POST(request({entries:[{movie,action:"seen",watchLog}]}));
   expect(prisma.tasteSignal.createMany).toHaveBeenCalledWith(expect.objectContaining({data:[expect.objectContaining({watchLog})],skipDuplicates:true}));
 });
+it("keeps the original choice time when importing guest choices", async () => {
+  await POST(request({ entries:[{ movie,action:"love",updatedAt:"2026-10-01T12:00:00.000Z" }, { movie:STARTER_CATALOG[1],action:"love",updatedAt:"" }] }));
+  const [dated, undated] = vi.mocked(prisma.tasteSignal.createMany).mock.calls[0][0]!.data as { updatedAt?: Date }[];
+  expect(dated.updatedAt).toEqual(new Date("2026-10-01T12:00:00Z"));
+  expect(undated).not.toHaveProperty("updatedAt");
+});

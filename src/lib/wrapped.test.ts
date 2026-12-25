@@ -57,6 +57,12 @@ describe("cinema wrapped", () => {
     expect(decodeWrappedToken(encodeWrappedToken(story))).toMatchObject({ count: 0, swiped: 1 });
   });
 
+  it("keeps a swipe in its first month when its diary note is edited later", () => {
+    const edited: TasteEntry = { ...logged(10, "loved", "2026-11-03T00:00:00Z"), updatedAt: "2026-12-03T00:00:00Z" };
+    expect(buildWrapped([edited], "2026-12").swiped).toBe(0);
+    expect(buildWrapped([edited], "2026-11").swiped).toBe(1);
+  });
+
   it("round-trips a link without notes and renders its own preview", () => {
     const story = buildWrapped([...entries, logged(27205, "loved", "2026-12-10T00:00:00Z")], "2026-12");
     const token = encodeWrappedToken(story)!;

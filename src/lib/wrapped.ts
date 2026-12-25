@@ -42,6 +42,12 @@ function watchedFilms(entries: TasteEntry[]) {
   });
 }
 
+/** A diary entry's choice dates from the first watch or log, so later note edits don't move it. */
+function choiceMonth(entry: TasteEntry) {
+  const log = parseWatchLog(entry.watchLog);
+  return monthOf(log ? log.watchedAt ?? log.loggedAt : entry.updatedAt);
+}
+
 /** Director names by TMDB id; null marks a lookup that failed. */
 export type WrappedDirectors = Record<number, string[] | null>;
 const BUNDLED: Record<string, string[]> = STARTER_DIRECTORS;
@@ -67,7 +73,7 @@ export function wrappedDirectorLookups(entries: TasteEntry[], period: WrappedPer
 /** Months holding diary logs or taste choices, newest first, always including the current one. */
 export function wrappedMonths(entries: TasteEntry[], day: string) {
   const current = day.slice(0, 7);
-  const months = [...watchedFilms(entries).map(film => film.date), ...entries.filter(entry => entry.movie.mediaType === "MOVIE").map(entry => entry.updatedAt)].map(monthOf);
+  const months = [...watchedFilms(entries).map(film => monthOf(film.date)), ...entries.filter(entry => entry.movie.mediaType === "MOVIE").map(choiceMonth)];
   return [...new Set([current, ...months.filter((month): month is string => !!month && month <= current)])].sort().reverse();
 }
 
@@ -76,7 +82,7 @@ export function buildWrapped(entries: TasteEntry[], period: WrappedPeriod, direc
   const films = periodFilms(entries, period);
   const swiped = new Set([
     ...films.map(film => movieKey(film.movie)),
-    ...entries.filter(entry => entry.movie.mediaType === "MOVIE" && (period === "all" || monthOf(entry.updatedAt) === period)).map(entry => movieKey(entry.movie)),
+    ...entries.filter(entry => entry.movie.mediaType === "MOVIE" && (period === "all" || choiceMonth(entry) === period)).map(entry => movieKey(entry.movie)),
   ]).size;
   const decades = new Map<number, { count: number; weight: number }>();
   const people = new Map<string, { count: number; weight: number }>();
