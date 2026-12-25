@@ -3,8 +3,9 @@
 import { PendingLink as Link } from "./pending-link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent } from "react";
-import { ArrowRight, ArrowUpRight, Bookmark, Check, Compass, Heart, Layers3, Loader2, Plus, RotateCcw, Search, Share2, Shuffle, SlidersHorizontal, Sparkles, X } from "lucide-react";
+import { ArrowRight, ArrowUpRight, Bookmark, Check, Compass, Heart, Layers3, Loader2, Plus, RotateCcw, Search, Share2, Shuffle, SlidersHorizontal, Sparkles, Ticket, X } from "lucide-react";
 import { movieKey, type DiscoveryLibraryItem, type DiscoveryMovie, type TasteAction, type TasteEntry, type WatchReaction } from "@/lib/discovery-types";
+import { createCinemaPassport, encodeCinemaPassport, PASSPORT_PATH } from "@/lib/cinema-passport";
 import { rankDiscovery, recommendationReason, tasteGenres } from "@/lib/discovery-ranking";
 import { buildSwipeDeck, rankDiscoveryPicks } from "@/lib/discovery-picks";
 import { DEFAULT_DISCOVERY_FILTERS, discoveryShelf, isReleasedDiscoveryFilm, isReleasedDiscoveryTitle, type DiscoveryFilters } from "@/lib/discovery-filters";
@@ -30,7 +31,7 @@ import "./taste-diary.css";
 import "./custom-lists.css";
 
 export type DiscoveryView = "discover" | "swipe" | "library" | "taste";
-interface Props { initialView: DiscoveryView; catalog: DiscoveryMovie[]; library: DiscoveryLibraryItem[]; signedIn: boolean; authEnabled: boolean; live: boolean; libraryUnavailable: boolean; storageScope?: string; initialTaste: TasteEntry[]; sharedMovie?: DiscoveryMovie | null; rankingDay: string; pollsEnabled: boolean }
+interface Props { initialView: DiscoveryView; catalog: DiscoveryMovie[]; library: DiscoveryLibraryItem[]; libraryWatchDates: Readonly<Record<string, string>>; signedIn: boolean; authEnabled: boolean; live: boolean; libraryUnavailable: boolean; storageScope?: string; initialTaste: TasteEntry[]; sharedMovie?: DiscoveryMovie | null; rankingDay: string; pollsEnabled: boolean }
 interface UndoAction { movie: DiscoveryMovie; previous?: TasteEntry }
 const EMPTY_CATALOG: DiscoveryMovie[] = [];
 
@@ -38,7 +39,7 @@ export function DiscoveryWorkspace(props: Props) {
   return <StreamingProvider catalog={props.initialView === "discover" ? props.catalog : EMPTY_CATALOG} scope={props.storageScope}><DiscoveryWorkspaceContent {...props}/></StreamingProvider>;
 }
 
-function DiscoveryWorkspaceContent({ initialView, catalog, library, signedIn, authEnabled, live, libraryUnavailable, storageScope, initialTaste, sharedMovie, rankingDay: initialRankingDay, pollsEnabled }: Props) {
+function DiscoveryWorkspaceContent({ initialView, catalog, library, libraryWatchDates, signedIn, authEnabled, live, libraryUnavailable, storageScope, initialTaste, sharedMovie, rankingDay: initialRankingDay, pollsEnabled }: Props) {
   const { preferences: streaming, availability, services } = useStreaming();
   const { day: rankingDay, confirmed: dayConfirmed } = useDiscoveryDay(initialRankingDay);
   const searchParams = useSearchParams();
@@ -77,6 +78,8 @@ function DiscoveryWorkspaceContent({ initialView, catalog, library, signedIn, au
   }, [ratingCount]);
   const skipped = entries.filter(e => e.action === "pass").map(e => movieKey(e.movie));
   const loves = entries.filter(e => e.action === "love");
+  const passportLink = initialView === "taste" && loves.length
+    ? `${PASSPORT_PATH}?d=${encodeCinemaPassport(createCinemaPassport(entries, rankingDay, libraryWatchDates))}` : null;
   const saved = entries.filter(e => e.action === "save");
   const genres = tasteGenres(entries);
   const includeGems = filters.mood === "Hidden gems" || filters.reach === "gems";
@@ -418,6 +421,10 @@ function DiscoveryWorkspaceContent({ initialView, catalog, library, signedIn, au
       <div className="page-heading"><div><p className="eyebrow">Nobody watches quite like you</p><h1>Your taste. <em>In focus.</em></h1><p>A portrait of what moves you, one film at a time.</p></div><button className="secondary-button" onClick={() => share()}><Share2 size={17}/>Share my taste</button></div>
       <div className="taste-profile-grid"><section className="taste-profile-card"><span className="taste-orbit"><Heart size={34}/></span><p className="eyebrow">Your cinematic fingerprint</p><h2>{genres.length ? `${genres[0].name} at heart.` : "A story waiting to unfold."}</h2><p>{genres.length ? `With a soft spot for ${genres.slice(1,3).map(g => g.name.toLowerCase()).join(" and ") || "the unexpected"}.` : "Tell us a few films you love. Your taste profile will grow from there."}</p><div className="genre-chips">{genres.slice(0,5).map(g => <span key={g.name}>{g.name}</span>)}</div><div className="taste-stats"><div><strong>{loves.length}</strong><span>films loved</span></div><div><strong>{saved.length}</strong><span>on your watchlist</span></div><div><strong>{genres.length}</strong><span>genres explored</span></div></div><Link className="primary-button" href="/swipe">{loves.length ? "Keep exploring my taste" : "Find my taste"}<ArrowRight size={17}/></Link></section>
       <section className="how-it-works"><p className="eyebrow">No black box. Just good films.</p><h2>Your picks, explained.</h2><div><Heart size={21}/><article><h3>Your favourites lead the way</h3><p>Films you love lift similar genres. “Not for me” helps us lean in a different direction. Skipping a film never means disliking it.</p></article></div><div><Compass size={21}/><article><h3>A little room for the unexpected</h3><p>We mix genres and leave space for discoveries. No made-up match percentages. Every reason comes from a real connection.</p></article></div><div><Bookmark size={21}/><article><h3>Less repetition, more possibility</h3><p>Watched, saved and hidden films leave your recommendations immediately. Your watchlist is always one tap away.</p></article></div><div><Layers3 size={21}/><article><h3>You’re in control</h3><p>{signedIn ? "Your library belongs to your account. New choices are kept on this device if syncing is unavailable." : "Your taste lives in this browser. No account needed to start. Clearing browser data removes this local collection."}</p></article></div></section></div>
+      <section className="diary-return">
+        <div><p className="eyebrow">Your taste, ready to travel</p><h2>Cinema Passport</h2><p>{passportLink ? "Share a snapshot of your favourites, stamps and weekly watch streak. Anyone with the link can see the card, but it never includes notes or account details." : "Love a title to turn your favourites, stamps and weekly watch streak into a shareable card."}</p></div>
+        <Link className="secondary-button" href={passportLink ?? "/swipe"}><Ticket size={17} aria-hidden="true"/>{passportLink ? "Preview my passport" : "Find favourites"}</Link>
+      </section>
       {loves.length > 0 && <section className="recommendations-section"><div className="section-title"><h2>The films that make you, you.</h2><Link href="/swipe" className="text-link">Add more <Plus size={16}/></Link></div><div className="movie-shelf">{loves.map(e => movieCard(e.movie,false))}</div></section>}
       {entries.some(e => e.action === "pass") && <section id="hidden-films" className="hidden-films"><h2>Not right now</h2><p>Hidden from your picks. Changed your mind?</p>{entries.filter(e => e.action === "pass").map(e => <div key={movieKey(e.movie)}><span>{e.movie.title}</span><button className="text-link" disabled={busy} onClick={() => showAgain(e.movie)}>Show again <RotateCcw size={14}/></button></div>)}</section>}
     </>}
