@@ -63,4 +63,12 @@ describe("Cinema Passport", () => {
     expect(weeklyWatchStreak(films.slice(4), "2026-01-07")).toBe(0);
     expect(weeklyWatchStreak(films, "2026-01-04")).toBe(2);
   });
+
+  it("counts dated library watches alone and deduplicates their weeks with diary watches", () => {
+    const library = ["2025-12-30T12:00:00Z", "2026-01-06T12:00:00Z", "2026-01-06T12:00:00Z", "2026-01-14T12:00:00Z", "invalid"];
+    const diary = { ...entry(1, 2016), watchLog: { reaction: "loved" as const, note: "", loggedAt: library[1] } };
+    expect(createCinemaPassport([entry(1, 2016)], "2026-01-12", library).streak).toBe(2);
+    expect(createCinemaPassport([diary], "2026-01-12", library).streak).toBe(2);
+    expect(createCinemaPassport([diary], "2026-01-14", library).streak).toBe(3);
+  });
 });

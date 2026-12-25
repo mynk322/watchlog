@@ -59,13 +59,17 @@ const WEEK_MS = 7 * DAY_MS;
 const MONDAY = 4 * DAY_MS;
 const week = (time: number) => Math.floor((time - MONDAY) / WEEK_MS);
 
-export function weeklyWatchStreak(entries: TasteEntry[], day: string): number {
+export function weeklyWatchStreak(entries: TasteEntry[], day: string, libraryWatchDates: readonly string[] = []): number {
   if (!isDiscoveryDay(day)) return 0;
   const today = Date.parse(day);
   const watched = new Set<number>();
   for (const entry of entries) {
     const time = watchedTime(entry);
     if (entry.movie.mediaType === "MOVIE" && time !== null && time < today + DAY_MS) watched.add(week(time));
+  }
+  for (const date of libraryWatchDates) {
+    const time = Date.parse(date);
+    if (time < today + DAY_MS) watched.add(week(time));
   }
   let start = week(today);
   if (!watched.has(start)) start--;
@@ -74,7 +78,7 @@ export function weeklyWatchStreak(entries: TasteEntry[], day: string): number {
   return count;
 }
 
-export function createCinemaPassport(entries: TasteEntry[], day: string): CinemaPassport {
+export function createCinemaPassport(entries: TasteEntry[], day: string, libraryWatchDates: readonly string[] = []): CinemaPassport {
   const favourites = entries.filter(entry => entry.action === "love")
     .sort((a, b) => (Date.parse(b.updatedAt) || 0) - (Date.parse(a.updatedAt) || 0));
   const picks = new Map<string, DiscoveryMovie>();
@@ -83,7 +87,7 @@ export function createCinemaPassport(entries: TasteEntry[], day: string): Cinema
     if (picks.size === 4) break;
   }
   return { picks: [...picks.values()],
-    stamps: passportStamps(entries), streak: weeklyWatchStreak(entries, day) };
+    stamps: passportStamps(entries), streak: weeklyWatchStreak(entries, day, libraryWatchDates) };
 }
 
 export function encodeCinemaPassport({ picks, stamps, streak }: CinemaPassport): string {

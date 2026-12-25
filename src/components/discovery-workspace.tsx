@@ -31,7 +31,7 @@ import "./taste-diary.css";
 import "./custom-lists.css";
 
 export type DiscoveryView = "discover" | "swipe" | "library" | "taste";
-interface Props { initialView: DiscoveryView; catalog: DiscoveryMovie[]; library: DiscoveryLibraryItem[]; signedIn: boolean; authEnabled: boolean; live: boolean; libraryUnavailable: boolean; storageScope?: string; initialTaste: TasteEntry[]; sharedMovie?: DiscoveryMovie | null; rankingDay: string; pollsEnabled: boolean }
+interface Props { initialView: DiscoveryView; catalog: DiscoveryMovie[]; library: DiscoveryLibraryItem[]; libraryWatchDates: string[]; signedIn: boolean; authEnabled: boolean; live: boolean; libraryUnavailable: boolean; storageScope?: string; initialTaste: TasteEntry[]; sharedMovie?: DiscoveryMovie | null; rankingDay: string; pollsEnabled: boolean }
 interface UndoAction { movie: DiscoveryMovie; previous?: TasteEntry }
 const EMPTY_CATALOG: DiscoveryMovie[] = [];
 
@@ -39,7 +39,7 @@ export function DiscoveryWorkspace(props: Props) {
   return <StreamingProvider catalog={props.initialView === "discover" ? props.catalog : EMPTY_CATALOG} scope={props.storageScope}><DiscoveryWorkspaceContent {...props}/></StreamingProvider>;
 }
 
-function DiscoveryWorkspaceContent({ initialView, catalog, library, signedIn, authEnabled, live, libraryUnavailable, storageScope, initialTaste, sharedMovie, rankingDay: initialRankingDay, pollsEnabled }: Props) {
+function DiscoveryWorkspaceContent({ initialView, catalog, library, libraryWatchDates, signedIn, authEnabled, live, libraryUnavailable, storageScope, initialTaste, sharedMovie, rankingDay: initialRankingDay, pollsEnabled }: Props) {
   const { preferences: streaming, availability, services } = useStreaming();
   const { day: rankingDay, confirmed: dayConfirmed } = useDiscoveryDay(initialRankingDay);
   const searchParams = useSearchParams();
@@ -79,7 +79,7 @@ function DiscoveryWorkspaceContent({ initialView, catalog, library, signedIn, au
   const skipped = entries.filter(e => e.action === "pass").map(e => movieKey(e.movie));
   const loves = entries.filter(e => e.action === "love");
   const passportLink = initialView === "taste" && loves.length
-    ? `${PASSPORT_PATH}?d=${encodeCinemaPassport(createCinemaPassport(entries, rankingDay))}` : null;
+    ? `${PASSPORT_PATH}?d=${encodeCinemaPassport(createCinemaPassport(entries, rankingDay, libraryWatchDates))}` : null;
   const saved = entries.filter(e => e.action === "save");
   const genres = tasteGenres(entries);
   const includeGems = filters.mood === "Hidden gems" || filters.reach === "gems";
