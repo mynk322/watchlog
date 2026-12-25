@@ -1,12 +1,15 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { STARTER_CATALOG } from "./starter-catalog";
-import { backfillSavedRuntime, getTasteSnapshot, mergeTasteEntries, recordTaste, restoreTaste } from "./discovery-store";
+import { backfillSavedRuntime, getTasteSnapshot, mergeTasteEntries, recordTaste, restoreTaste, trackGuestOfflineWatchlist } from "./discovery-store";
+import { addGhostItem, removeGhostItem } from "./ghost-watchlist";
+import { readOfflineCache, writeOfflineCache } from "./offline-cache";
 
 const movie = STARTER_CATALOG[0];
 beforeEach(() => {
   const values = new Map<string, string>();
-  vi.stubGlobal("localStorage", { getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => values.set(key, value) });
-  vi.stubGlobal("window", new EventTarget());
+  const storage = { getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => values.set(key, value) };
+  vi.stubGlobal("localStorage", storage);
+  vi.stubGlobal("window", Object.assign(new EventTarget(), { localStorage: storage }));
 });
 afterEach(() => vi.unstubAllGlobals());
 
@@ -59,5 +62,36 @@ describe("taste persistence", () => {
     vi.stubGlobal("localStorage", { getItem: () => null, setItem: () => { throw new Error("Quota exceeded"); } });
     expect(() => recordTaste(movie, "save")).toThrow("Quota exceeded");
     expect(getTasteSnapshot()).toEqual([]);
+  });
+
+  it("mirrors account taste edits without a discovery workspace or losing other titles", () => {
+    const existing = STARTER_CATALOG[1];
+    writeOfflineCache("alice", { watchlist: [existing], picks: [movie] });
+    recordTaste(movie, "save", "alice");
+    expect(readOfflineCache("alice")?.watchlist.map(item => item.title)).toEqual([movie.title, existing.title]);
+    expect(readOfflineCache("bob")).toBeNull();
+    const { previous } = recordTaste(movie, "seen", "alice");
+    expect(readOfflineCache("alice")?.watchlist.map(item => item.title)).toEqual([existing.title]);
+    restoreTaste(movie, previous, "alice");
+    expect(readOfflineCache("alice")?.watchlist.map(item => item.title)).toEqual([movie.title, existing.title]);
+    restoreTaste(movie, undefined, "alice");
+    expect(readOfflineCache("alice")).toMatchObject({ watchlist: [{ title: existing.title }], picks: [{ title: movie.title }] });
+  });
+
+  it("mirrors both guest watchlists and retains a discovery save when its legacy copy is removed", () => {
+    const stop = trackGuestOfflineWatchlist();
+    try {
+      const other = STARTER_CATALOG[1];
+      const ghost = { ...movie, status: "WATCHLIST" as const };
+      addGhostItem(ghost);
+      recordTaste(other, "save");
+      expect(readOfflineCache()?.watchlist.map(item => item.title)).toEqual([movie.title, other.title]);
+      removeGhostItem(movie.tmdbId, movie.mediaType);
+      expect(readOfflineCache()?.watchlist.map(item => item.title)).toEqual([other.title]);
+      addGhostItem(ghost);
+      recordTaste(movie, "save");
+      removeGhostItem(movie.tmdbId, movie.mediaType);
+      expect(readOfflineCache()?.watchlist.map(item => item.title)).toEqual([movie.title, other.title]);
+    } finally { stop(); }
   });
 });

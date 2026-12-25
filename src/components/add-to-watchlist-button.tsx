@@ -12,6 +12,7 @@ import {
 } from "@/lib/ghost-watchlist";
 import type { MediaType } from "@/lib/types";
 import { getTasteServerSnapshot, getTasteSnapshot, restoreTaste, subscribeTaste } from "@/lib/discovery-store";
+import { mirrorOfflineTitle } from "@/lib/offline-cache";
 
 interface AddToWatchlistButtonProps {
   tmdbId: number;
@@ -25,7 +26,7 @@ interface AddToWatchlistButtonProps {
  * saved to the browser-only ghost watchlist, which merges into the account on the next login.
  */
 export function AddToWatchlistButton({ tmdbId, mediaType, title, posterUrl }: AddToWatchlistButtonProps) {
-  const { isLoaded, isSignedIn } = useAuth();
+  const { isLoaded, isSignedIn, userId } = useAuth();
   const [addedSignedIn, setAddedSignedIn] = useState(false);
   const [pending, setPending] = useState(false);
 
@@ -57,6 +58,7 @@ export function AddToWatchlistButton({ tmdbId, mediaType, title, posterUrl }: Ad
         body: JSON.stringify({ tmdbId, mediaType, status: "WATCHLIST" }),
       }).catch(() => null);
       if (res?.ok) {
+        mirrorOfflineTitle(userId, { tmdbId, mediaType, title, posterUrl }, true);
         setAddedSignedIn(true);
         window.dispatchEvent(new CustomEvent("titles:changed"));
       }

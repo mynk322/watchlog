@@ -9,6 +9,7 @@ import { GhostMerge } from "@/components/ghost-merge";
 import { authConfigured } from "@/lib/app-mode";
 import { SkipToContent } from "@/components/skip-to-content";
 import { InstallOffer } from "@/components/install-offer";
+import { ServiceWorkerRegistration } from "@/components/service-worker-registration";
 import "./globals.css";
 
 // Account-only pages must not be prerendered without Clerk or a request identity.
@@ -63,6 +64,7 @@ export default async function RootLayout({
     <DiscoveryHeader signedIn={!!userId} authEnabled={enabled} />
     <main id="main-content" tabIndex={-1} className="flex-1">{children}</main>
     <InstallOffer authEnabled={enabled} signedIn={!!userId} />
+    <ServiceWorkerRegistration authEnabled={enabled} />
   </>;
 
   return (

@@ -196,15 +196,15 @@ export function TitleGrid({
               </>
             )}
             {status === "WATCHLIST" ? (
-              <PillButton icon={<Eye size={12} />} variant="solid" onClick={() => updateStatus(item.id, "WATCHED")}>
+              <PillButton icon={<Eye size={12} />} variant="solid" onClick={() => updateStatus(item, "WATCHED")}>
                 Watched
               </PillButton>
             ) : (
-              <PillButton icon={<Bookmark size={12} />} onClick={() => updateStatus(item.id, "WATCHLIST")}>
+              <PillButton icon={<Bookmark size={12} />} onClick={() => updateStatus(item, "WATCHLIST")}>
                 Watchlist
               </PillButton>
             )}
-            <PillButton icon={<Trash2 size={12} />} onClick={() => removeTitle(item.id)}>
+            <PillButton icon={<Trash2 size={12} />} onClick={() => removeTitle(item)}>
               Remove
             </PillButton>
             <ShareButton

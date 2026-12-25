@@ -1,29 +1,25 @@
 // Device-local only: never tied to an account and never sent to the server.
 export const INSTALL_OFFER_KEY = "watchlog:install-offer:v1";
-export interface InstallHistory { lastVisitDay: string; returning: boolean; offered: boolean }
-export interface InstallEngagement { ratingCount: number; interacted: boolean }
+export const INSTALL_SWIPE_EVENT = "watchlog:install-swipe";
+export const MIN_INSTALL_SWIPES = 5;
+export interface InstallHistory { swipeCount: number; offered: boolean }
 
-export function updateInstallEngagement(current: InstallEngagement, ratingCount: number, rated = false): InstallEngagement {
-  return { ratingCount, interacted: current.interacted || rated };
+export function recordInstallSwipe(history: InstallHistory): InstallHistory {
+  return { ...history, swipeCount: Math.min(history.swipeCount + 1, MIN_INSTALL_SWIPES) };
 }
 
 export function readInstallHistory(raw: string | null): InstallHistory {
   try {
     const value = JSON.parse(raw ?? "null");
     return {
-      lastVisitDay: typeof value?.lastVisitDay === "string" ? value.lastVisitDay : "",
-      returning: value?.returning === true,
+      swipeCount: Number.isSafeInteger(value?.swipeCount) && value.swipeCount > 0 ? Math.min(value.swipeCount, MIN_INSTALL_SWIPES) : 0,
       offered: value?.offered === true,
     };
-  } catch { return { lastVisitDay: "", returning: false, offered: false }; }
+  } catch { return { swipeCount: 0, offered: false }; }
 }
 
-export function visitInstallHistory(history: InstallHistory, day: string): InstallHistory {
-  return { ...history, lastVisitDay: day, returning: history.returning || (!!history.lastVisitDay && history.lastVisitDay !== day) };
-}
-
-export function canOfferInstall(history: InstallHistory, ratingCount: number, interacted: boolean) {
-  return !history.offered && (history.returning || (interacted && ratingCount >= 3));
+export function canOfferInstall(history: InstallHistory) {
+  return !history.offered && history.swipeCount >= MIN_INSTALL_SWIPES;
 }
 
 export function isIosSafari(userAgent: string, platform: string, touchPoints: number) {
