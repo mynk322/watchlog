@@ -1,4 +1,4 @@
-import { cleanListText, decodeCustomListToken, encodeCustomListToken, resolveSharedListMovies } from "./custom-list-share";
+import { cleanListText, decodeCustomListToken, encodeCustomListToken, MAX_LIST_TOKEN_LENGTH, resolveSharedListMovies } from "./custom-list-share";
 import { movieKey, type DiscoveryMovie } from "./discovery-types";
 import { STARTER_CATALOG } from "./starter-catalog";
 import { movieNightCalendar, nextMovieNight } from "./tonight-plan";
@@ -42,15 +42,25 @@ export function bracketMatch<T>(films: readonly T[], picks: readonly (0 | 1)[]) 
 
 export function encodeBracket(films: DiscoveryMovie[]) {
   if ((films.length !== 4 && films.length !== 8) || uniqueFilms(films).length !== films.length) return null;
-  return encodeCustomListToken({ name: BRACKET_NAME, movies: films.map(film => ({ ...film, title: cleanListText(film.title, 60) })) });
+  const token = encodeCustomListToken({ name: BRACKET_NAME, movies: films.map(film => ({ ...film, title: cleanListText(film.title, 60) })) });
+  if (!token) return null;
+  const years = films.map(({ releaseYear }) => releaseYear && Number.isInteger(releaseYear) && releaseYear >= 1000 && releaseYear <= 9999 ? releaseYear : 0);
+  return years.some(Boolean) ? `${token}~${years.join(".")}` : token;
 }
 
 export function decodeBracket(token: string | null) {
-  const payload = decodeCustomListToken(token);
+  if (!token || token.length > MAX_LIST_TOKEN_LENGTH + 40) return null;
+  const [listToken, yearSuffix, extra] = token.split("~");
+  if (extra !== undefined) return null;
+  const payload = decodeCustomListToken(listToken);
   if (!payload || payload.name !== BRACKET_NAME || payload.description
     || (payload.films.length !== 4 && payload.films.length !== 8)
     || payload.films.some(film => film.mediaType !== "MOVIE")) return null;
-  return resolveSharedListMovies(payload);
+  const films = resolveSharedListMovies(payload);
+  if (yearSuffix === undefined) return films;
+  const years = yearSuffix.split(".");
+  if (years.length !== films.length || years.some(year => !/^(?:0|[1-9]\d{3})$/.test(year))) return null;
+  return films.map((film, index) => ({ ...film, releaseYear: film.releaseYear ?? (Number(years[index]) || null) }));
 }
 
 export function bracketPath(token: string, winnerIndex?: number) {

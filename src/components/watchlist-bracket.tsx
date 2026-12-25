@@ -67,7 +67,7 @@ export function BracketGame({ films, token, initialWinner, onClose }: {
     {winner ? <BracketWinner key={winner.tmdbId} movie={winner} winnerPath={bracketPath(token, films.findIndex(film => film.tmdbId === winner.tmdbId))}
       challengePath={challengePath} onReplay={restart} shared={showSharedWinner}/> : pair && <div className="bracket-match">
       {pair.map((movie, index) => <button type="button" key={index} className="bracket-choice"
-        aria-label={`Choose ${movie.title}`} onClick={() => { setPicks([...picks, index === 0 ? 0 : 1]); heading.current?.focus(); }}>
+        aria-label={`Choose ${movie.title}${movie.releaseYear ? ` (${movie.releaseYear})` : ""}`} onClick={() => { setPicks([...picks, index === 0 ? 0 : 1]); heading.current?.focus(); }}>
         <div className="bracket-art"><MovieArt movie={movie} eager/></div>
         <span className="bracket-choice-copy"><span className="eyebrow">Pick {index === 0 ? "A" : "B"}</span>
           <strong>{movie.title}</strong><FilmFacts movie={movie}/>

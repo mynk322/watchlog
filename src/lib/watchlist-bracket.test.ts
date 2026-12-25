@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { encodeCustomListToken } from "./custom-list-share";
 import { bracketCalendar, bracketLineup, bracketMatch, bracketPath, decodeBracket, encodeBracket, readBracketLink } from "./watchlist-bracket";
 import { STARTER_CATALOG } from "./starter-catalog";
 
@@ -53,6 +54,22 @@ describe("watchlist bracket", () => {
     expect(ics).toContain("SUMMARY:Movie night: Film\\, with\\; punctuation\\nand a newline\r\n");
     expect(ics).toContain(`URL:${url}\r\nBEGIN:VALARM\r\nTRIGGER:-PT30M`);
     expect(ics).toMatch(/^BEGIN:VCALENDAR\r\n[\s\S]*END:VCALENDAR\r\n$/);
+  });
+
+  it("distinguishes off-catalog films with the same title and reads older links", () => {
+    const originals = [
+      { ...a, tmdbId: 9_999_999_998, title: "Same title", releaseYear: 1982 },
+      { ...b, tmdbId: 9_999_999_999, title: "Same title", releaseYear: 2011 },
+      c, d,
+    ];
+    const legacy = encodeCustomListToken({ name: "Watchlist Bracket Showdown", movies: originals });
+    const token = encodeBracket(originals);
+    expect(decodeBracket(token)?.slice(0, 2)).toMatchObject([
+      { title: "Same title", releaseYear: 1982 }, { title: "Same title", releaseYear: 2011 },
+    ]);
+    expect(decodeBracket(legacy)?.[0]).toMatchObject({ title: "Same title", releaseYear: null });
+    expect(decodeBracket(`${legacy}~1982.2011.0`)).toBeNull();
+    expect(decodeBracket(`${legacy}~1982.2011.00.0`)).toBeNull();
   });
 
   it.each([[18, 59, 10], [19, 0, 11], [19, 15, 11]])(
