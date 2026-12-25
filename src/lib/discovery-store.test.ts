@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { STARTER_CATALOG } from "./starter-catalog";
-import { backfillSavedRuntime, getTasteSnapshot, mergeTasteEntries, recordTaste, restoreTaste } from "./discovery-store";
+import { backfillSavedRuntime, getTasteSnapshot, mergeTasteEntries, recordTaste, restoreTaste, saveAllTaste } from "./discovery-store";
 
 const movie = STARTER_CATALOG[0];
 beforeEach(() => {
@@ -25,6 +25,15 @@ describe("taste persistence", () => {
     expect(getTasteSnapshot("alice")[0].action).toBe("love");
     restoreTaste(movie, undefined, "alice");
     expect(getTasteSnapshot()[0].action).toBe("save");
+    expect(getTasteSnapshot("alice")).toEqual([]);
+  });
+
+  it("adds a batch to the watchlist without touching films that already have a choice", () => {
+    const [second, third] = STARTER_CATALOG.slice(1, 3);
+    recordTaste(movie, "love");
+    expect(saveAllTaste([movie, second, third]).map(e => e.movie.tmdbId)).toEqual([second.tmdbId, third.tmdbId]);
+    expect(getTasteSnapshot().map(e => e.action)).toEqual(["save", "save", "love"]);
+    expect(saveAllTaste([second, third])).toEqual([]);
     expect(getTasteSnapshot("alice")).toEqual([]);
   });
 

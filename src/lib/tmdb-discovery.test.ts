@@ -1,5 +1,5 @@
 import { afterEach, expect, it, vi } from "vitest";
-import { getDiscoveryCandidates } from "./tmdb";
+import { getDiscoveryCandidates, getPersonMovieCredits } from "./tmdb";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -25,4 +25,17 @@ it("includes deeper Romance pages in the shared discovery pool", async () => {
   const requestCount = fetchMock.mock.calls.length;
   await getDiscoveryCandidates();
   expect(fetchMock).toHaveBeenCalledTimes(requestCount);
+});
+
+it("drops real shorts from a person's credits but keeps features Discover mislabels as short", async () => {
+  vi.stubEnv("TMDB_API_KEY", "unit-test-placeholder");
+  const credit = (id: number) => ({ id, title: `Film ${id}`, job: "Director", vote_count: 500 });
+  vi.stubGlobal("fetch", vi.fn(async (url: URL) => {
+    if (url.pathname.endsWith("/discover/movie")) return Response.json({ results: [credit(1), credit(2)] });
+    if (url.pathname.endsWith("/movie/1")) return Response.json({ runtime: 151 });
+    if (url.pathname.endsWith("/movie/2")) return Response.json({ runtime: 12 });
+    return Response.json({ name: "A Director", profile_path: null, movie_credits: { crew: [credit(1), credit(2), credit(3)] } });
+  }));
+
+  expect((await getPersonMovieCredits(7, 50)).crew.map(({ tmdbId }) => tmdbId)).toEqual([1, 3]);
 });

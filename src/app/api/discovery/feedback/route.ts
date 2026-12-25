@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { Prisma } from "@/generated/prisma/client";
 import { isTasteAction, parseDiscoveryMovie, parseTasteEntry } from "@/lib/discovery-validation";
 import { parseWatchLog, watchAction } from "@/lib/watch-log";
+import { movieKey } from "@/lib/discovery-types";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -69,8 +70,18 @@ export async function DELETE(request: Request) {
   const body = await request.json().catch(() => null);
   if (body?.expectedUserId && body.expectedUserId !== userId) return Response.json({ error:"Account changed. Refresh and retry." }, { status:409 });
   if (!Number.isSafeInteger(body?.tmdbId) || body.tmdbId < 1 || !["MOVIE", "TV"].includes(body?.mediaType)) return Response.json({ error: "A valid title is required." }, { status: 400 });
-  await prisma.tasteSignal.deleteMany({ where: { userId, tmdbId: body.tmdbId, mediaType: body.mediaType } });
-  return Response.json({ ok: true });
+  const identity = { userId, tmdbId: body.tmdbId, mediaType: body.mediaType };
+  if (body.ifSavedAt === undefined) {
+    await prisma.tasteSignal.deleteMany({ where: identity });
+    return Response.json({ ok: true });
+  }
+  const time = typeof body.ifSavedAt === "string" ? Date.parse(body.ifSavedAt) : NaN;
+  if (!Number.isFinite(time)) return Response.json({ error: "A valid save timestamp is required." }, { status: 400 });
+  // Undoing a save must not delete a rating or diary entry made since, on any device.
+  const { count } = await prisma.tasteSignal.deleteMany({ where: { ...identity, action: "save", updatedAt: new Date(time) } });
+  if (count) return Response.json({ ok: true });
+  const current = await prisma.tasteSignal.findUnique({ where: { userId_tmdbId_mediaType: identity } });
+  return Response.json({ ok: true, entry: current ? { movie: current.movie, action: current.action, watchLog: current.watchLog, updatedAt: current.updatedAt.toISOString() } : undefined });
 }
 
 // Merge a guest's choices on signup, without overwriting existing account feedback or Title rows.
@@ -82,10 +93,14 @@ export async function POST(request: Request) {
   if (!Array.isArray(body?.entries) || body.entries.length > 500) return Response.json({ error: "Up to 500 guest choices may be merged at once." }, { status: 400 });
   const entries = body.entries.map(parseTasteEntry);
   if (entries.some((e: unknown) => !e)) return Response.json({ error: "Invalid guest choices." }, { status: 400 });
-  await prisma.tasteSignal.createMany({
+  const batch = {
     data: entries.map((e: NonNullable<ReturnType<typeof parseTasteEntry>>) => ({ userId, tmdbId: e.movie.tmdbId, mediaType: e.movie.mediaType, action: e.action, movie: jsonMovie(e.movie), ...(e.watchLog ? { watchLog: jsonMovie(e.watchLog) } : {}) })),
     skipDuplicates: true,
-  });
+  };
+  // Bulk saves need to know which rows are new, so they neither mask nor undo an existing choice.
+  let created: string[] | undefined;
+  if (body.reportCreated === true) created = (await prisma.tasteSignal.createManyAndReturn({ ...batch, select: { tmdbId: true, mediaType: true } })).map(movieKey);
+  else await prisma.tasteSignal.createMany(batch);
   const signals = await prisma.tasteSignal.findMany({ where: { userId }, orderBy: { updatedAt: "desc" } });
-  return Response.json({ entries: signals.map(s => ({ movie: s.movie, action: s.action, watchLog: s.watchLog, updatedAt: s.updatedAt.toISOString() })) });
+  return Response.json({ created, entries: signals.map(s => ({ movie: s.movie, action: s.action, watchLog: s.watchLog, updatedAt: s.updatedAt.toISOString() })) });
 }

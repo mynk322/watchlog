@@ -45,6 +45,16 @@ export function recordTaste(movie: DiscoveryMovie, action: TasteAction, scope?: 
   return { previous, entry };
 }
 
+/** One write for a whole batch; films with any existing choice are left alone. */
+export function saveAllTaste(movies: DiscoveryMovie[], scope?: string) {
+  const entries = getTasteSnapshot(scope);
+  const known = new Set(entries.map(e => movieKey(e.movie)));
+  const updatedAt = new Date().toISOString();
+  const added: TasteEntry[] = movies.filter(movie => !known.has(movieKey(movie))).map(movie => ({ movie, action: "save", updatedAt }));
+  if (added.length) writeTaste([...added, ...entries], scope);
+  return added;
+}
+
 export function restoreTaste(movie: DiscoveryMovie, previous?: TasteEntry, scope?: string) {
   const entries = getTasteSnapshot(scope).filter(e => movieKey(e.movie) !== movieKey(movie));
   writeTaste(previous ? [previous, ...entries] : entries, scope);

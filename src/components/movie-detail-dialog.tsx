@@ -3,14 +3,17 @@
 import { useEffect, useRef, useState } from "react";
 import { Bookmark, Check, Loader2, Share2, X } from "lucide-react";
 import type { DiscoveryMovie, TasteAction, WatchLog, WatchReaction } from "@/lib/discovery-types";
+import type { FilmPerson } from "@/lib/filmography";
+import { FilmPeople } from "./filmography";
 import { MovieArt } from "./movie-art";
 import { WatchAvailability } from "./streaming-provider";
 import { WatchLogControls } from "./watch-log-controls";
 
-export function MovieDetailDialog({ movie, saved, reason, onClose, onAction, onShare, watchLog, onLog }: {
+export function MovieDetailDialog({ movie, saved, reason, onClose, onAction, onShare, watchLog, onLog, onPerson }: {
   movie: DiscoveryMovie; saved: boolean; reason: string; onClose: () => void;
   onAction: (movie: DiscoveryMovie, action: TasteAction) => void; onShare: (movie: DiscoveryMovie) => Promise<{ message: string; manualUrl?: string } | undefined>;
   watchLog?: WatchLog; onLog: (movie: DiscoveryMovie, reaction: WatchReaction, note: string) => Promise<boolean>;
+  onPerson: (person: FilmPerson) => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const copyField = useRef<HTMLTextAreaElement>(null);
@@ -44,6 +47,7 @@ export function MovieDetailDialog({ movie, saved, reason, onClose, onAction, onS
         <div className="dialog-primary-actions"><button className="primary-button" onClick={() => onAction(movie,"save")}>{saved ? <Check size={18}/> : <Bookmark size={18}/>} {saved ? "Saved to your library" : "Want to watch"}</button><button className="secondary-button" disabled={sharePending} aria-busy={sharePending} onClick={() => void share()} aria-label={`Share ${movie.title}`}>{sharePending ? <Loader2 size={18} className="animate-spin"/> : <Share2 size={18}/>}</button></div>
         {shareStatus && <p className="dialog-share-status" role="status">{shareStatus.message}</p>}
         {shareStatus?.manualUrl && <textarea ref={copyField} readOnly rows={3} value={shareStatus.manualUrl} aria-label="Film link to copy" className="taste-share-copy"/>}
+        {movie.mediaType === "MOVIE" && <FilmPeople movie={movie} onSelect={onPerson}/>}
         <WatchAvailability movie={movie} detailed/>
       </div>
     </div>
