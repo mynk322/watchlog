@@ -18,17 +18,22 @@ function useFilmographyData<T>(query: string) {
   const [result, setResult] = useState<{ query: string; data?: T; error?: string }>();
   useEffect(() => {
     const controller = new AbortController();
+    let active = true;
+    // Safari 16 has AbortController, but not AbortSignal.any.
+    const timeout = setTimeout(() => controller.abort(), 15000);
     void (async () => {
       try {
-        const response = await fetch(`/api/discovery/filmography?${query}`, { signal: AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]) });
+        const response = await fetch(`/api/discovery/filmography?${query}`, { signal: controller.signal });
         const data = await response.json().catch(() => null);
         if (!response.ok || !data) throw new Error(data?.error);
-        setResult({ query, data });
+        if (active) setResult({ query, data });
       } catch (error) {
-        if (!controller.signal.aborted) setResult({ query, error: (error instanceof Error && error.name === "Error" && error.message) || "Couldn’t load this right now." });
+        if (active) setResult({ query, error: (error instanceof Error && error.name === "Error" && error.message) || "Couldn’t load this right now." });
+      } finally {
+        clearTimeout(timeout);
       }
     })();
-    return () => controller.abort();
+    return () => { active = false; clearTimeout(timeout); controller.abort(); };
   }, [query, attempt]);
   const current = result?.query === query ? result : undefined;
   return { data: current?.data, error: current?.error, retry: () => { setResult(undefined); setAttempt(n => n + 1); } };
