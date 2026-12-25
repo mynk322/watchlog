@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { addEntries, customEntry, EMPTY_ROULETTE, filmEntry, filmHref, parseRoulette, randomIndex, randomSample, ROULETTE_LIMIT, spinRotation, wedgePath } from "./roulette";
+import { addEntries, customEntry, EMPTY_ROULETTE, filmEntry, filmHref, isTonight, parseRoulette, randomIndex, randomSample, resultShareUrl, ROULETTE_LIMIT, sharedResult, spinRotation, tonightStart, wedgePath } from "./roulette";
+import { roulettePreview } from "./share-preview";
 
 const film = filmEntry({ tmdbId: 27205, mediaType: "MOVIE", title: "Inception", releaseYear: 2010, posterUrl: "https://image.tmdb.org/t/p/w500/a.jpg" });
 const typed = (title: string) => customEntry(title)!;
@@ -20,7 +21,8 @@ describe("roulette entries", () => {
     expect(addEntries([film], [{ ...film, id: "1:MOVIE" }])).toHaveLength(2);
   });
 
-  it("stops at the wheel limit", () => {
+  it("stops at eight finalists", () => {
+    expect(ROULETTE_LIMIT).toBe(8);
     expect(addEntries([], Array.from({ length: 20 }, (_, i) => typed(`Film ${i}`)))).toHaveLength(ROULETTE_LIMIT);
   });
 
@@ -35,7 +37,7 @@ describe("roulette entries", () => {
   });
 
   it("restores a saved wheel and drops unsafe or broken data", () => {
-    expect(parseRoulette(JSON.stringify({ entries: [film], mode: "knockout" }))).toEqual({ entries: [film], mode: "knockout" });
+    expect(parseRoulette(JSON.stringify({ entries: [film], mode: "elimination" }))).toEqual({ entries: [film], mode: "elimination" });
     expect(parseRoulette(JSON.stringify({ entries: [{ ...film, posterUrl: "javascript:alert(1)" }, null, { id: "nope", title: "x" }], mode: "other" }))).toEqual(EMPTY_ROULETTE);
     for (const raw of [null, "", "{", "null", "[]"]) expect(parseRoulette(raw)).toEqual(EMPTY_ROULETTE);
   });
@@ -68,5 +70,55 @@ describe("roulette spin", () => {
 
   it("draws the first wedge clockwise from the top", () => {
     expect(wedgePath(0, 4, 100)).toBe("M0 0 L0.000 -100.000 A100 100 0 0 1 100.000 -0.000 Z");
+  });
+});
+
+describe("tonight's lock", () => {
+  const lock = { id: "abc-1", startsAt: "2026-12-20T19:30:00.000Z", pick: film, mode: "elimination" as const, finalists: 5 };
+
+  it("restores a complete lock and drops a broken one", () => {
+    expect(parseRoulette(JSON.stringify({ entries: [], mode: "single", lock })).lock).toEqual(lock);
+    for (const broken of [{ ...lock, finalists: 2 }, { ...lock, id: "a\nb" }, { ...lock, startsAt: "later" }, { ...lock, pick: null }]) {
+      expect(parseRoulette(JSON.stringify({ lock: broken })).lock).toBeUndefined();
+    }
+  });
+
+  it("starts at 7:30pm, or later the same evening once that has passed", () => {
+    expect(tonightStart(new Date(2026, 11, 20, 12, 0))).toEqual(new Date(2026, 11, 20, 19, 30));
+    expect(tonightStart(new Date(2026, 11, 20, 21, 0))).toEqual(new Date(2026, 11, 20, 21, 45));
+    expect(tonightStart(new Date(2026, 11, 20, 23, 40))).toEqual(new Date(2026, 11, 20, 23, 59));
+  });
+
+  it("expires at the end of the local day", () => {
+    const start = new Date(2026, 11, 20, 19, 30).toISOString();
+    expect(isTonight(start, new Date(2026, 11, 20, 23, 59))).toBe(true);
+    expect(isTonight(start, new Date(2026, 11, 21, 0, 0))).toBe(false);
+  });
+});
+
+describe("shared results", () => {
+  const query = (url: string) => new URL(url).searchParams;
+
+  it("round-trips the pick, mode and finalist count", () => {
+    const url = resultShareUrl({ pick: film, mode: "elimination", finalists: 5 });
+    expect(url).toContain("/roulette?");
+    expect(sharedResult(query(url))).toEqual({ pick: { ...film, year: null, posterUrl: null }, mode: "elimination", finalists: 5 });
+    expect(sharedResult(query(resultShareUrl({ pick: typed("Home video"), mode: "single", finalists: 3 })))!.pick.id).toBe("custom:home video");
+  });
+
+  it("ignores incomplete or out-of-range links", () => {
+    for (const search of ["", "pick=A&mode=single", "pick=A&mode=other&n=3", "pick=A&mode=single&n=2", "pick=A&mode=single&n=9", "pick=%20&mode=single&n=3"]) {
+      expect(sharedResult(new URLSearchParams(search))).toBeNull();
+    }
+  });
+
+  it("previews the winner, preferring catalog facts over the link's text", () => {
+    const preview = roulettePreview(new URLSearchParams("pick=Spoofed&film=27205:MOVIE&mode=elimination&n=4"));
+    expect(preview).toMatchObject({ heading: "Inception", detail: "Elimination Mode · 4 finalists" });
+    expect(preview.posterUrl).toContain("image.tmdb.org");
+    expect(new URL(preview.image).pathname).toBe("/roulette/opengraph-image");
+    expect(query(preview.image).get("pick")).toBe("Inception");
+    expect(roulettePreview(new URLSearchParams("pick=Home%20video&mode=single&n=3"))).toMatchObject({ heading: "Home video", posterUrl: null });
+    expect(roulettePreview(new URLSearchParams()).url).toMatch(/\/roulette$/);
   });
 });

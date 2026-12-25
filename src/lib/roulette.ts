@@ -1,8 +1,10 @@
 import { movieKey, type DiscoveryMovie } from "./discovery-types";
+import { WATCHLOG_SHARE_URL } from "./share-links";
 
-export const ROULETTE_LIMIT = 12;
+export const ROULETTE_MIN = 3;
+export const ROULETTE_LIMIT = 8;
 export const ROULETTE_TITLE_LIMIT = 80;
-export type RouletteMode = "single" | "knockout";
+export type RouletteMode = "single" | "elimination";
 
 export interface RouletteEntry {
   /** `movieKey` for a film, `custom:<title>` for a typed suggestion. */
@@ -12,9 +14,22 @@ export interface RouletteEntry {
   posterUrl: string | null;
 }
 
+export interface RouletteResult {
+  pick: RouletteEntry;
+  mode: RouletteMode;
+  /** How many films were in the running. */
+  finalists: number;
+}
+
+export interface RouletteLock extends RouletteResult {
+  id: string;
+  startsAt: string;
+}
+
 export interface RouletteState {
   entries: RouletteEntry[];
   mode: RouletteMode;
+  lock?: RouletteLock;
 }
 
 export const EMPTY_ROULETTE: RouletteState = { entries: [], mode: "single" };
@@ -51,15 +66,61 @@ export function addEntries(current: RouletteEntry[], incoming: RouletteEntry[]) 
   return next;
 }
 
+const isEntry = (e: unknown): e is RouletteEntry => {
+  const v = e as RouletteEntry | null | undefined;
+  return typeof v?.id === "string" && (FILM_ID.test(v.id) || v.id.startsWith("custom:")) && typeof v.title === "string" && !!v.title.trim() &&
+    (v.year === null || Number.isInteger(v.year)) && (v.posterUrl === null || isArtwork(v.posterUrl));
+};
+const isFinalistCount = (n: unknown): n is number => Number.isInteger(n) && Number(n) >= ROULETTE_MIN && Number(n) <= ROULETTE_LIMIT;
+const parseMode = (mode: unknown): RouletteMode => mode === "elimination" ? "elimination" : "single";
+
+function parseLock(value: unknown): RouletteLock | undefined {
+  const lock = value as RouletteLock | null | undefined;
+  return lock && isEntry(lock.pick) && isFinalistCount(lock.finalists) && typeof lock.id === "string" && /^[\w-]{1,80}$/.test(lock.id) &&
+    typeof lock.startsAt === "string" && Number.isFinite(Date.parse(lock.startsAt))
+    ? { pick: lock.pick, mode: parseMode(lock.mode), finalists: lock.finalists, id: lock.id, startsAt: lock.startsAt } : undefined;
+}
+
 export function parseRoulette(raw: string | null): RouletteState {
   if (!raw) return EMPTY_ROULETTE;
   try {
-    const value = JSON.parse(raw) as { entries?: unknown; mode?: unknown } | null;
-    const entries = Array.isArray(value?.entries) ? value.entries.filter((e): e is RouletteEntry =>
-      typeof e?.id === "string" && (FILM_ID.test(e.id) || e.id.startsWith("custom:")) && typeof e.title === "string" && !!e.title.trim() &&
-      (e.year === null || Number.isInteger(e.year)) && (e.posterUrl === null || isArtwork(e.posterUrl))) : [];
-    return { entries: addEntries([], entries), mode: value?.mode === "knockout" ? "knockout" : "single" };
+    const value = JSON.parse(raw) as { entries?: unknown; mode?: unknown; lock?: unknown } | null;
+    const entries = Array.isArray(value?.entries) ? value.entries.filter(isEntry) : [];
+    const lock = parseLock(value?.lock);
+    return { entries: addEntries([], entries), mode: parseMode(value?.mode), ...(lock ? { lock } : {}) };
   } catch { return EMPTY_ROULETTE; }
+}
+
+/** A lock lasts until the end of the local day it was made for. */
+export const isTonight = (startsAt: string, now = new Date()) => new Date(startsAt).toDateString() === now.toDateString();
+
+/** 7:30pm today, or 45 minutes from now once that has passed, never spilling into tomorrow. */
+export function tonightStart(now = new Date()) {
+  const evening = new Date(now);
+  evening.setHours(19, 30, 0, 0);
+  if (evening > now) return evening;
+  const lastMinute = new Date(now);
+  lastMinute.setHours(23, 59, 0, 0);
+  return new Date(Math.min(now.getTime() + 45 * 60_000, lastMinute.getTime()));
+}
+
+export function resultShareUrl({ pick, mode, finalists }: RouletteResult, base = WATCHLOG_SHARE_URL) {
+  const url = new URL("/roulette", base);
+  url.searchParams.set("pick", pick.title.slice(0, ROULETTE_TITLE_LIMIT));
+  if (FILM_ID.test(pick.id)) url.searchParams.set("film", pick.id);
+  url.searchParams.set("mode", mode);
+  url.searchParams.set("n", String(finalists));
+  return url.toString();
+}
+
+/** Reads the public fields of a shared result link; anything incomplete is ignored. */
+export function sharedResult(params: Pick<URLSearchParams, "get">): RouletteResult | null {
+  const entry = customEntry((params.get("pick") ?? "").replace(/[\u0000-\u001f\u007f-\u009f]/g, " "));
+  const mode = params.get("mode");
+  const finalists = Number(params.get("n"));
+  if (!entry || (mode !== "single" && mode !== "elimination") || !isFinalistCount(finalists)) return null;
+  const film = params.get("film");
+  return { pick: film && FILM_ID.test(film) ? { ...entry, id: film } : entry, mode, finalists };
 }
 
 const randomUint32 = () => crypto.getRandomValues(new Uint32Array(1))[0];

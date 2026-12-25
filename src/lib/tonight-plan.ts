@@ -121,11 +121,12 @@ function foldCalendarLine(line: string) {
   }
   return [...lines, chunk].join("\r\n");
 }
-export function movieNightCalendar(plan: TonightPlan, movie: DiscoveryMovie, appUrl: string, now = new Date()) {
+type CalendarFilm = { title: string; runtime?: number | null; tmdbId?: number; mediaType?: DiscoveryMovie["mediaType"] };
+export function movieNightCalendar(plan: Pick<TonightPlan, "id" | "startsAt">, movie: CalendarFilm, appUrl: string, now = new Date()) {
   const start = new Date(plan.startsAt);
   const minutes = movie.runtime && movie.runtime > 0 ? Math.min(movie.runtime, 1440) : 120;
   const end = new Date(start.getTime() + minutes * 60_000);
-  const description = `Your Watchlog movie night.\nOpen your saved pick: ${appUrl}\nWhere to watch: https://www.themoviedb.org/movie/${movie.tmdbId}/watch?locale=IN${movie.runtime ? "" : "\nEnd time is estimated at two hours."}`;
+  const description = `Your Watchlog movie night.\nOpen your saved pick: ${appUrl}${movie.tmdbId ? `\nWhere to watch: https://www.themoviedb.org/${movie.mediaType === "TV" ? "tv" : "movie"}/${movie.tmdbId}/watch?locale=IN` : ""}${movie.runtime ? "" : "\nEnd time is estimated at two hours."}`;
   return ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Watchlog//Movie Night//EN", "CALSCALE:GREGORIAN", "BEGIN:VEVENT",
     `UID:${plan.id}@watchlog`, `DTSTAMP:${calendarDate(now)}`, `DTSTART:${calendarDate(start)}`, `DTEND:${calendarDate(end)}`,
     `SUMMARY:${calendarText(`Movie night: ${movie.title}`)}`, `DESCRIPTION:${calendarText(description)}`,

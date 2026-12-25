@@ -1,5 +1,5 @@
 .roulette-page { width: min(100%, 1100px); margin: 0 auto; padding: 28px 16px 110px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 22px; overflow-wrap: anywhere; }
-.roulette-intro { grid-column: 1 / -1; }
+.roulette-intro, .roulette-shared { grid-column: 1 / -1; }
 .roulette-intro h1 { font-size: clamp(1.7rem, 6vw, 2.6rem); line-height: 1.1; letter-spacing: -.04em; font-weight: 780; margin: 8px 0 10px; }
 .roulette-intro > p:last-child { color: var(--muted); font-size: .9rem; line-height: 1.55; }
 .roulette-stage, .roulette-panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; align-content: start; min-width: 0; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 16px; }
@@ -24,9 +24,11 @@
 .roulette-note a, .roulette-details { color: var(--accent); font-weight: 650; }
 .roulette-note:empty, .roulette-result:empty, .roulette-round:empty, .roulette-list:empty { display: none; }
 .roulette-result { scroll-margin: 80px 0 90px; }
-.roulette-winner { display: flex; gap: 14px; align-items: center; padding: 14px; background: var(--accent-soft); border: 1px solid var(--accent); border-radius: 14px; }
+.roulette-winner { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; padding: 14px; background: var(--accent-soft); border: 1px solid var(--accent); border-radius: 14px; }
 .roulette-winner img { width: 76px; height: 114px; object-fit: cover; border-radius: 8px; flex-shrink: 0; }
-.roulette-winner > div { min-width: 0; }
+.roulette-winner > div { min-width: 0; flex: 1 1 0; }
+.roulette-winner > .roulette-actions { display: flex; flex-wrap: wrap; flex-basis: 100%; gap: 8px; }
+.roulette-actions > button { flex: 1 1 180px; }
 .roulette-winner h2 { font-size: 1.4rem; font-weight: 750; line-height: 1.2; margin: 6px 0; }
 .roulette-details { display: inline-flex; align-items: center; min-height: 44px; font-size: .85rem; }
 .roulette-out { padding: 12px; border: 1px solid var(--border); border-radius: 10px; font-size: .9rem; text-align: center; }
@@ -42,6 +44,7 @@
 .roulette-matches { display: grid; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
 .roulette-matches button { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; padding: 10px; text-align: left; font-size: .85rem; }
 .roulette-matches button:hover { background: var(--surface-elevated); }
+.roulette-watchlist { max-height: 200px; overflow-y: auto; }
 .roulette-matches svg { flex-shrink: 0; color: var(--accent); }
 .roulette-quick { display: flex; flex-wrap: wrap; gap: 8px; }
 .roulette-quick button { flex: 1 1 150px; }

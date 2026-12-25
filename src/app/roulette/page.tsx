@@ -4,15 +4,24 @@ import { authConfigured } from "@/lib/app-mode";
 import { STARTER_CATALOG } from "@/lib/starter-catalog";
 import { parseTasteEntry } from "@/lib/discovery-validation";
 import { movieKey, type TasteEntry } from "@/lib/discovery-types";
-import { filmEntry } from "@/lib/roulette";
+import { filmEntry, sharedResult } from "@/lib/roulette";
+import { previewMetadata, roulettePreview } from "@/lib/share-preview";
 import { MovieNightRoulette } from "@/components/movie-night-roulette";
 
-export const metadata: Metadata = {
-  title: "Movie night spin wheel · Watchlog",
-  description: "Can’t agree on a film? Put the contenders on the wheel and let it break the tie.",
-};
+type RouletteProps = { searchParams: Promise<Record<string, string | string[] | undefined>> };
 
-export default async function RoulettePage() {
+async function query({ searchParams }: RouletteProps) {
+  return new URLSearchParams(Object.entries(await searchParams).flatMap(([key, value]) => value === undefined ? [] : [[key, [value].flat()[0]]]));
+}
+
+export async function generateMetadata(props: RouletteProps): Promise<Metadata> {
+  return previewMetadata(roulettePreview(await query(props)));
+}
+
+export default async function RoulettePage(props: RouletteProps) {
+  const link = sharedResult(await query(props));
+  const known = link && STARTER_CATALOG.find(movie => movieKey(movie) === link.pick.id);
+  const shared = link && known ? { ...link, pick: filmEntry(known) } : link;
   const { userId } = authConfigured() ? await auth() : { userId: null };
   let account: TasteEntry[] = [];
   if (userId && process.env.DATABASE_URL) {
@@ -29,5 +38,5 @@ export default async function RoulettePage() {
       account = [...merged.values()];
     } catch { /* The wheel still works with this device's choices and typed titles. */ }
   }
-  return <MovieNightRoulette key={userId ?? "guest"} catalog={STARTER_CATALOG.map(filmEntry)} account={account} storageScope={userId ?? undefined} />;
+  return <MovieNightRoulette key={userId ?? "guest"} catalog={STARTER_CATALOG.map(filmEntry)} shared={shared} account={account} storageScope={userId ?? undefined} />;
 }
