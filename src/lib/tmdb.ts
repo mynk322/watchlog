@@ -330,6 +330,29 @@ export async function getCredits(
   }
 }
 
+type RawPersonCredit = RawSearchItem & { job?: string; character?: string; order?: number };
+
+/** A person's movie credits without shorts, which the credits payload alone can't identify. */
+export async function getPersonMovieCredits(personId: number) {
+  const [data, shorts] = await Promise.all([
+    tmdbFetch<{ name: string; profile_path: string | null; movie_credits?: { cast?: RawPersonCredit[]; crew?: RawPersonCredit[] } }>(
+      `/person/${personId}`, { append_to_response: "movie_credits" }),
+    tmdbFetch<{ results: RawSearchItem[] }>("/discover/movie", {
+      with_people: String(personId), "with_runtime.gte": "1", "with_runtime.lte": "39", sort_by: "vote_count.desc",
+    }),
+  ]);
+  const shortIds = new Set(shorts.results.map((row) => row.id));
+  const normalize = (rows: RawPersonCredit[] = []) => rows.filter((row) => !shortIds.has(row.id)).map((row) => (
+    { ...normalizeItem(row, "movie"), voteCount: row.vote_count ?? 0, job: row.job, character: row.character, order: row.order }
+  ));
+  return {
+    name: data.name,
+    profilePath: data.profile_path,
+    cast: normalize(data.movie_credits?.cast),
+    crew: normalize(data.movie_credits?.crew),
+  };
+}
+
 const TRENDING_CACHE_TTL_MS = 30 * 60 * 1000;
 const trendingCacheStore = new Map<string, { data: TmdbListItem[]; expiresAt: number }>();
 

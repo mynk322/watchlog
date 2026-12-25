@@ -22,3 +22,6 @@ https://developer.themoviedb.org/reference/movie-details
 Movie IDs: 862, 8587, 808, 447332, 425, 19908, 49047, 240832, 863, 809.
 Film data is made available under the Open Data Commons Attribution License (ODC-By) v1.0:
 https://opendatacommons.org/licenses/by/1-0/
+
+Filmography tracker: public TMDB person credits and movie-detail metadata retrieved 2026-12-25.
+https://developer.themoviedb.org/reference/person-movie-credits
