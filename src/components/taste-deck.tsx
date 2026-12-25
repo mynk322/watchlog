@@ -4,21 +4,31 @@ import { PendingLink as Link } from "./pending-link";
 import { useEffect, useRef, useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import { ArrowDown, ArrowLeft, ArrowRight, Bookmark, Check, Heart, Loader2, RotateCcw, SkipForward, ThumbsDown } from "lucide-react";
+import { calibrationProgress, FIRST_SWIPES_GOAL } from "@/lib/cinema-dna";
 import { movieKey, type DiscoveryMovie, type TasteAction, type TasteEntry } from "@/lib/discovery-types";
+import { CinemaDnaProgress, CinemaDnaReveal } from "./cinema-dna-reveal";
 import { MovieArt } from "./movie-art";
 import { MovieMeta } from "./movie-detail-dialog";
 
-export function TasteDeck({ catalog, entries, onAction, onUndo, canUndo, busy, skipped, onResetSkipped }: {
+const EMPTY_PICKS: DiscoveryMovie[] = [];
+const EMPTY_KEYS = new Set<string>();
+
+export function TasteDeck({ catalog, entries, onAction, onUndo, canUndo, busy, skipped, onResetSkipped, topPicks = EMPTY_PICKS, savedKeys = EMPTY_KEYS, onDetails, onSave }: {
   catalog: DiscoveryMovie[]; entries: TasteEntry[]; onAction: (movie: DiscoveryMovie, action: TasteAction) => Promise<boolean>;
   onUndo: () => void; canUndo: boolean; busy: boolean; skipped: string[];
   onResetSkipped: () => void;
+  topPicks?: DiscoveryMovie[];
+  savedKeys?: Set<string>;
+  onDetails?: (movie: DiscoveryMovie) => void;
+  onSave?: (movie: DiscoveryMovie) => void;
 }) {
   const [direction, setDirection] = useState(0);
   const reduceMotion = useReducedMotion();
   const rated = new Set(entries.map(e => movieKey(e.movie)));
   const movie = catalog.find(m => !rated.has(movieKey(m)) && !skipped.includes(movieKey(m)));
-  const loves = entries.filter(e => e.action === "love").length;
-  const [completed, setCompleted] = useState(false);
+  const progress = calibrationProgress(entries);
+  const [showReveal, setShowReveal] = useState(false);
+  const revealOpen = showReveal && progress.unlocked;
   const [transitioning, setTransitioning] = useState(false);
   const [pendingAction, setPendingAction] = useState<TasteAction | "skip" | null>(null);
   const locked = useRef(false);
@@ -35,8 +45,11 @@ export function TasteDeck({ catalog, entries, onAction, onUndo, canUndo, busy, s
     setPendingAction(action);
     setTransitioning(true);
     setDirection(action === "love" ? 1 : action === "dislike" ? -1 : 0);
+    const willUnlock = !progress.unlocked && action !== "skip" && progress.count + 1 >= FIRST_SWIPES_GOAL;
     try {
-      if (await onAction(movie, action === "skip" ? "pass" : action)) { if (action === "love" && loves === 2) setCompleted(true); }
+      if (await onAction(movie, action === "skip" ? "pass" : action)) {
+        if (willUnlock) setShowReveal(true);
+      }
     } finally {
       setPendingAction(null);
       timer.current = setTimeout(() => { locked.current = false; setTransitioning(false); }, reduceMotion ? 0 : 220);
@@ -44,7 +57,7 @@ export function TasteDeck({ catalog, entries, onAction, onUndo, canUndo, busy, s
   }
   useEffect(() => {
     function keydown(e: KeyboardEvent) {
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLButtonElement || document.querySelector("dialog[open]")) return;
+      if (revealOpen || e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLButtonElement || document.querySelector("dialog[open]")) return;
       if (["ArrowLeft","ArrowRight","ArrowUp","ArrowDown"].includes(e.key)) {
         e.preventDefault();
         act(e.key === "ArrowLeft" ? "dislike" : e.key === "ArrowRight" ? "love" : e.key === "ArrowUp" ? "save" : "skip");
@@ -53,14 +66,28 @@ export function TasteDeck({ catalog, entries, onAction, onUndo, canUndo, busy, s
     window.addEventListener("keydown",keydown);
     return () => window.removeEventListener("keydown",keydown);
   });
+  if (revealOpen) {
+    return (
+      <CinemaDnaReveal
+        entries={entries}
+        topPicks={topPicks}
+        savedKeys={savedKeys}
+        onDetails={onDetails}
+        onSave={onSave}
+        onKeepSwiping={() => setShowReveal(false)}
+        onUndo={onUndo}
+        canUndo={canUndo}
+        busy={busy}
+      />
+    );
+  }
   return <div className="swipe-layout">
-    <div className="swipe-intro"><p className="eyebrow">Good taste starts with you</p><h1>Seen it.{" "}<br/>Loved it.{" "}<br/><em>Let us know.</em></h1><p>Tell us about a few films you’ve seen. We’ll find more of what makes you, you.</p>
-      <div className="taste-progress"><div><span>{loves >= 3 ? "Your taste is taking shape" : `${loves} loved · every choice helps`}</span><Heart size={15}/></div><div className="progress-track"><span style={{ width: `${Math.min(loves / 3,1) * 100}%` }}/></div><small>No minimum needed. Only love films you’ve actually seen.</small></div>
-      <Link className="text-link" href="/">{loves ? "See my recommendations" : "Explore first"}<ArrowRight size={16}/></Link>
+    <div className="swipe-intro"><p className="eyebrow">Good taste starts with you</p><h1>Seen it.{" "}<br/>Loved it.{" "}<br/><em>Let us know.</em></h1><p>Swipe 5 films you know. We’ll reveal your Cinema DNA and an instant personalized Top 5.</p>
+      <CinemaDnaProgress entries={entries} onOpenReveal={() => setShowReveal(true)}/>
+      <Link className="text-link" href="/">{progress.count > 0 ? "See my recommendations" : "Explore first"}<ArrowRight size={16}/></Link>
       <div className="swipe-legend"><p><ArrowLeft size={15}/>Not for me</p><p><ArrowRight size={15}/>Loved it</p><p><ArrowDown size={15}/>Haven’t seen</p></div>
     </div>
     <section className="deck-wrap" aria-label="Movie taste cards">
-      {completed && movie && hasPicks && <div className="taste-milestone" role="status"><Check size={18}/><div><strong>That’s a great start.</strong><span>Your favourites are shaping your picks.</span></div><Link href="/">See picks <ArrowRight size={15}/></Link><button onClick={() => setCompleted(false)} aria-label="Keep rating">×</button></div>}
       {movie ? <>
         <div className="deck-stack"><div className="deck-behind"/><motion.article className="swipe-card" key={movieKey(movie)} initial={{ opacity: 0, x: reduceMotion ? 0 : direction * 45 }} animate={{ opacity: 1, x: 0 }} transition={{ duration: reduceMotion ? 0 : 0.18 }} drag={reduceMotion || disabled ? false : "x"} dragConstraints={{ left:0, right:0 }} dragElastic={0.65} onPointerDown={() => { cancelled.current = false; }} onPointerCancelCapture={() => { cancelled.current = true; }} onDragEnd={(event,info) => { if (cancelled.current || event.type.includes("cancel")) return; if (info.offset.x > 85) act("love"); else if (info.offset.x < -85) act("dislike"); }} style={{ touchAction:"pan-y" }}>
           <MovieArt movie={movie} eager/><div className="swipe-card-shade"/><div className="swipe-card-top"><span>Swipe, or use the buttons below</span><span>{movie.genres[0]}</span></div><div className="swipe-card-copy"><h2>{movie.title}</h2><MovieMeta movie={movie}/><p>{movie.overview}</p></div>
