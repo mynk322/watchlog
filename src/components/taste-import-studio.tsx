@@ -33,8 +33,8 @@ type CsvFile = ParsedImport & { id: number; name: string };
 type Success = { count: number; favorites: DiscoveryMovie[]; genres: string[] };
 const filmCount = (count: number) => `${count} ${count === 1 ? "film" : "films"}`;
 
-export function TasteImportStudio({ catalog, storageScope, day, tmdbLookupAvailable }: {
-  catalog: DiscoveryMovie[]; storageScope?: string; day: string; tmdbLookupAvailable: boolean;
+export function TasteImportStudio({ catalog, storageScope, day, tmdbLookupAvailable, accountWatchedKeys }: {
+  catalog: DiscoveryMovie[]; storageScope?: string; day: string; tmdbLookupAvailable: boolean; accountWatchedKeys: string[];
 }) {
   const [mode, setMode] = useState<Mode>("favorites");
   const [query, setQuery] = useState("");
@@ -161,7 +161,7 @@ export function TasteImportStudio({ catalog, storageScope, day, tmdbLookupAvaila
   function save(items: ImportedTaste[]) {
     setSaveError("");
     try {
-      const count = applyImportedTaste(items, storageScope);
+      const count = applyImportedTaste(items, storageScope, accountWatchedKeys);
       const entries = getTasteSnapshot(storageScope);
       const favorites = entries.filter(entry => entry.action === "love")
         .sort((a, b) => Number(b.watchLog?.reaction === "loved") - Number(a.watchLog?.reaction === "loved"))

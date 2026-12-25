@@ -1,6 +1,6 @@
 import { isDiscoveryDay } from "./discovery-day";
 import { getTasteSnapshot, writeTaste } from "./discovery-store";
-import { movieKey, type DiscoveryMovie, type TasteEntry } from "./discovery-types";
+import { movieKey, type DiscoveryLibraryItem, type DiscoveryMovie, type TasteEntry } from "./discovery-types";
 import { watchAction } from "./watch-log";
 
 export const CSV_ROW_LIMIT = 5_000;
@@ -163,8 +163,20 @@ export function matchTasteImport(rows: ImportRow[], catalog: DiscoveryMovie[], l
   return { matched, unmatched, duplicateCount: rows.length - matched.length - unmatched.length };
 }
 
-export function applyImportedTaste(items: ImportedTaste[], scope?: string) {
+function hasWatchedTaste(entry: TasteEntry) {
+  return ["love", "dislike", "seen"].includes(entry.action) || !!entry.watchLog?.watchedAt;
+}
+
+export function protectedWatchedKeys(library: Pick<DiscoveryLibraryItem, "tmdbId" | "mediaType" | "status">[], initialTaste: TasteEntry[]) {
+  return [...new Set([
+    ...library.filter(item => item.status === "WATCHED").map(movieKey),
+    ...initialTaste.filter(hasWatchedTaste).map(entry => movieKey(entry.movie)),
+  ])];
+}
+
+export function applyImportedTaste(items: ImportedTaste[], scope?: string, accountWatchedKeys: readonly string[] = []) {
   const entries = new Map(getTasteSnapshot(scope).map(entry => [movieKey(entry.movie), entry]));
+  const accountWatched = new Set(accountWatchedKeys);
   const updates: TasteEntry[] = [];
   const updatedAt = new Date().toISOString();
   for (const item of uniqueBySignal(items, item => movieKey(item.movie))) {
@@ -172,7 +184,7 @@ export function applyImportedTaste(items: ImportedTaste[], scope?: string) {
     const key = movieKey(movie);
     const previous = entries.get(key);
     const log = previous?.watchLog;
-    if (signal === "watchlist" && previous && (["love", "dislike", "seen", "save"].includes(previous.action) || log?.watchedAt)) continue;
+    if (signal === "watchlist" && (accountWatched.has(key) || previous && (previous.action === "save" || hasWatchedTaste(previous)))) continue;
     const entry: TasteEntry = { movie: !movie.runtime && previous?.movie.runtime ? { ...movie, runtime: previous.movie.runtime } : movie,
       action: signal === "watchlist" ? "save" : watchAction(signal), updatedAt };
     if (signal !== "watchlist") {

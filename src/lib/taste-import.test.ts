@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { getTasteSnapshot, recordWatchLog } from "./discovery-store";
 import { STARTER_CATALOG } from "./starter-catalog";
-import { applyImportedTaste, CSV_ROW_LIMIT, matchTasteImport, parseTasteCsv, type ImportRow } from "./taste-import";
+import { applyImportedTaste, CSV_ROW_LIMIT, matchTasteImport, parseTasteCsv, protectedWatchedKeys, type ImportRow } from "./taste-import";
 
 const [first, second, third] = STARTER_CATALOG;
 
@@ -125,5 +125,18 @@ describe("applyImportedTaste", () => {
     setItem.mockImplementationOnce(() => { throw new Error("Storage unavailable"); });
     expect(() => applyImportedTaste([{ movie: second, signal: "liked" }])).toThrow("Storage unavailable");
     expect(getTasteSnapshot()).toMatchObject([{ movie: first, action: "save" }]);
+  });
+
+  it("does not replace account-only watch history or diary entries with local watchlist saves", () => {
+    const setItem = storage();
+    const date = "2020-01-01T00:00:00.000Z";
+    const keys = protectedWatchedKeys([{ ...first, status: "WATCHED" }, { ...third, status: "WATCHLIST" }], [
+      { movie: second, action: "pass", updatedAt: date, watchLog: { reaction: "skip", loggedAt: date, watchedAt: date, note: "" } },
+    ]);
+    expect(getTasteSnapshot("alice")).toEqual([]);
+    expect(applyImportedTaste([{ movie: first, signal: "watchlist" }, { movie: second, signal: "watchlist" }], "alice", keys)).toBe(0);
+    expect(setItem).not.toHaveBeenCalled();
+    expect(applyImportedTaste([{ movie: first, signal: "liked" }, { movie: third, signal: "watchlist" }], "alice", keys)).toBe(2);
+    expect(getTasteSnapshot("alice")).toMatchObject([{ movie: first, action: "love" }, { movie: third, action: "save" }]);
   });
 });
