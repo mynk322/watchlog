@@ -1,4 +1,5 @@
-import { movieKey, type DiscoveryMovie } from "./discovery-types";
+import { movieKey, type DiscoveryMovie, type TasteEntry } from "./discovery-types";
+import type { GhostItem } from "./ghost-watchlist";
 import { WATCHLOG_SHARE_URL } from "./share-links";
 
 export const ROULETTE_MIN = 3;
@@ -42,6 +43,18 @@ export const filmEntry = (movie: Pick<DiscoveryMovie, "tmdbId" | "mediaType" | "
   // Older saved entries can lack these fields; the stored wheel needs explicit nulls.
   id: movieKey(movie), title: movie.title, year: movie.releaseYear ?? null, posterUrl: isArtwork(movie.posterUrl) ? movie.posterUrl : null,
 });
+
+/** Saved films, including watchlist-button saves that only live in the guest store. A taste choice wins over those. */
+export function watchlistEntries(taste: TasteEntry[], guest: GhostItem[], catalog: RouletteEntry[]) {
+  const chosen = new Set(taste.map(e => movieKey(e.movie)));
+  const extra = guest.flatMap(item => {
+    if (item?.status !== "WATCHLIST" || typeof item.title !== "string" || !item.title.trim()) return [];
+    const id = movieKey(item);
+    if (!FILM_ID.test(id) || chosen.has(id)) return [];
+    return [catalog.find(e => e.id === id) ?? { id, title: item.title, year: null, posterUrl: isArtwork(item.posterUrl) ? item.posterUrl : null }];
+  });
+  return [...taste.filter(e => e.action === "save").map(e => filmEntry(e.movie)), ...extra];
+}
 
 export function customEntry(input: string): RouletteEntry | null {
   const title = input.trim().replace(/\s+/g, " ").slice(0, ROULETTE_TITLE_LIMIT).trim();

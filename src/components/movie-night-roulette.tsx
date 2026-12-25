@@ -5,10 +5,11 @@ import { Bookmark, CalendarPlus, Dices, Lock, LockOpen, Plus, RotateCcw, Shuffle
 import { getTasteServerSnapshot, getTasteSnapshot, mergeTasteEntries, subscribeTaste } from "@/lib/discovery-store";
 import type { TasteEntry } from "@/lib/discovery-types";
 import {
-  addEntries, customEntry, EMPTY_ROULETTE, filmEntry, filmHref, parseRoulette, randomIndex, randomSample, spinRotation, wedgePath,
-  isTonight, resultShareUrl, tonightStart, ROULETTE_LIMIT, ROULETTE_MIN, ROULETTE_TITLE_LIMIT,
+  addEntries, customEntry, EMPTY_ROULETTE, filmHref, parseRoulette, randomIndex, randomSample, spinRotation, wedgePath,
+  isTonight, resultShareUrl, tonightStart, watchlistEntries, ROULETTE_LIMIT, ROULETTE_MIN, ROULETTE_TITLE_LIMIT,
   type RouletteEntry, type RouletteLock, type RouletteResult, type RouletteState,
 } from "@/lib/roulette";
+import { getGhostServerSnapshot, getGhostSnapshot, subscribeGhost } from "@/lib/ghost-watchlist";
 import { movieNightCalendar } from "@/lib/tonight-plan";
 import { PendingLink as Link } from "./pending-link";
 import { ShareButton } from "./share-button";
@@ -45,6 +46,10 @@ function save(state: RouletteState, scope?: string) {
   const raw = JSON.stringify(state);
   try { localStorage.setItem(key, raw); memory.delete(key); } catch { memory.set(key, raw); }
   window.dispatchEvent(new Event(EVENT));
+}
+
+function guestSnapshot() {
+  try { return getGhostSnapshot(); } catch { return getGhostServerSnapshot(); }
 }
 
 function downloadReminder(lock: RouletteLock) {
@@ -87,7 +92,8 @@ export function MovieNightRoulette({ catalog, account, storageScope, shared }: {
   const lock = state.lock && isTonight(state.lock.startsAt) ? state.lock : undefined;
   const taste = useMemo(() => ({ subscribe: (callback: () => void) => subscribeTaste(callback, storageScope), snapshot: () => getTasteSnapshot(storageScope) }), [storageScope]);
   const local = useSyncExternalStore(taste.subscribe, taste.snapshot, getTasteServerSnapshot);
-  const watchlist = useMemo(() => mergeTasteEntries([], account, local).filter(e => e.action === "save").map(e => filmEntry(e.movie)), [account, local]);
+  const guest = useSyncExternalStore(subscribeGhost, guestSnapshot, getGhostServerSnapshot);
+  const watchlist = useMemo(() => watchlistEntries(mergeTasteEntries([], account, local), storageScope ? [] : guest, catalog), [account, local, guest, catalog, storageScope]);
   const [query, setQuery] = useState("");
   const [notice, setNotice] = useState("");
   const [lockNotice, setLockNotice] = useState("");

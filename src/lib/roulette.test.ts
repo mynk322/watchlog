@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addEntries, customEntry, EMPTY_ROULETTE, filmEntry, filmHref, isTonight, parseRoulette, randomIndex, randomSample, resultShareUrl, ROULETTE_LIMIT, sharedResult, spinRotation, tonightStart, wedgePath } from "./roulette";
+import { addEntries, customEntry, EMPTY_ROULETTE, filmEntry, filmHref, isTonight, parseRoulette, watchlistEntries, randomIndex, randomSample, resultShareUrl, ROULETTE_LIMIT, sharedResult, spinRotation, tonightStart, wedgePath } from "./roulette";
 import { roulettePreview } from "./share-preview";
 
 const film = filmEntry({ tmdbId: 27205, mediaType: "MOVIE", title: "Inception", releaseYear: 2010, posterUrl: "https://image.tmdb.org/t/p/w500/a.jpg" });
@@ -120,5 +120,16 @@ describe("shared results", () => {
     expect(query(preview.image).get("pick")).toBe("Inception");
     expect(roulettePreview(new URLSearchParams("pick=Home%20video&mode=single&n=3"))).toMatchObject({ heading: "Home video", posterUrl: null });
     expect(roulettePreview(new URLSearchParams()).url).toMatch(/\/roulette$/);
+  });
+});
+
+describe("guest watchlist", () => {
+  const saved = (tmdbId: number, status: "WATCHLIST" | "WATCHED" = "WATCHLIST") => ({ tmdbId, mediaType: "MOVIE" as const, status, title: `Guest ${tmdbId}`, posterUrl: null, addedAt: "2026-12-01T00:00:00Z" });
+
+  it("includes watchlist-button saves once, leaving later taste choices in charge", () => {
+    const [a, b] = STARTER_CATALOG;
+    const taste = [{ movie: a, action: "save" as const, updatedAt: "2026-12-01T00:00:00Z" }, { movie: b, action: "dislike" as const, updatedAt: "2026-12-01T00:00:00Z" }];
+    const guest = [saved(a.tmdbId), saved(b.tmdbId), saved(5), saved(6, "WATCHED")];
+    expect(watchlistEntries(taste, guest, []).map(e => e.id)).toEqual([filmEntry(a).id, "5:MOVIE"]);
   });
 });
