@@ -55,7 +55,13 @@ export function DoubleFeatureDialog({ anchor, catalog, day, onClose, onSavePair 
 
   const shareUrl = doubleFeatureUrl(pairing.first, pairing.second);
   const relativeUrl = doubleFeatureUrl(pairing.first, pairing.second, "https://watchlog.local").replace("https://watchlog.local", "");
-  const ogPreviewSrc = `/share/preview?kind=double-feature&a=${encodeURIComponent(`${pairing.first.tmdbId}:${pairing.first.mediaType}`)}&b=${encodeURIComponent(`${pairing.second.tmdbId}:${pairing.second.mediaType}`)}`;
+  const ogParams = new URLSearchParams({ kind: "double-feature" });
+  const shareSearch = new URL(shareUrl).searchParams;
+  for (const key of ["a", "b", "at", "bt"]) {
+    const value = shareSearch.get(key);
+    if (value) ogParams.set(key, value);
+  }
+  const ogPreviewSrc = `/share/preview?${ogParams.toString()}`;
 
   function nextPairing() {
     if (pairings.length < 2) return;
