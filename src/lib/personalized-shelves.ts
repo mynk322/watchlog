@@ -2,6 +2,7 @@ import { isDiscoveryGem, isReleasedDiscoveryFilm } from "./discovery-filters";
 import { rankDiscoveryPicks } from "./discovery-picks";
 import { recommendationReason } from "./discovery-ranking";
 import { movieKey, type DiscoveryMovie, type TasteEntry } from "./discovery-types";
+import { preferStreaming, type WatchAvailability, type WatchProvider } from "./watch-providers";
 
 export interface PersonalizedShelfItem {
   movie: DiscoveryMovie;
@@ -75,12 +76,13 @@ function deepDives(ranked: DiscoveryMovie[], catalog: DiscoveryMovie[], seeds: T
 
 const sentenceFragment = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
 
-export function buildPersonalizedShelves({ catalog, entries, day, excludeKeys, maxPerShelf = 6 }: {
+export function buildPersonalizedShelves({ catalog, entries, day, excludeKeys, maxPerShelf = 6, streamingOnly }: {
   catalog: DiscoveryMovie[];
   entries: TasteEntry[];
   day: string;
   excludeKeys?: Iterable<string>;
   maxPerShelf?: number;
+  streamingOnly?: { availability: Record<string, WatchAvailability>; serviceIds: number[]; serviceCatalog: WatchProvider[] };
 }): PersonalizedShelf[] {
   const limit = Math.floor(maxPerShelf);
   if (!Number.isFinite(limit) || limit < 1) return [];
@@ -88,7 +90,10 @@ export function buildPersonalizedShelves({ catalog, entries, day, excludeKeys, m
   for (const { movie } of entries) used.add(movieKey(movie));
   const released = [...new Map(catalog.filter(movie => isReleasedDiscoveryFilm(movie, day))
     .map(movie => [movieKey(movie), movie])).values()];
-  const ranked = rankDiscoveryPicks(released, entries, "For you", day, true).filter(movie => !used.has(movieKey(movie)));
+  const unseen = rankDiscoveryPicks(released, entries, "For you", day, true).filter(movie => !used.has(movieKey(movie)));
+  const ranked = streamingOnly
+    ? preferStreaming(unseen, streamingOnly.availability, streamingOnly.serviceIds, true, streamingOnly.serviceCatalog)
+    : unseen;
   const positives = entries.filter(entry => entry.action === "love" || entry.action === "save");
   const seeds = positives.filter(({ movie }) => movie.directorIds?.length || movie.keywords?.length);
   const { matches, editorial } = deepDives(ranked, released, seeds);

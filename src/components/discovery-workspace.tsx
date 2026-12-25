@@ -107,10 +107,12 @@ function DiscoveryWorkspaceContent({ initialView, catalog, library, signedIn, au
   const hero = ranked[shuffle % Math.max(ranked.length,1)];
   // A one-film result belongs in the shelf too, rather than leaving a blank row.
   const shelf = useMemo(() => (ranked.length === 1 ? ranked : ranked.filter(m => m !== hero)).slice(0, 6), [ranked, hero]);
+  const onlyAvailability = streaming.only && streaming.services.length > 0 ? availability : undefined;
   const personalizedShelves = useMemo(() => initialView === "discover" ? buildPersonalizedShelves({
     catalog, entries, day: rankingDay,
     excludeKeys: hero ? [movieKey(hero), ...shelf.map(movieKey)] : shelf.map(movieKey),
-  }) : [], [initialView, catalog, entries, rankingDay, hero, shelf]);
+    streamingOnly: onlyAvailability ? { availability: onlyAvailability, serviceIds: streaming.services, serviceCatalog: services } : undefined,
+  }) : [], [initialView, catalog, entries, rankingDay, hero, shelf, onlyAvailability, streaming.services, services]);
 
   function notify(message: string) {
     setNotice(message);

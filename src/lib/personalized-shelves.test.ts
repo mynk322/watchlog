@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { movieKey, type DiscoveryMovie, type TasteAction, type TasteEntry } from "./discovery-types";
 import { buildPersonalizedShelves } from "./personalized-shelves";
 import { STARTER_CATALOG } from "./starter-catalog";
+import type { WatchAvailability, WatchProvider } from "./watch-providers";
 
 const day = "2025-09-01";
 const film = (tmdbId: number, fields: Partial<DiscoveryMovie> = {}): DiscoveryMovie => ({
@@ -94,6 +95,26 @@ describe("buildPersonalizedShelves", () => {
     expect(first[0].items).toHaveLength(2);
     expect(buildPersonalizedShelves(options)).toEqual(first);
     expect(buildPersonalizedShelves({ ...options, day: "2025-09-02" })).not.toEqual(first);
+  });
+
+  it("in streaming-only mode admits confirmed streams on selected services, not rentals or unknown offers", () => {
+    const catalog = [1, 2, 3, 4].map(id => film(id, { originalLanguage: "ja" }));
+    const netflix = { id: 8, name: "Netflix" };
+    const offer = (subscription: WatchProvider[], rent: WatchProvider[] = []): WatchAvailability => ({
+      status: "available", link: null, subscription, rent, free: [], ads: [], buy: [],
+    });
+    const options = { catalog, entries: [], day };
+    const streamingOnly = {
+      serviceIds: [netflix.id], serviceCatalog: [netflix],
+      availability: {
+        [movieKey(catalog[0])]: offer([{ id: 1796, name: "Netflix Standard with Ads" }]),
+        [movieKey(catalog[1])]: offer([], [netflix]),
+        [movieKey(catalog[2])]: offer([{ id: 9, name: "Amazon Prime Video" }]),
+      },
+    };
+    expect(buildPersonalizedShelves({ ...options, streamingOnly })[0].items.map(({ movie }) => movie)).toEqual([catalog[0]]);
+    expect(buildPersonalizedShelves({ ...options, streamingOnly: { ...streamingOnly, availability: {} } })).toEqual([]);
+    expect(buildPersonalizedShelves({ ...options, streamingOnly: { ...streamingOnly, serviceIds: [] } })).toEqual(buildPersonalizedShelves(options));
   });
 
   it("omits empty shelves and handles zero or invalid limits", () => {
