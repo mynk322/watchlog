@@ -51,7 +51,7 @@ function deepDives(ranked: DiscoveryMovie[], catalog: DiscoveryMovie[], seeds: T
   const matches = ranked.flatMap((movie, index) => {
     const terms = keywords(movie);
     const match = profiles.map(seed => {
-      const director = movie.directorIds?.some(id => seed.movie.directorIds?.includes(id));
+      const director = seed.movie.mediaType === "MOVIE" && movie.directorIds?.some(id => seed.movie.directorIds?.includes(id));
       const shared = [...terms].filter(term => seed.terms.has(term)).map(term => ({
         term, weight: Math.log((catalog.length + 1) / (frequency.get(term) ?? 1)),
       })).sort((a, b) => b.weight - a.weight);
@@ -95,7 +95,7 @@ export function buildPersonalizedShelves({ catalog, entries, day, excludeKeys, m
     ? preferStreaming(unseen, streamingOnly.availability, streamingOnly.serviceIds, true, streamingOnly.serviceCatalog)
     : unseen;
   const positives = entries.filter(entry => entry.action === "love" || entry.action === "save");
-  const seeds = positives.filter(({ movie }) => movie.directorIds?.length || movie.keywords?.length);
+  const seeds = positives.filter(({ movie }) => (movie.mediaType === "MOVIE" && movie.directorIds?.length) || movie.keywords?.length);
   const { matches, editorial } = deepDives(ranked, released, seeds);
   const tasteReason = (movie: DiscoveryMovie) => {
     const loves = recommendationReason(movie, positives);

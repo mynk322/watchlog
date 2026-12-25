@@ -43,6 +43,17 @@ describe("buildPersonalizedShelves", () => {
     expect(new Set(keys).size).toBe(keys.length);
   });
 
+  it("uses a loved series' themes without treating its creator as a shared film director", () => {
+    const show = film(1, { title: "The favorite series", mediaType: "TV", directorIds: [90], keywords: ["time loop"] });
+    const creatorOnly = film(2, { directorIds: [90] });
+    const sharedTheme = film(3, { directorIds: [90], keywords: ["time loop"] });
+    const [shelf] = buildPersonalizedShelves({ catalog: [creatorOnly, sharedTheme], entries: [entry(show)], day });
+    expect(shelf.items).toEqual([
+      { movie: sharedTheme, reason: "Shares ‘time loop’ theme with The favorite series" },
+      { movie: creatorOnly, reason: "A filmmaker worth getting to know" },
+    ]);
+  });
+
   it("fills a scarce gem row with credible alternatives, but favors strict gems", () => {
     const loved = film(1, { title: "A thriller you loved" });
     const strict = film(2, { popularity: 4, voteCount: 150 });
