@@ -163,11 +163,11 @@ describe("applyImportedTaste", () => {
 
   it("uses the CSV date for both diary timestamps rather than counting the import as a new watch", () => {
     storage();
-    const { entry } = recordWatchLog(first, "liked", "Keep my note");
+    recordWatchLog(first, "liked", "Keep my note");
     const csv = parseTasteCsv("Date Rated,Title,Year,Your Rating\n2017-01-05,Interstellar,2014,10");
     applyImportedTaste(matchTasteImport(csv.rows, [first]).matched);
     const date = "2017-01-05T00:00:00.000Z";
-    expect(getTasteSnapshot()[0].watchLog).toEqual({ reaction: "loved", note: entry.watchLog.note, loggedAt: date, watchedAt: date });
+    expect(getTasteSnapshot()[0].watchLog).toEqual({ reaction: "loved", note: "Keep my note", loggedAt: date, watchedAt: date });
     expect(weekInFilm(getTasteSnapshot(), "2017-01-06").count).toBe(1);
     expect(weekInFilm(getTasteSnapshot(), new Date().toISOString().slice(0, 10)).count).toBe(0);
   });
