@@ -64,10 +64,26 @@ function DiscoveryWorkspaceContent({ initialView, catalog, library, signedIn, au
   const lastSaveTap = useRef<{ x: number; y: number; at: number } | null>(null);
   const serverEntries = useMemo<TasteEntry[]>(() => library.map(m => ({ movie:m, action:m.status === "WATCHLIST" ? "save" : (m.rating ?? 0) >= 4 ? "love" : m.rating !== null && m.rating <= 2 ? "dislike" : "seen", updatedAt:"" })), [library]);
   const explicitChoices = useMemo(() => mergeTasteEntries([],accountTaste,local),[accountTaste,local]);
-  const entries = useMemo(() => mergeTasteEntries(serverEntries,accountTaste,local).map(e => {
-    const current = catalog.find(m => movieKey(m) === movieKey(e.movie));
-    return current ? { ...e, movie: { ...current, runtime: (current.runtime ?? 0) > 0 ? current.runtime : e.movie.runtime } } : e;
-  }), [serverEntries, accountTaste, local, catalog]);
+  const hydrateTaste = useMemo(() => {
+    const candidates = new Map(catalog.map(movie => [movieKey(movie), movie]));
+    const account = new Map(initialTaste.map(({ movie }) => [movieKey(movie), movie]));
+    const owned = new Map(library.map(movie => [movieKey(movie), movie]));
+    return (entry: TasteEntry): TasteEntry => {
+      const { movie } = entry;
+      const key = movieKey(movie);
+      const current = candidates.get(key);
+      const sources = [current, account.get(key), owned.get(key)];
+      return { ...entry, movie: {
+        ...(current ?? movie),
+        runtime: (current?.runtime ?? 0) > 0 ? current!.runtime : movie.runtime,
+        directorIds: sources.find(source => source?.directorIds !== undefined)?.directorIds ?? movie.directorIds,
+        castIds: sources.find(source => source?.castIds !== undefined)?.castIds ?? movie.castIds,
+        keywords: sources.find(source => source?.keywords !== undefined)?.keywords ?? movie.keywords,
+        originalLanguage: sources.find(source => source?.originalLanguage)?.originalLanguage ?? movie.originalLanguage,
+      } };
+    };
+  }, [catalog, initialTaste, library]);
+  const entries = useMemo(() => mergeTasteEntries(serverEntries,accountTaste,local).map(hydrateTaste), [serverEntries, accountTaste, local, hydrateTaste]);
   const ratingCount = entries.filter(e => e.action === "love" || e.action === "dislike").length;
   useEffect(() => {
     // Refresh the count after undo/removal and navigation without claiming a new rating.
@@ -81,7 +97,7 @@ function DiscoveryWorkspaceContent({ initialView, catalog, library, signedIn, au
   const allRanked = useMemo(() => rankDiscoveryPicks(catalog, entries, "For you", rankingDay, includeGems), [catalog, entries, rankingDay, includeGems]);
   // Guest import is asynchronous. Include those on-device choices before the
   // account's first daily edit freezes, with existing account choices winning.
-  const dropEntries = useMemo(() => signedIn && guest.length ? mergeTasteEntries(guest, entries, []) : entries, [signedIn, guest, entries]);
+  const dropEntries = useMemo(() => signedIn && guest.length ? mergeTasteEntries(guest.map(hydrateTaste), entries, []) : entries, [signedIn, guest, entries, hydrateTaste]);
   const dropRanked = useMemo(() => rankDiscovery(catalog, dropEntries, "For you", rankingDay), [catalog, dropEntries, rankingDay]);
   const swipeDeck = useMemo(() => initialView === "swipe" ? buildSwipeDeck(catalog, rankingDay) : [], [catalog, rankingDay, initialView]);
   const discovery = useMemo(() => discoveryShelf(allRanked, filters, rankingDay, availability, streaming.services, streaming.only, services), [allRanked, filters, rankingDay, availability, streaming, services]);

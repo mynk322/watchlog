@@ -24,6 +24,7 @@ export interface TmdbListItem {
   runtime: number | null;
   shortRuntime?: boolean;
   livePopularity?: true;
+  originalLanguage?: string | null;
 }
 
 export interface DirectorCredit {
@@ -87,6 +88,7 @@ interface RawSearchItem {
   vote_count?: number;
   popularity?: number;
   genre_ids?: number[];
+  original_language?: string;
   runtime?: number;
   episode_run_time?: number[];
 }
@@ -118,6 +120,7 @@ function normalizeItem(item: RawSearchItem, mediaType: MediaType): TmdbListItem 
     popularity: item.popularity ?? 0,
     genres: (item.genre_ids ?? []).flatMap((id) => GENRE_NAMES.get(id) ?? []),
     runtime: item.runtime ?? item.episode_run_time?.[0] ?? null,
+    originalLanguage: item.original_language || null,
   };
 }
 
@@ -217,21 +220,8 @@ async function getWatchLink(tmdbId: number, mediaType: MediaType): Promise<strin
   }
 }
 
-interface RawDetails {
-  id: number;
-  title?: string;
-  name?: string;
-  release_date?: string;
-  first_air_date?: string;
-  poster_path: string | null;
-  backdrop_path: string | null;
-  overview?: string;
-  vote_average?: number;
-  vote_count?: number;
-  popularity?: number;
+interface RawDetails extends RawSearchItem {
   genres?: { id: number; name: string }[];
-  runtime?: number;
-  episode_run_time?: number[];
   /** TMDB stopped populating episode_run_time for most TV shows; this is the fallback source for per-episode runtime. */
   last_episode_to_air?: { runtime?: number | null } | null;
   homepage?: string;
@@ -282,6 +272,7 @@ export async function getDetails(tmdbId: number, mediaType: MediaType): Promise<
     popularity: raw.popularity ?? 0,
     genres: raw.genres?.map((g) => g.name) ?? [],
     runtime,
+    originalLanguage: raw.original_language || null,
     watchUrl: watchUrl ?? raw.homepage ?? null,
     numberOfSeasons: mediaType === "tv" ? raw.number_of_seasons ?? null : null,
     seasonEpisodeCounts: mediaType === "tv" ? extractSeasonEpisodeCounts(raw.seasons) : [],

@@ -76,3 +76,33 @@ it("preserves the source flag when a trending title gets its popularity from wid
     vi.unstubAllGlobals();
   }
 });
+
+it("retains bundled metadata for starter overlaps and enriches live-only candidates", async () => {
+  vi.stubEnv("DATABASE_URL", "unused-fixture");
+  vi.stubEnv("TMDB_API_KEY", "unused-fixture");
+  vi.stubGlobal("React", { createElement });
+  const fetch = vi.fn(async () => Response.json({ original_language: "fr", keywords: { keywords: [{ name: "mystery" }] } }));
+  vi.stubGlobal("fetch", fetch);
+  try {
+    const [primary, broad] = STARTER_CATALOG;
+    const raw = (movie: DiscoveryMovie) => ({
+      ...movie, directorIds: undefined, castIds: undefined, keywords: undefined, originalLanguage: undefined,
+    });
+    vi.mocked(getTrendingItems).mockResolvedValueOnce([{ ...raw(primary), id: "trend", fetchedAt: new Date() }]);
+    const liveId = 999983;
+    vi.mocked(getDiscoveryCandidates).mockResolvedValueOnce([
+      { ...raw(broad), mediaType: "movie", releaseDate: null, popularity: 100 },
+      { ...raw(broad), tmdbId: liveId, mediaType: "movie", releaseDate: null, popularity: 100 },
+    ]);
+    const page = await DiscoveryPage({});
+    const { catalog } = page.props as { catalog: DiscoveryMovie[] };
+    for (const { tmdbId, directorIds, castIds, keywords, originalLanguage } of [primary, broad]) {
+      expect(catalog.find(movie => movie.tmdbId === tmdbId)).toMatchObject({ directorIds, castIds, keywords, originalLanguage });
+    }
+    expect(catalog.find(movie => movie.tmdbId === liveId)).toMatchObject({ keywords: ["mystery"], originalLanguage: "fr" });
+    expect(fetch).toHaveBeenCalledExactlyOnceWith(expect.stringContaining(`/movie/${liveId}?`), expect.anything());
+  } finally {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  }
+});

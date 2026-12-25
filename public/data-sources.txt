@@ -7,6 +7,7 @@ Movie metadata and artwork: The Movie Database (TMDB), https://www.themoviedb.or
 This product uses the TMDB API but is not endorsed or certified by TMDB.
 TMDB logo: the official "Alt short (blue)" SVG, used unmodified from https://www.themoviedb.org/about/logos-attribution
 Images are served from TMDB. The starter collection itself does not contain streaming availability.
+Starter director and cast credits, keywords, and original language are a TMDB movie-details snapshot (2026-12-25).
 
 When configured, country-specific streaming availability is supplied by JustWatch via TMDB:
 https://www.justwatch.com/ and https://www.themoviedb.org/
