@@ -10,7 +10,7 @@ describe("parseTasteCsv", () => {
     const csv = '\uFEFFDate,Name,Year,Letterboxd URI,Rating\r\n\r\n2020-01-02,"The Film, ""Again""\r\nPart 2",2018,https://boxd.it/a,4.5\r\n';
     expect(parseTasteCsv(csv, "ratings.csv")).toEqual({
       format: "letterboxd-ratings", malformedCount: 0, truncated: false,
-      rows: [{ title: 'The Film, "Again"\r\nPart 2', year: 2018, signal: "loved", date: "2020-01-02" }]
+      rows: [{ title: 'The Film, "Again"\r\nPart 2', year: 2018, signal: "loved", explicitRating: true, date: "2020-01-02" }]
     });
   });
 
@@ -26,7 +26,7 @@ describe("parseTasteCsv", () => {
       + ratings.map(rating => `tt1234567,${rating},2023-04-15,Film,https://imdb.com/title/tt1234567,Movie,7.4,110,2010`).join("\n");
     const results = parseTasteCsv(csv);
     expect(results.format).toBe("imdb-ratings");
-    expect(results.rows[0]).toEqual({ title: "Film", year: 2010, signal: "meh", date: "2023-04-15" });
+    expect(results.rows[0]).toEqual({ title: "Film", year: 2010, signal: "meh", explicitRating: true, date: "2023-04-15" });
     expect(results.rows.map(row => row.signal)).toEqual(["meh", "meh", "meh", "meh", "meh", "meh", "liked", "liked", "loved", "loved"]);
   });
 
@@ -88,6 +88,16 @@ describe("matchTasteImport", () => {
       matched: [{ movie: first, signal: "loved", date: "2022-01-01" }], unmatched: [input[3]], duplicateCount: 3,
     });
     expect(matchTasteImport([], [first])).toEqual({ matched: [], unmatched: [], duplicateCount: 0 });
+  });
+
+  it("keeps an explicit Meh rating over unrated watched rows with either exact or near years", () => {
+    const rated = parseTasteCsv("Name,Year,Rating\nInterstellar,2014,2", "ratings.csv").rows;
+    const watched = parseTasteCsv("Name,Year\nInterstellar,2014\nInterstellar,2015", "watched.csv").rows;
+    for (const rows of [[...watched, ...rated], [...rated, ...watched]]) {
+      expect(matchTasteImport(rows, [first])).toMatchObject({
+        matched: [{ movie: first, signal: "meh", explicitRating: true }], unmatched: [], duplicateCount: 2,
+      });
+    }
   });
 });
 

@@ -12,6 +12,7 @@ export interface ImportRow {
   title: string;
   year: number | null;
   signal: ImportSignal;
+  explicitRating?: true;
   date?: string;
 }
 export interface ParsedImport {
@@ -24,6 +25,7 @@ export interface ParsedImport {
 export interface ImportedTaste {
   movie: DiscoveryMovie;
   signal: ImportSignal;
+  explicitRating?: true;
   date?: string;
 }
 
@@ -106,7 +108,7 @@ export function parseTasteCsv(text: string, filename = "", mode?: UnratedMode): 
     const date = fields[dateColumn]?.trim();
     const signal = format === "watchlist" ? "watchlist" : format === "watched" ? "liked"
       : rating >= (imdb ? 9 : 4.5) ? "loved" : rating >= (imdb ? 7 : 3.5) ? "liked" : "meh";
-    result.rows.push({ title, year, signal, ...(isDiscoveryDay(date) ? { date } : {}) });
+    result.rows.push({ title, year, signal, ...(ratingColumn >= 0 ? { explicitRating: true } : {}), ...(isDiscoveryDay(date) ? { date } : {}) });
   }
   return result;
 }
@@ -114,8 +116,9 @@ export function parseTasteCsv(text: string, filename = "", mode?: UnratedMode): 
 export const importRowKey = (row: ImportRow) => `${normalizeImportTitle(row.title)}:${row.year ?? ""}`;
 const strength: Record<ImportSignal, number> = { loved: 3, liked: 2, meh: 1, watchlist: 0 };
 const prefer = (candidate: ImportedTaste | ImportRow, current: ImportedTaste | ImportRow) =>
-  strength[candidate.signal] > strength[current.signal]
-  || candidate.signal === current.signal && (candidate.date ?? "") > (current.date ?? "");
+  candidate.explicitRating !== current.explicitRating ? candidate.explicitRating === true
+    : strength[candidate.signal] > strength[current.signal]
+    || candidate.signal === current.signal && (candidate.date ?? "") > (current.date ?? "");
 
 function uniqueBySignal<T extends ImportedTaste | ImportRow>(items: T[], keyFor: (item: T) => string) {
   const unique = new Map<string, T>();
@@ -156,7 +159,7 @@ export function matchTasteImport(rows: ImportRow[], catalog: DiscoveryMovie[], l
   const unmatched: ImportRow[] = [];
   for (const row of unique) {
     const movie = resolveTitle(row, index.get(normalizeImportTitle(row.title)) ?? []) ?? lookups?.get(importRowKey(row));
-    if (movie) matches.push({ movie, signal: row.signal, date: row.date });
+    if (movie) matches.push({ movie, signal: row.signal, date: row.date, ...(row.explicitRating ? { explicitRating: true } : {}) });
     else unmatched.push(row);
   }
   const matched = uniqueBySignal(matches, item => movieKey(item.movie));
