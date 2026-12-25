@@ -23,7 +23,7 @@ import { StreamingProvider, StreamingControls, WatchAvailability, ProviderAttrib
 import { useDiscoveryDay } from "@/lib/use-discovery-day";
 import { DailyDrop } from "./daily-drop";
 import { downloadMovieNight, filmForWatchlist, getTonightPlan, getTonightServerSnapshot, subscribeTonight, watchlistMovieWithKnownRuntime, writeTonightPlan } from "@/lib/tonight-plan";
-import { getLeavingDates, getLeavingServerSnapshot, localDay, setLeavingDate, subscribeLeaving, tonightPlanFor, urgentFilms } from "@/lib/urgency";
+import { getLeavingDates, getLeavingServerSnapshot, localDay, setLeavingDate, subscribeLeaving, tonightPlanFor, urgentFilms, onMyServices } from "@/lib/urgency";
 import { PrioritizeButton, UrgencyBadges, UrgencyShelf } from "./urgency-shelf";
 import { TasteDiary } from "./taste-diary";
 import { diaryEntries } from "@/lib/watch-log";
@@ -41,7 +41,7 @@ export function DiscoveryWorkspace(props: Props) {
 }
 
 function DiscoveryWorkspaceContent({ initialView, catalog, library, signedIn, authEnabled, live, libraryUnavailable, storageScope, initialTaste, sharedMovie, rankingDay: initialRankingDay, pollsEnabled }: Props) {
-  const { preferences: streaming, availability, services } = useStreaming();
+  const { preferences: streaming, availability, services, load: loadAvailability } = useStreaming();
   const { day: rankingDay, confirmed: dayConfirmed } = useDiscoveryDay(initialRankingDay);
   const searchParams = useSearchParams();
   const shared = sharedFilm(searchParams);
@@ -121,6 +121,14 @@ function DiscoveryWorkspaceContent({ initialView, catalog, library, signedIn, au
   const today = localDay();
   const urgent = useMemo(() => urgentFilms(leavingDates, drops.country === streaming.country ? drops.movies : EMPTY_CATALOG, entries, today), [leavingDates, drops, streaming.country, entries, today]);
   const urgentByKey = new Map(urgent.map(film => [movieKey(film.movie), film]));
+  const onlyMine = streaming.only && streaming.services.length > 0;
+  useEffect(() => {
+    if (!onlyMine) return;
+    const controller = new AbortController();
+    void loadAvailability(urgent.map(film => film.movie), controller.signal);
+    return () => controller.abort();
+  }, [onlyMine, urgent, loadAvailability]);
+  const shelfFilms = onMyServices(urgent, availability, streaming.services, streaming.only, services);
   const pinnedKey = tonight && localDay(new Date(tonight.startsAt)) === today ? tonight.movieKey : undefined;
 
   function notify(message: string) {
@@ -412,7 +420,7 @@ function DiscoveryWorkspaceContent({ initialView, catalog, library, signedIn, au
   }
 
   const urgentToggle = (count: number) => <button type="button" className="urgency-toggle" aria-pressed={urgentOnly} onClick={() => setUrgentOnly(value => !value)}><Clock3 size={14}/>Leaving soon &amp; new only ({count})</button>;
-  const urgencyShelf = <UrgencyShelf films={urgent} expanded={urgentOnly} pinnedKey={pinnedKey} busy={busy} onDetails={setSelected} onPrioritize={movie => void prioritize(movie)}/>;
+  const urgencyShelf = <UrgencyShelf films={shelfFilms} onlyMine={onlyMine} expanded={urgentOnly} pinnedKey={pinnedKey} busy={busy} onDetails={setSelected} onPrioritize={movie => void prioritize(movie)}/>;
   const libraryEntries = entries.filter(e => libraryTab === "Watchlist" ? e.action === "save" && (!urgentOnly || urgentByKey.has(movieKey(e.movie))) : libraryTab === "Loved" ? e.action === "love" : ["love","dislike","seen"].includes(e.action));
 
   return <div className="discovery-workspace">
@@ -420,7 +428,7 @@ function DiscoveryWorkspaceContent({ initialView, catalog, library, signedIn, au
     {libraryUnavailable && <div className="service-notice" role="status">Your account library couldn’t load. Your existing titles haven’t changed. Please refresh to retry.</div>}
     {initialView === "discover" && <>
       <div className="page-heading"><div><p className="eyebrow"><span className="live-dot"/> Your next good movie night</p><h1>Less scrolling. <em>More cinema.</em></h1><p>Films you’ll love. Not just what everyone’s watching.</p></div><button className="heading-search" onClick={() => { searchRef.current?.focus(); searchRef.current?.scrollIntoView({behavior:"smooth",block:"center"}); }}><Search size={17}/>Find a film <kbd>/</kbd></button></div>
-      {urgentToggle(urgent.length)}
+      {urgentToggle(shelfFilms.length)}
       {urgentOnly && urgencyShelf}
       {!urgentOnly && <><DailyDrop day={rankingDay} confirmed={dayConfirmed} ranked={dropRanked} catalog={catalog} entries={dropEntries} storageScope={storageScope} ready={!libraryUnavailable} busy={pending} hasShelf={shelf.length > 0} onDetails={setSelected} onSave={movie => { void action(movie,"save"); }}/>
       {urgencyShelf}

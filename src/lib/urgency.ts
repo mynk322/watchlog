@@ -2,6 +2,7 @@ import { movieKey, type DiscoveryMovie, type TasteEntry } from "./discovery-type
 import { parseDiscoveryMovie } from "./discovery-validation";
 import { isDiscoveryDay } from "./discovery-day";
 import { toLocalDateTime, type TonightPlan } from "./tonight-plan";
+import { matchesServices, type WatchAvailability, type WatchProvider } from "./watch-providers";
 
 /** No provider feed publishes departure dates, so "leaving" is only ever a date the viewer entered. */
 export interface LeavingDate { movie: DiscoveryMovie; lastDay: string }
@@ -60,6 +61,12 @@ export function urgentFilms(dates: LeavingDate[], fresh: DiscoveryMovie[], entri
   const listed = new Set(leaving.map(film => movieKey(film.movie)));
   return [...leaving, ...[...arrivals.values()].filter(movie => !listed.has(movieKey(movie))).map(movie => ({ movie, fresh: true }))]
     .filter(film => film.movie.mediaType === "MOVIE" && !dismissed.has(movieKey(film.movie)));
+}
+
+/** "Only my services" keeps just the films with a confirmed stream there; unchecked availability never counts. */
+export function onMyServices(films: UrgentFilm[], availability: Record<string, WatchAvailability>, services: number[], only: boolean, catalog?: WatchProvider[]) {
+  if (!only || !services.length) return films;
+  return films.filter(film => matchesServices(availability[movieKey(film.movie)], services, catalog));
 }
 
 export function leavingLabel(daysLeft: number) {

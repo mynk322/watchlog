@@ -20,8 +20,8 @@ export function PrioritizeButton({ movie, pinned, busy, onPrioritize }: { movie:
   </button>;
 }
 
-export function UrgencyShelf({ films, expanded, pinnedKey, busy, onDetails, onPrioritize }: {
-  films: UrgentFilm[]; expanded: boolean; pinnedKey?: string; busy: boolean;
+export function UrgencyShelf({ films, onlyMine, expanded, pinnedKey, busy, onDetails, onPrioritize }: {
+  films: UrgentFilm[]; onlyMine: boolean; expanded: boolean; pinnedKey?: string; busy: boolean;
   onDetails: (movie: DiscoveryMovie) => void; onPrioritize: (movie: DiscoveryMovie) => void;
 }) {
   return <section className="urgency-shelf" aria-labelledby="urgency-title">
@@ -35,7 +35,7 @@ export function UrgencyShelf({ films, expanded, pinnedKey, busy, onDetails, onPr
         <WatchAvailability movie={film.movie}/>
         <PrioritizeButton movie={film.movie} pinned={pinnedKey === movieKey(film.movie)} busy={busy} onPrioritize={onPrioritize}/>
       </article>)}
-    </div> : <p className="urgency-empty">Nothing urgent right now.</p>}
+    </div> : <p className="urgency-empty">{onlyMine ? "Nothing urgent is confirmed on your services." : "Nothing urgent right now."}</p>}
     <p className="urgency-note">New this week means a digital release in your country in the last 7 days, when the live catalogue is available. Leaving dates aren’t published to us: open a film, add the last day you can watch it, and it appears here {LEAVING_WINDOW_DAYS} days ahead.</p>
   </section>;
 }

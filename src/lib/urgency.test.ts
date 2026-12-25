@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { DiscoveryMovie, TasteEntry } from "./discovery-types";
-import { getLeavingDates, setLeavingDate, tonightPlanFor, tonightStart, urgentFilms } from "./urgency";
+import { getLeavingDates, onMyServices, setLeavingDate, tonightPlanFor, tonightStart, urgentFilms } from "./urgency";
 
 const film = (tmdbId: number, mediaType: DiscoveryMovie["mediaType"] = "MOVIE"): DiscoveryMovie =>
   ({ tmdbId, mediaType, title: `Film ${tmdbId}`, posterUrl: null, backdropUrl: null, releaseYear: null, genres: [], runtime: null, overview: "", voteAverage: 7 });
@@ -22,6 +22,20 @@ describe("urgentFilms", () => {
       [film(4), film(5), film(6), film(7), film(8)],
       [entry(film(4), "love"), entry(film(5), "dislike"), entry(film(6), "seen"), entry(film(7), "pass"), entry(film(8), "save")], today);
     expect(films.map(f => f.movie.tmdbId)).toEqual([8]);
+  });
+});
+
+describe("onMyServices", () => {
+  const films = [1, 2, 3].map(id => ({ movie: film(id), fresh: true }));
+  const offer = (status: "available" | "unavailable", id: number) => ({ status, link: null, subscription: [{ id, name: `Service ${id}` }], free: [], ads: [], rent: [], buy: [] });
+  const availability = { "1:MOVIE": offer("available", 8), "2:MOVIE": offer("available", 9) };
+  it("keeps only confirmed streams on selected services when the preference is on", () => {
+    expect(onMyServices(films, availability, [8], true).map(f => f.movie.tmdbId)).toEqual([1]);
+    expect(onMyServices(films, { "1:MOVIE": offer("unavailable", 8) }, [8], true)).toEqual([]);
+  });
+  it("leaves the shelf alone when the preference is off or no service is chosen", () => {
+    expect(onMyServices(films, availability, [8], false)).toBe(films);
+    expect(onMyServices(films, availability, [], true)).toBe(films);
   });
 });
 
