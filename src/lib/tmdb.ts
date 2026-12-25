@@ -155,12 +155,12 @@ async function writeSearchCache(key: string, results: TmdbListItem[]): Promise<v
  * dedicated movie/tv search endpoints (which do) in parallel and merges the results, sorted by
  * popularity since there's no single relevance ordering across two separate result sets.
  */
-export async function searchTitles(query: string, options: { year?: number } = {}): Promise<TmdbListItem[]> {
+export async function searchTitles(query: string, options: { year?: number; cache?: boolean } = {}): Promise<TmdbListItem[]> {
   const trimmed = query.trim();
   if (!trimmed) return [];
 
   const cacheKey = options.year ? `${trimmed.toLowerCase()}|y:${options.year}` : trimmed.toLowerCase();
-  const cached = await readSearchCache(cacheKey);
+  const cached = options.cache === false ? null : await readSearchCache(cacheKey);
   if (cached) return cached;
 
   let results: TmdbListItem[];
@@ -191,7 +191,7 @@ export async function searchTitles(query: string, options: { year?: number } = {
     results = data.results.map(normalizeMulti).filter((item): item is TmdbListItem => item !== null);
   }
 
-  await writeSearchCache(cacheKey, results);
+  if (options.cache !== false) await writeSearchCache(cacheKey, results);
   return results;
 }
 
