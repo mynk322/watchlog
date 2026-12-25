@@ -93,7 +93,7 @@ function PosterCollage({ posters, filmCount }: { posters: string[]; filmCount?: 
   );
 }
 
-function DoubleFeaturePosters({ posters }: { posters: string[] }) {
+function DoubleFeaturePosters({ posters }: { posters: (string | null)[] }) {
   const slots = [0, 1];
   return (
     <div style={{ display: "flex", position: "relative", width: 390, height: 390, alignItems: "center", justifyContent: "center", gap: 18 }}>
@@ -167,7 +167,7 @@ function DoubleFeaturePosters({ posters }: { posters: string[] }) {
   );
 }
 
-function PreviewCard({ preview, poster, posters }: { preview: SharePreview; poster: string | null; posters: string[] }) {
+function PreviewCard({ preview, poster, posters }: { preview: SharePreview; poster: string | null; posters: (string | null)[] }) {
   const taste = preview.kind === "taste";
   const film = preview.kind === "film";
   const list = preview.kind === "list";
@@ -203,7 +203,7 @@ function PreviewCard({ preview, poster, posters }: { preview: SharePreview; post
       {doubleFeature ? (
         <DoubleFeaturePosters posters={posters} />
       ) : list ? (
-        <PosterCollage posters={posters} filmCount={preview.filmCount} />
+        <PosterCollage posters={posters.filter((src): src is string => Boolean(src))} filmCount={preview.filmCount} />
       ) : taste || !film ? <TasteTickets/> : poster ? (
         // Artwork is pre-fetched with a timeout; invalid bytes trigger the illustrated fallback.
         // eslint-disable-next-line @next/next/no-img-element
@@ -225,14 +225,17 @@ export async function renderSharePreview(preview: SharePreview) {
   const multiPoster = preview.kind === "list" || preview.kind === "double-feature";
   const maxPosters = preview.kind === "double-feature" ? 2 : 4;
   const poster = multiPoster ? null : await previewPoster(preview.posterUrl);
-  const posters = multiPoster
-    ? (await Promise.all((preview.posterUrls ?? []).slice(0, maxPosters).map(previewPoster))).filter((src): src is string => Boolean(src))
+  const fetchedPosters = multiPoster
+    ? await Promise.all((preview.posterUrls ?? []).slice(0, maxPosters).map(url => previewPoster(url)))
     : [];
+  const posters = preview.kind === "double-feature"
+    ? fetchedPosters
+    : fetchedPosters.filter((src): src is string => Boolean(src));
   let image: ArrayBuffer;
   try {
     image = await new ImageResponse(<PreviewCard preview={preview} poster={poster} posters={posters}/>, PREVIEW_SIZE).arrayBuffer();
   } catch (error) {
-    if (!poster && posters.length === 0) throw error;
+    if (!poster && !posters.some(Boolean)) throw error;
     image = await new ImageResponse(<PreviewCard preview={preview} poster={null} posters={[]}/>, PREVIEW_SIZE).arrayBuffer();
   }
   return new Response(image, { headers: {

@@ -16,7 +16,7 @@ export interface SharePreview {
   url: string;
   image: string;
   posterUrl: string | null;
-  posterUrls?: string[];
+  posterUrls?: (string | null)[];
   filmCount?: number;
   connectionLabel?: string;
 }
@@ -158,7 +158,7 @@ export function doubleFeaturePreview(params: Pick<URLSearchParams, "get">): Shar
   const firstName = previewText(pairing.first.title, 42) || "Feature 1";
   const secondName = previewText(pairing.second.title, 42) || "Feature 2";
   const heading = previewText(`${firstName} + ${secondName}`, 86);
-  const posterUrls = [pairing.first.posterUrl, pairing.second.posterUrl].filter((url): url is string => Boolean(url));
+  const posterUrls: [string | null, string | null] = [pairing.first.posterUrl ?? null, pairing.second.posterUrl ?? null];
 
   const imgParams: Record<string, string> = {
     kind: "double-feature",

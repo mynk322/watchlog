@@ -97,4 +97,11 @@ describe("public share previews", () => {
     expect(preview.heading).toBe("Two great films. One unforgettable night.");
     expect(new URL(preview.image).search).toBe("?kind=double-feature");
   });
+
+  it("preserves positional poster slots when feature one lacks artwork", () => {
+    const preview = doubleFeaturePreview(new URLSearchParams({ a: "999999:MOVIE", b: "313369:MOVIE", at: "Unknown Gem" }));
+    expect(preview.posterUrls).toHaveLength(2);
+    expect(preview.posterUrls?.[0]).toBeNull();
+    expect(preview.posterUrls?.[1]).toBeTruthy();
+  });
 });
