@@ -191,9 +191,15 @@ export function applyImportedTaste(items: ImportedTaste[], scope?: string, accou
     const entry: TasteEntry = { movie: !movie.runtime && previous?.movie.runtime ? { ...movie, runtime: previous.movie.runtime } : movie,
       action: signal === "watchlist" ? "save" : watchAction(signal), updatedAt };
     if (signal !== "watchlist") {
-      const watchedAt = log?.watchedAt ?? (log && log.reaction !== "skip" ? log.loggedAt : undefined);
-      const loggedAt = watchedAt ?? (isDiscoveryDay(date) ? new Date(date).toISOString() : updatedAt);
-      entry.watchLog = { reaction: signal, loggedAt, note: log?.note ?? "", ...(watchedAt ? { watchedAt } : {}) };
+      const importedAt = isDiscoveryDay(date) ? new Date(date).toISOString() : undefined;
+      if (importedAt) {
+        entry.watchLog = { reaction: signal, loggedAt: importedAt, watchedAt: importedAt, note: log?.note ?? "" };
+      } else if (signal === "loved") {
+        if (log) entry.watchLog = watchAction(log.reaction) === "love" ? log : { ...log, reaction: "loved" };
+      } else {
+        const watchedAt = log?.watchedAt ?? (log && log.reaction !== "skip" ? log.loggedAt : undefined);
+        entry.watchLog = { reaction: signal, loggedAt: watchedAt ?? updatedAt, note: log?.note ?? "", ...(watchedAt ? { watchedAt } : {}) };
+      }
     }
     updates.push(entry);
     entries.delete(key);

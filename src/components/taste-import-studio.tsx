@@ -164,7 +164,7 @@ export function TasteImportStudio({ catalog, storageScope, day, tmdbLookupAvaila
       const count = applyImportedTaste(items, storageScope, accountWatchedKeys);
       const entries = getTasteSnapshot(storageScope);
       const favorites = entries.filter(entry => entry.action === "love")
-        .sort((a, b) => Number(b.watchLog?.reaction === "loved") - Number(a.watchLog?.reaction === "loved"))
+        .sort((a, b) => Number(a.watchLog?.reaction === "liked") - Number(b.watchLog?.reaction === "liked"))
         .slice(0, 4).map(entry => entry.movie);
       setSuccess({ count, favorites, genres: tasteGenres(entries).map(genre => genre.name) });
     } catch {

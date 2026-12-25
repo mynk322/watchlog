@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { getTasteSnapshot, recordWatchLog } from "./discovery-store";
 import { STARTER_CATALOG } from "./starter-catalog";
 import { applyImportedTaste, CSV_ROW_LIMIT, matchTasteImport, parseTasteCsv, protectedWatchedKeys, type ImportRow } from "./taste-import";
+import { weekInFilm } from "./week-in-film";
 
 const [first, second, third] = STARTER_CATALOG;
 
@@ -148,5 +149,26 @@ describe("applyImportedTaste", () => {
     expect(setItem).not.toHaveBeenCalled();
     expect(applyImportedTaste([{ movie: first, signal: "liked" }, { movie: third, signal: "watchlist" }], "alice", keys)).toBe(2);
     expect(getTasteSnapshot("alice")).toMatchObject([{ movie: first, action: "love" }, { movie: third, action: "save" }]);
+  });
+
+  it("seeds undated favorites without creating watches in Week in Film", () => {
+    storage();
+    applyImportedTaste([{ movie: first, signal: "loved" }]);
+    expect(getTasteSnapshot()[0]).toEqual({ movie: first, action: "love", updatedAt: expect.any(String) });
+    expect(weekInFilm(getTasteSnapshot(), new Date().toISOString().slice(0, 10)).count).toBe(0);
+    const { entry } = recordWatchLog(first, "liked", "A real diary entry");
+    applyImportedTaste([{ movie: first, signal: "loved" }]);
+    expect(getTasteSnapshot()[0].watchLog).toEqual(entry.watchLog);
+  });
+
+  it("uses the CSV date for both diary timestamps rather than counting the import as a new watch", () => {
+    storage();
+    const { entry } = recordWatchLog(first, "liked", "Keep my note");
+    const csv = parseTasteCsv("Date Rated,Title,Year,Your Rating\n2017-01-05,Interstellar,2014,10");
+    applyImportedTaste(matchTasteImport(csv.rows, [first]).matched);
+    const date = "2017-01-05T00:00:00.000Z";
+    expect(getTasteSnapshot()[0].watchLog).toEqual({ reaction: "loved", note: entry.watchLog.note, loggedAt: date, watchedAt: date });
+    expect(weekInFilm(getTasteSnapshot(), "2017-01-06").count).toBe(1);
+    expect(weekInFilm(getTasteSnapshot(), new Date().toISOString().slice(0, 10)).count).toBe(0);
   });
 });
