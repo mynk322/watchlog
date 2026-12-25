@@ -132,3 +132,11 @@ export function movieNightCalendar(plan: TonightPlan, movie: DiscoveryMovie, app
     `URL:${appUrl}`, "BEGIN:VALARM", "TRIGGER:-PT30M", "ACTION:DISPLAY", `DESCRIPTION:${calendarText(`Movie night: ${movie.title}`)}`,
     "END:VALARM", "END:VEVENT", "END:VCALENDAR", ""].map(foldCalendarLine).join("\r\n");
 }
+
+export function downloadMovieNight(plan: TonightPlan, movie: DiscoveryMovie) {
+  const url = URL.createObjectURL(new Blob([movieNightCalendar(plan, movie, `${window.location.origin}/`)], { type: "text/calendar;charset=utf-8" }));
+  const link = document.createElement("a");
+  link.href = url; link.download = `watchlog-${movie.title.replace(/[^a-z0-9]+/gi, "-").slice(0, 60)}.ics`;
+  document.body.append(link); link.click(); link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}

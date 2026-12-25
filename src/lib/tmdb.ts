@@ -405,6 +405,25 @@ export function getDiscoveryCandidates() {
   return items;
 }
 
+const weeklyDrops = new Map<string, { until: number; items: Promise<(Omit<TmdbListItem, "mediaType"> & { mediaType: "MOVIE" })[]> }>();
+
+/** Digital releases in one country over the seven days ending on `day`, shared across callers for six hours. */
+export function getWeeklyDrops(country: string, day: string) {
+  const key = `${country}:${day}`;
+  const cached = weeklyDrops.get(key);
+  if (cached && cached.until > Date.now()) return cached.items;
+  const from = new Date(Date.parse(`${day}T00:00:00Z`) - 6 * 86_400_000).toISOString().slice(0, 10);
+  const items = tmdbFetch<{ results: RawSearchItem[] }>("/discover/movie", {
+    region: country, with_release_type: "4", "release_date.gte": from, "release_date.lte": day,
+    sort_by: "popularity.desc", include_adult: "false",
+  }).then(({ results }) => results.filter((row) => row.poster_path).slice(0, 10)
+    .map((row) => ({ ...normalizeItem(row, "movie"), mediaType: "MOVIE" as const })));
+  if (weeklyDrops.size >= 100) weeklyDrops.clear();
+  weeklyDrops.set(key, { items, until: Date.now() + 6 * 60 * 60 * 1000 });
+  items.catch(() => weeklyDrops.delete(key));
+  return items;
+}
+
 /**
  * TMDB's own "because you watched X" recommendations for a title (collaborative-filtered from TMDB
  * user behavior). Results are all the same media type as the seed. Returns [] on any failure so a

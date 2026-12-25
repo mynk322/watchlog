@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { ArrowRight, CalendarDays, Check, Clock3, Shuffle, X } from "lucide-react";
 import { movieKey, type DiscoveryMovie, type TasteEntry } from "@/lib/discovery-types";
-import { chooseTonight, getTonightPlan, getTonightServerSnapshot, loadTonightPollFilms, movieNightCalendar, nextMovieNight, refreshPlanningMovie, subscribeTonight, toLocalDateTime, tonightCandidates, writeTonightPlan, type DurationFilter } from "@/lib/tonight-plan";
+import { chooseTonight, downloadMovieNight, getTonightPlan, getTonightServerSnapshot, loadTonightPollFilms, nextMovieNight, refreshPlanningMovie, subscribeTonight, toLocalDateTime, tonightCandidates, writeTonightPlan, type DurationFilter } from "@/lib/tonight-plan";
 import type { WatchCountry } from "@/lib/watch-providers";
 import { CreateMovieNightPoll } from "./create-movie-night-poll";
 import { MovieArt } from "./movie-art";
@@ -76,11 +76,7 @@ export function TonightPlanner({ entries, catalog, storageScope, ready, onDetail
   function calendar() {
     if (!plan || !plannedMovie) return;
     try {
-      const url = URL.createObjectURL(new Blob([movieNightCalendar(plan, plannedMovie, `${window.location.origin}/`)], { type: "text/calendar;charset=utf-8" }));
-      const link = document.createElement("a");
-      link.href = url; link.download = `watchlog-${plannedMovie.title.replace(/[^a-z0-9]+/gi, "-").slice(0, 60)}.ics`;
-      document.body.append(link); link.click(); link.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      downloadMovieNight(plan, plannedMovie);
       setFeedback("Calendar file downloaded. Open it in your calendar to add the event and reminder.");
     } catch { setFeedback("Couldn’t create the calendar file. Please try again."); }
   }
