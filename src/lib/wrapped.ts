@@ -127,7 +127,13 @@ export function buildWrapped(entries: TasteEntry[], period: WrappedPeriod, direc
 export const wrappedPeriodLabel = (period: WrappedPeriod) => period === "all" ? "All-time"
   : new Date(`${period}-01T00:00:00Z`).toLocaleDateString("en", { month: "long", year: "numeric", timeZone: "UTC" });
 export const wrappedArchetype = (story: WrappedStory) => ARCHETYPES[story.genres[0]?.name] ?? "The Story Collector";
-export const wrappedHours = (story: WrappedStory) => story.timed ? `${Math.round(story.minutes / 60)}${story.timed < story.count ? "+" : ""}` : null;
+export function wrappedHours(story: WrappedStory) {
+  if (!story.timed) return null;
+  if (story.timed >= story.count) return `${Math.round(story.minutes / 60)}`;
+  // A partial total is a minimum, so it only rounds down.
+  const known = Math.floor(story.minutes / 60);
+  return known ? `${known}+` : null;
+}
 export function wrappedStats(story: WrappedStory) {
   const hours = wrappedHours(story);
   return [`${story.count} ${story.count === 1 ? "film" : "films"}`, hours && `${hours} ${hours === "1" ? "hour" : "hours"}`, `${story.loved} loved or liked`].filter(Boolean).join(" · ");

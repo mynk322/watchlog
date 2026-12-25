@@ -26,6 +26,12 @@ describe("cinema wrapped", () => {
     expect(wrappedMonths(entries, "2027-01-02")).toEqual(["2027-01", "2026-12", "2026-11"]);
   });
 
+  it("never rounds a partial runtime total up", () => {
+    const partial = (runtime: number) => buildWrapped([logged(1, "loved", "2026-12-01T00:00:00Z", { runtime }), logged(2, "loved", "2026-12-01T00:00:00Z", { runtime: null })], "all");
+    expect(wrappedStats(partial(90))).toBe("2 films · 1+ hours · 2 loved or liked");
+    expect(wrappedStats(partial(45))).toBe("2 films · 2 loved or liked");
+  });
+
   it("includes undated watched ratings all-time, without listing dislikes as standouts", () => {
     const story = buildWrapped(entries, "all");
     expect(story.count).toBe(5);
