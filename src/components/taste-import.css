@@ -1,0 +1,258 @@
+.taste-import-page {
+  max-width: 1080px;
+  margin: 0 auto;
+  padding: 42px clamp(14px, 4vw, 42px) 100px;
+}
+
+.taste-import-intro { margin-bottom: 26px; }
+.taste-import-intro .eyebrow svg { color: var(--accent); }
+.taste-import-intro h1 {
+  margin: 10px 0;
+  font-size: clamp(34px, 5vw, 60px);
+  font-weight: 650;
+  line-height: 1.04;
+  letter-spacing: -.045em;
+  max-width: 740px;
+}
+.taste-import-intro h1 em { color: var(--accent); font: italic 400 1em Georgia, serif; }
+.taste-import-intro > p:not(.eyebrow), .taste-import-panel p {
+  max-width: 58ch;
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.55;
+}
+.taste-import-intro .taste-import-privacy {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: fit-content;
+  margin-top: 17px;
+  padding: 7px 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  font-size: 12px;
+}
+.taste-import-privacy svg, .taste-import-page button svg { flex: none; }
+
+.taste-import-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  width: min(100%, 380px);
+  margin-bottom: 12px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.taste-import-tabs button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 44px;
+  padding: 6px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 650;
+}
+.taste-import-tabs button[aria-selected="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--foreground);
+}
+.taste-import-tabs button[aria-selected="true"] svg { color: var(--accent); }
+.taste-import-panel {
+  padding: clamp(12px, 3vw, 26px);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface);
+}
+.taste-import-panel-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-end;
+  gap: 12px 18px;
+  margin-bottom: 16px;
+}
+.taste-import-panel h2 { font-size: clamp(22px, 3vw, 30px); font-weight: 650; letter-spacing: -.03em; }
+.taste-import-search {
+  display: flex;
+  flex: 0 1 300px;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  max-width: 100%;
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  color: var(--muted);
+  background: var(--background);
+}
+.taste-import-search:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.taste-import-search input { width: 100%; min-width: 0; min-height: 44px; outline: none; color: var(--foreground); font-size: 16px; }
+.taste-import-search input:focus-visible { outline: none; }
+.taste-import-pick-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px;
+  margin-bottom: 16px;
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  background: var(--background);
+}
+.taste-import-progress, .taste-import-dots {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+}
+.taste-import-dots > span {
+  display: grid;
+  place-items: center;
+  width: 19px;
+  height: 19px;
+  border: 1px solid var(--border);
+  border-radius: 50%;
+}
+.taste-import-dots > span[data-picked="true"] { background: var(--accent); color: var(--cinema-dark); }
+.taste-import-page button:disabled { cursor: not-allowed; opacity: .55; }
+.taste-import-posters {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
+  gap: 16px clamp(8px, 1.6vw, 18px);
+}
+.taste-import-posters button { display: block; width: 100%; min-width: 0; border-radius: 9px; text-align: left; }
+.taste-import-poster {
+  display: block;
+  position: relative;
+  overflow: hidden;
+  aspect-ratio: 2 / 3;
+  border: 2px solid var(--border);
+  border-radius: 9px;
+  background: var(--surface-elevated);
+}
+.taste-import-poster img { width: 100%; height: 100%; object-fit: cover; }
+.taste-import-posters button:is(:hover, [aria-pressed="true"]) .taste-import-poster { border-color: var(--accent); }
+.taste-import-poster-check {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  color: white;
+  background: #17171bdb;
+}
+.taste-import-posters button[aria-pressed="true"] .taste-import-poster-check { color: var(--cinema-dark); background: var(--accent); }
+.taste-import-movie-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  margin: 6px 0 1px;
+  font-size: 12px;
+  font-weight: 650;
+  line-height: 1.25;
+}
+.taste-import-posters small { color: var(--muted); font-size: 11px; }
+.taste-import-load { margin-top: 18px; }
+
+.taste-import-drop {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+  padding: 24px 12px;
+  border: 1px dashed var(--accent);
+  border-radius: 12px;
+  background: var(--accent-soft);
+  text-align: center;
+  cursor: pointer;
+}
+.taste-import-drop svg { color: var(--accent); margin-bottom: 4px; }
+.taste-import-drop[data-dragging="true"], .taste-import-drop:focus-within { outline: 2px solid var(--accent); outline-offset: 3px; }
+.taste-import-drop[data-disabled="true"] { opacity: .65; cursor: not-allowed; }
+.taste-import-drop small { color: var(--muted); font-size: 12px; }
+.taste-import-files { display: grid; gap: 7px; margin-top: 12px; }
+.taste-import-files > li {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 11px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--background);
+}
+.taste-import-file-copy { min-width: 0; overflow-wrap: anywhere; }
+.taste-import-files .icon-button { min-width: 44px; min-height: 44px; }
+.taste-import-format {
+  display: inline-block;
+  margin: 3px 5px;
+  padding: 3px 6px;
+  border-radius: 5px;
+  background: var(--accent-soft);
+  font-size: 11px;
+}
+.taste-import-file-mode { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; font-size: 12px; }
+.taste-import-file-mode select {
+  min-height: 36px;
+  padding: 4px 7px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: var(--surface);
+  color: var(--foreground);
+}
+.taste-import-results { display: grid; justify-items: start; gap: 10px; margin-top: 18px; }
+.taste-import-results h3 { font-size: 18px; font-weight: 650; }
+.taste-import-counts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; width: min(100%, 480px); }
+.taste-import-counts > div {
+  display: flex;
+  flex-direction: column-reverse;
+  align-items: center;
+  min-width: 0;
+  padding: 7px 2px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--background);
+}
+.taste-import-counts dt { color: var(--muted); font-size: 11px; }
+.taste-import-counts dd { font-size: 19px; font-weight: 650; }
+.taste-import-unmatched { width: 100%; overflow-wrap: anywhere; }
+.taste-import-unmatched summary { cursor: pointer; width: fit-content; min-height: 36px; padding-top: 7px; font-size: 14px; font-weight: 650; }
+.taste-import-unmatched ul { margin-left: 21px; list-style: disc; color: var(--muted); font-size: 13px; }
+.taste-import-lookup { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.taste-import-lookup p { font-size: 12px; }
+.taste-import-panel .taste-import-notice { margin: 6px 0; }
+
+.taste-import-success { display: grid; justify-items: start; gap: 14px; }
+.taste-import-success-icon {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  color: var(--accent);
+  background: var(--accent-soft);
+  border-radius: 12px;
+}
+.taste-import-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
+@media (min-width: 680px) {
+  .taste-import-posters { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+}
+@media (max-width: 479px) {
+  .taste-import-page { padding-top: 26px; }
+  .taste-import-search { flex-basis: 100%; }
+  .taste-import-posters { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .taste-import-pick-bar .primary-button { padding-inline: 10px; }
+}

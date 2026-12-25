@@ -19,12 +19,15 @@ function clientIp(request: NextRequest): string {
 }
 
 export async function GET(request: NextRequest) {
+  const importLookup = request.nextUrl.searchParams.get("import") === "1";
+  const q = request.nextUrl.searchParams.get("q") ?? "";
+  if (importLookup && (!q.trim() || q.length > 300)) return Response.json({ error: "Invalid title query." }, { status: 400 });
   // Public: logged-out visitors can search too. When signed in we also annotate which results are
   // already in their collection; for a guest there's nothing to annotate (the browser ghost store
   // tracks that client-side instead).
-  const { userId } = await auth();
+  const { userId } = importLookup ? { userId: null } : await auth();
 
-  if (!userId) {
+  if (!userId && (!importLookup || process.env.DATABASE_URL)) {
     const { allowed } = await rateLimit(`search:${clientIp(request)}`, GUEST_SEARCH_LIMIT, GUEST_SEARCH_WINDOW_MS);
     if (!allowed) {
       return Response.json(
@@ -34,14 +37,17 @@ export async function GET(request: NextRequest) {
     }
   }
 
-  const q = request.nextUrl.searchParams.get("q") ?? "";
   if (!q.trim()) {
     return Response.json({ results: [] });
   }
 
   const year = parseYear(request.nextUrl.searchParams.get("year"));
 
-  const results = (await searchTitles(q, { year })).slice(0, 20);
+  const found = importLookup
+    ? await searchTitles(q, { year, cache: Boolean(process.env.DATABASE_URL) }).catch(() => null)
+    : await searchTitles(q, { year });
+  if (!found) return Response.json({ error: "Title lookup is unavailable." }, { status: 503 });
+  const results = found.slice(0, 20);
   if (results.length === 0) {
     return Response.json({ results: [] });
   }

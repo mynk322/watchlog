@@ -6,6 +6,7 @@ const isPublicRoute = createRouteMatcher([
   "/", // the home page is a public, browsable landing when logged out
   "/swipe",
   "/taste",
+  "/import",
   "/taste/blend",
   "/library",
   "/sign-in(.*)",
@@ -55,8 +56,9 @@ export default function proxy(req: NextRequest, event: NextFetchEvent) {
   if (authConfigured()) return authenticatedProxy(req, event);
   if (isPollRoute(req)) return NextResponse.next();
   // Configuration-free preview is discovery only, never account data or write APIs.
-  const publicPreview = ["/", "/swipe", "/taste", "/taste/blend", "/library", "/lists", "/icon", "/apple-icon", "/manifest.webmanifest", "/opengraph-image", "/share/preview", "/api/discovery/day", "/api/discovery/runtime"];
+  const publicPreview = ["/", "/swipe", "/taste", "/taste/blend", "/import", "/library", "/lists", "/icon", "/apple-icon", "/manifest.webmanifest", "/opengraph-image", "/share/preview", "/api/discovery/day", "/api/discovery/runtime"];
   if (publicPreview.includes(req.nextUrl.pathname) || req.nextUrl.pathname === "/api/discovery/providers" || req.nextUrl.pathname.startsWith("/lists/")) return NextResponse.next();
+  if (req.nextUrl.pathname === "/api/search" && req.nextUrl.searchParams.get("import") === "1" && process.env.TMDB_API_KEY) return NextResponse.next();
   if (req.nextUrl.pathname.startsWith("/api/")) return NextResponse.json({ error: "Account services are not configured in this preview." }, { status: 503 });
   return NextResponse.redirect(new URL("/?preview=account", req.url));
 }

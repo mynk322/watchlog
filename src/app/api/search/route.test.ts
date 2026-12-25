@@ -44,6 +44,29 @@ beforeEach(() => {
 });
 
 describe("GET /api/search", () => {
+  it("supports optional import lookup without an account or database", async () => {
+    vi.stubEnv("DATABASE_URL", undefined);
+    try {
+      const res = await GET(req("q=The+Dark+Knight&year=2008&import=1"));
+      await expect(res.json()).resolves.toMatchObject({ results: [{ tmdbId: 155, alreadyAdded: null }] });
+      expect(searchMock).toHaveBeenCalledWith("The Dark Knight", { year: 2008, cache: false });
+      expect(authMock).not.toHaveBeenCalled();
+      expect(rateLimitMock).not.toHaveBeenCalled();
+      expect(titleMock.findMany).not.toHaveBeenCalled();
+    } finally { vi.unstubAllEnvs(); }
+  });
+
+  it("stops import lookup at the guest limit or if upstream search throws", async () => {
+    vi.stubEnv("DATABASE_URL", "configured");
+    try {
+      rateLimitMock.mockResolvedValueOnce({ allowed: false, remaining: 0, resetAt: 0 });
+      expect((await GET(req("q=Batman&import=1"))).status).toBe(429);
+      expect(searchMock).not.toHaveBeenCalled();
+      searchMock.mockRejectedValueOnce(new Error("Upstream unavailable"));
+      expect((await GET(req("q=Batman&import=1"))).status).toBe(503);
+    } finally { vi.unstubAllEnvs(); }
+  });
+
   it("returns results for a logged-out visitor without touching the DB (alreadyAdded null)", async () => {
     authMock.mockResolvedValue({ userId: null });
     const res = await GET(req("q=batman"));

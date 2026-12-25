@@ -1,0 +1,129 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { getTasteSnapshot, recordWatchLog } from "./discovery-store";
+import { STARTER_CATALOG } from "./starter-catalog";
+import { applyImportedTaste, CSV_ROW_LIMIT, matchTasteImport, parseTasteCsv, type ImportRow } from "./taste-import";
+
+const [first, second, third] = STARTER_CATALOG;
+
+describe("parseTasteCsv", () => {
+  it("reads Letterboxd ratings, including BOM, RFC 4180 quoting and multiline fields", () => {
+    const csv = '\uFEFFDate,Name,Year,Letterboxd URI,Rating\r\n\r\n2020-01-02,"The Film, ""Again""\r\nPart 2",2018,https://boxd.it/a,4.5\r\n';
+    expect(parseTasteCsv(csv, "ratings.csv")).toEqual({
+      format: "letterboxd-ratings", malformedCount: 0, truncated: false,
+      rows: [{ title: 'The Film, "Again"\r\nPart 2', year: 2018, signal: "loved", date: "2020-01-02" }]
+    });
+  });
+
+  it("maps every Letterboxd star boundary", () => {
+    const ratings = [0.5, 1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5];
+    const results = parseTasteCsv("Name,Year,Rating\n" + ratings.map(rating => `Film,2000,${rating}`).join("\n"));
+    expect(results.rows.map(row => row.signal)).toEqual(["meh", "meh", "meh", "meh", "meh", "meh", "liked", "liked", "loved", "loved"]);
+  });
+
+  it("maps all IMDb ratings from a standard export header", () => {
+    const ratings = Array.from({ length: 10 }, (_, i) => i + 1);
+    const csv = "Const,Your Rating,Date Rated,Title,URL,Title Type,IMDb Rating,Runtime (mins),Year\n"
+      + ratings.map(rating => `tt1234567,${rating},2023-04-15,Film,https://imdb.com/title/tt1234567,Movie,7.4,110,2010`).join("\n");
+    const results = parseTasteCsv(csv);
+    expect(results.format).toBe("imdb-ratings");
+    expect(results.rows[0]).toEqual({ title: "Film", year: 2010, signal: "meh", date: "2023-04-15" });
+    expect(results.rows.map(row => row.signal)).toEqual(["meh", "meh", "meh", "meh", "meh", "meh", "liked", "liked", "loved", "loved"]);
+  });
+
+  it("distinguishes identical watched and watchlist headers by filename or explicit mode", () => {
+    const csv = "Date,Name,Year,Letterboxd URI\n2020-01-05,Film,2019,https://boxd.it/a";
+    expect(parseTasteCsv(csv, "watched.csv")).toMatchObject({ format: "watched", rows: [{ signal: "liked" }] });
+    expect(parseTasteCsv(csv, "my WATCHLIST.csv")).toMatchObject({ format: "watchlist", rows: [{ signal: "watchlist" }] });
+    expect(parseTasteCsv(csv, "watched.csv", "watchlist")).toMatchObject({ format: "watchlist", rows: [{ signal: "watchlist" }] });
+  });
+
+  it("counts malformed records, retaining safe rows and ignoring blank lines", () => {
+    const csv = 'Name,Year,Rating\n\nmissing,2004\n"" ,2005,4\nBad,not a year,4\nBad,1995,0x1\nBad,1995,4.6\nBad,1995,6\nBad,1995,\n"Broken"x,2004,4\nGood,,3.5\n"unterminated,2019,1';
+    expect(parseTasteCsv(csv)).toMatchObject({ malformedCount: 9, rows: [{ title: "Good", year: null, signal: "liked" }] });
+    expect(parseTasteCsv("Title,Year,Your Rating\nOut of range,1999,11\nNon-integer,1999,7.2")).toMatchObject({ malformedCount: 2, rows: [] });
+  });
+
+  it("reports empty and unsupported files without claiming to import anything", () => {
+    expect(parseTasteCsv("\uFEFF\r\n")).toMatchObject({ error: "The CSV is empty.", rows: [] });
+    expect(parseTasteCsv("Title,Year\nFilm,2018")).toMatchObject({ format: null, error: expect.any(String), rows: [] });
+    expect(parseTasteCsv("Name,Year,Rating")).toMatchObject({ format: "letterboxd-ratings", rows: [], truncated: false });
+  });
+
+  it("limits logical records, including malformed rows but not blank lines", () => {
+    const csv = "Name,Year\n" + "Film,2019\n\n".repeat(CSV_ROW_LIMIT - 1) + "bad row\n";
+    expect(parseTasteCsv(csv)).toMatchObject({ truncated: false, malformedCount: 1 });
+    const limited = parseTasteCsv(csv + "Another,2000\n".repeat(3));
+    expect(limited).toMatchObject({ truncated: true, malformedCount: 1 });
+    expect(limited.rows).toHaveLength(CSV_ROW_LIMIT - 1);
+  });
+});
+
+describe("matchTasteImport", () => {
+  it("normalizes titles, favors exact years, and recognizes single near-year and missing-year matches", () => {
+    const a = { ...first, title: "Amélie & Friends!", releaseYear: 2001 };
+    const b = { ...second, title: a.title, releaseYear: 2002 };
+    const c = { ...third, title: "A Different Film", releaseYear: 2010 };
+    const input: ImportRow[] = [
+      { title: "amelie and friends", year: 2001, signal: "loved" },
+      { title: "A Different Film", year: 2011, signal: "liked" },
+      { title: "A Different Film", year: null, signal: "meh" },
+      { title: a.title, year: null, signal: "liked" },
+      { title: c.title, year: 1980, signal: "watchlist" },
+    ];
+    expect(matchTasteImport(input, [a, b, c])).toMatchObject({
+      matched: [{ movie: a, signal: "loved" }, { movie: c, signal: "liked" }],
+      unmatched: input.slice(3), duplicateCount: 1,
+    });
+  });
+
+  it("keeps the strongest duplicate, then the latest dated tie, with honest unmatched counts", () => {
+    const input: ImportRow[] = [
+      { title: first.title, year: first.releaseYear, signal: "watchlist" },
+      { title: first.title.toUpperCase(), year: first.releaseYear, signal: "loved", date: "2021-01-01" },
+      { title: first.title, year: first.releaseYear, signal: "loved", date: "2022-01-01" },
+      { title: "Not in catalog", year: 2000, signal: "liked" },
+      { title: "Not in catalog", year: 2000, signal: "meh" },
+    ];
+    expect(matchTasteImport(input, [first])).toEqual({
+      matched: [{ movie: first, signal: "loved", date: "2022-01-01" }], unmatched: [input[3]], duplicateCount: 3,
+    });
+    expect(matchTasteImport([], [first])).toEqual({ matched: [], unmatched: [], duplicateCount: 0 });
+  });
+});
+
+describe("applyImportedTaste", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  function storage() {
+    const values = new Map<string, string>();
+    const setItem = vi.fn((key: string, value: string) => values.set(key, value));
+    vi.stubGlobal("localStorage", { getItem: (key: string) => values.get(key) ?? null, setItem });
+    vi.stubGlobal("window", new EventTarget());
+    return setItem;
+  }
+
+  it("writes in a single batch, preserving a watched entry and isolating scoped taste", () => {
+    const setItem = storage();
+    const { entry } = recordWatchLog(first, "loved", "My note", "alice");
+    setItem.mockClear();
+    expect(applyImportedTaste([
+      { movie: first, signal: "watchlist" }, { movie: second, signal: "meh" }, { movie: third, signal: "watchlist" }
+    ], "alice")).toBe(2);
+    expect(setItem).toHaveBeenCalledTimes(1);
+    expect(getTasteSnapshot("alice")).toMatchObject([
+      { movie: second, action: "seen", watchLog: { reaction: "meh" } }, { movie: third, action: "save" }, entry,
+    ]);
+    expect(getTasteSnapshot()).toEqual([]);
+  });
+
+  it("does not write an empty or redundant batch and surfaces storage failure", () => {
+    const setItem = storage();
+    expect(applyImportedTaste([])).toBe(0);
+    expect(setItem).not.toHaveBeenCalled();
+    applyImportedTaste([{ movie: first, signal: "watchlist" }]);
+    expect(applyImportedTaste([{ movie: first, signal: "watchlist" }])).toBe(0);
+    setItem.mockImplementationOnce(() => { throw new Error("Storage unavailable"); });
+    expect(() => applyImportedTaste([{ movie: second, signal: "liked" }])).toThrow("Storage unavailable");
+    expect(getTasteSnapshot()).toMatchObject([{ movie: first, action: "save" }]);
+  });
+});
