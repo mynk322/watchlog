@@ -1,13 +1,14 @@
 import type { Metadata } from "next";
 import { decodeCustomListToken, listSlug, resolveSharedListMovies } from "./custom-list-share";
 import { movieKey } from "./discovery-types";
+import { resultShareUrl, sharedResult } from "./roulette";
 import { movieShareUrl, sharedFilm, WATCHLOG_SHARE_URL } from "./share-links";
 import { STARTER_CATALOG } from "./starter-catalog";
 
 export const PREVIEW_SIZE = { width: 1200, height: 630 };
 
 export interface SharePreview {
-  kind: "home" | "taste" | "film" | "list";
+  kind: "home" | "taste" | "film" | "list" | "roulette";
   title: string;
   heading: string;
   description: string;
@@ -131,6 +132,37 @@ export function listPreview(token: string | null | undefined, slug?: string): Sh
     posterUrl: posterUrls[0] ?? null,
     posterUrls,
     filmCount: movies.length,
+  };
+}
+
+/** A shared wheel result, from public link fields and the bundled catalog only. */
+export function roulettePreview(params: Pick<URLSearchParams, "get">): SharePreview {
+  const shared = sharedResult(params);
+  const image = new URL("/roulette/opengraph-image", WATCHLOG_SHARE_URL);
+  if (!shared) return {
+    kind: "roulette",
+    title: "Movie night spin wheel · Watchlog",
+    heading: "Can’t agree? Spin for it.",
+    description: "Put 3 to 8 films on the wheel and let it break the tie. No signup needed.",
+    detail: "Spin wheel & tie-breaker for movie night.",
+    url: new URL("/roulette", WATCHLOG_SHARE_URL).toString(),
+    image: image.toString(),
+    posterUrl: null,
+  };
+  const known = STARTER_CATALOG.find(movie => movieKey(movie) === shared.pick.id);
+  const name = previewText(known?.title ?? shared.pick.title);
+  const url = resultShareUrl({ ...shared, pick: { ...shared.pick, title: known?.title ?? shared.pick.title } });
+  image.search = new URL(url).search;
+  const detail = `${shared.mode === "elimination" ? "Elimination Mode" : "One spin"} · ${shared.finalists} finalists`;
+  return {
+    kind: "roulette",
+    title: `Tonight’s pick: ${name} · Watchlog`,
+    heading: name,
+    description: `The movie night wheel picked ${name} (${detail}). Spin your own, no signup needed.`,
+    detail,
+    url,
+    image: image.toString(),
+    posterUrl: known?.posterUrl ?? null,
   };
 }
 

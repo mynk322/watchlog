@@ -97,8 +97,11 @@ function PreviewCard({ preview, poster, posters }: { preview: SharePreview; post
   const taste = preview.kind === "taste";
   const film = preview.kind === "film";
   const list = preview.kind === "list";
-  const badge = taste ? "A TASTE INVITE" : list ? "CURATED MOVIE LIST" : film ? "SHARED WITH YOU" : "FOLLOW YOUR TASTE";
-  const footerCta = taste
+  const roulette = preview.kind === "roulette";
+  const badge = roulette ? "MOVIE NIGHT WHEEL" : taste ? "A TASTE INVITE" : list ? "CURATED MOVIE LIST" : film ? "SHARED WITH YOU" : "FOLLOW YOUR TASTE";
+  const footerCta = roulette
+    ? "Spin your own wheel"
+    : taste
     ? "Compare your taste"
     : list
       ? "Swipe this list · Save to Watchlist"
@@ -117,6 +120,7 @@ function PreviewCard({ preview, poster, posters }: { preview: SharePreview; post
       <div style={{ display: "flex", flexDirection: "column", width: list ? 680 : 700, gap: 20 }}>
         {film && <span style={{ fontSize: 23, color: "#b8f2ce" }}>Worth watching together?</span>}
         {list && <span style={{ fontSize: 22, color: "#b8f2ce" }}>Shared custom list</span>}
+        {roulette && <span style={{ fontSize: 23, color: "#b8f2ce" }}>{preview.url.includes("?") ? "Tonight’s pick" : "Movie night, decided"}</span>}
         <div style={{ display: "flex", flexDirection: "column", fontSize: taste ? 66 : preview.heading.length > 36 ? 50 : 62, lineHeight: 1.06, fontWeight: 700, letterSpacing: -2, wordBreak: "break-word" }}>
           {taste ? ["Your taste.", "Their taste.", "Movie night, sorted."].map((line, index) => <div key={line} style={{ display: "flex", color: index === 2 ? "#b8f2ce" : "#f3f6ef" }}>{line}</div>) : preview.heading}
         </div>
@@ -124,7 +128,7 @@ function PreviewCard({ preview, poster, posters }: { preview: SharePreview; post
       </div>
       {list ? (
         <PosterCollage posters={posters} filmCount={preview.filmCount} />
-      ) : taste || !film ? <TasteTickets/> : poster ? (
+      ) : taste || !(film || roulette) ? <TasteTickets/> : poster ? (
         // Artwork is pre-fetched with a timeout; invalid bytes trigger the illustrated fallback.
         // eslint-disable-next-line @next/next/no-img-element
         <img src={poster} alt="" width={258} height={387} style={{ borderRadius: 15, objectFit: "cover", boxShadow: "0 16px 40px #0007" }}/>

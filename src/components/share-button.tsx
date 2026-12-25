@@ -9,6 +9,7 @@ interface ShareButtonProps {
   title: string;
   text?: string;
   className?: string;
+  label?: string;
   variant?: "default" | "pill";
 }
 
@@ -18,7 +19,7 @@ const VARIANT_CLASSES: Record<NonNullable<ShareButtonProps["variant"]>, string> 
   pill: "inline-flex items-center gap-1.5 rounded-full border border-white/30 bg-white/10 px-3 py-1.5 text-xs font-medium text-white backdrop-blur transition-colors hover:bg-white/20 cursor-pointer",
 };
 
-export function ShareButton({ url, title, text, className, variant = "default" }: ShareButtonProps) {
+export function ShareButton({ url, title, text, className, label = "Share", variant = "default" }: ShareButtonProps) {
   const [copied, setCopied] = useState(false);
 
   async function handleShare() {
@@ -47,7 +48,7 @@ export function ShareButton({ url, title, text, className, variant = "default" }
   return (
     <button type="button" onClick={handleShare} className={className ?? VARIANT_CLASSES[variant]}>
       {copied ? <Check size={iconSize} /> : <Share2 size={iconSize} />}
-      {copied ? "Copied" : "Share"}
+      {copied ? "Copied" : label}
     </button>
   );
 }
