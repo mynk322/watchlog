@@ -42,6 +42,15 @@ function watchedFilms(entries: TasteEntry[]) {
   });
 }
 
+/** A newer diary entry may lack a runtime that the replaced library or account copy knew. */
+export function withKnownRuntimes(entries: TasteEntry[], sources: TasteEntry[]) {
+  const runtimes = new Map(sources.flatMap(({ movie }) => movie.runtime && movie.runtime > 0 ? [[movieKey(movie), movie.runtime] as const] : []));
+  return entries.map(entry => {
+    const runtime = runtimes.get(movieKey(entry.movie));
+    return runtime && !(entry.movie.runtime && entry.movie.runtime > 0) ? { ...entry, movie: { ...entry.movie, runtime } } : entry;
+  });
+}
+
 /** A diary entry's choice dates from the first watch or log, so later note edits don't move it. */
 function choiceMonth(entry: TasteEntry) {
   const log = parseWatchLog(entry.watchLog);

@@ -6,7 +6,7 @@ import { ArrowUpRight, ChevronLeft, ChevronRight, Share2 } from "lucide-react";
 import { getTasteServerSnapshot, getTasteSnapshot, mergeTasteEntries, subscribeTaste } from "@/lib/discovery-store";
 import type { TasteEntry } from "@/lib/discovery-types";
 import { useDiscoveryDay } from "@/lib/use-discovery-day";
-import { buildWrapped, encodeWrappedToken, wrappedArchetype, wrappedDirectorLookups, wrappedHours, wrappedMonths, wrappedPeriodLabel, wrappedUrl, type WrappedDirectors, type WrappedStory } from "@/lib/wrapped";
+import { buildWrapped, encodeWrappedToken, wrappedArchetype, wrappedDirectorLookups, wrappedHours, wrappedMonths, wrappedPeriodLabel, wrappedUrl, withKnownRuntimes, type WrappedDirectors, type WrappedStory } from "@/lib/wrapped";
 import { MovieArt } from "./movie-art";
 import "./cinema-wrapped.css";
 
@@ -149,7 +149,7 @@ export function CinemaWrapped({ shared, brokenLink, initialDay, account, account
   const local = useSyncExternalStore(store.subscribe, store.snapshot, getTasteServerSnapshot);
   // Device history is unknown during server rendering; don't flash an empty story.
   const ready = useSyncExternalStore(subscribeNothing, () => true, () => false);
-  const entries = useMemo(() => mergeTasteEntries([], account, local), [account, local]);
+  const entries = useMemo(() => withKnownRuntimes(mergeTasteEntries([], account, local), account), [account, local]);
   const [view, setView] = useState<"month" | "all">("month");
   const [chosenMonth, setMonth] = useState("");
   const months = wrappedMonths(entries, day);

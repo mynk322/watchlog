@@ -8,7 +8,7 @@ import { parseTasteEntry } from "@/lib/discovery-validation";
 import type { TasteEntry } from "@/lib/discovery-types";
 import type { DirectorCreditDTO } from "@/lib/types";
 import { previewMetadata, wrappedPreview } from "@/lib/share-preview";
-import { decodeWrappedToken, type WrappedDirectors } from "@/lib/wrapped";
+import { decodeWrappedToken, withKnownRuntimes, type WrappedDirectors } from "@/lib/wrapped";
 
 export const dynamic = "force-dynamic";
 
@@ -42,7 +42,8 @@ export default async function WrappedPage({ searchParams }: Props) {
       }
       const library = titles.map(t => ({ ...t, releaseDate: t.releaseDate?.toISOString().slice(0, 10) ?? null, overview: t.overview ?? "", voteAverage: t.voteAverage ?? 0 }));
       const choices = signals.map(s => parseTasteEntry({ movie: s.movie, action: s.action, watchLog: s.watchLog, updatedAt: s.updatedAt.toISOString() })).filter((e): e is TasteEntry => e !== null);
-      account = mergeTasteEntries(libraryTasteEntries(library), choices, []);
+      const libraryEntries = libraryTasteEntries(library);
+      account = withKnownRuntimes(mergeTasteEntries(libraryEntries, choices, []), libraryEntries);
     } catch { unavailable = true; }
   }
   return <CinemaWrapped key={userId ?? "guest"} shared={shared} brokenLink={!!token && !shared} initialDay={discoveryDay().day} account={account} accountDirectors={directors} accountUnavailable={unavailable} storageScope={userId ?? undefined}/>;

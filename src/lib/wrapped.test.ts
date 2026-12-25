@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { DiscoveryMovie, TasteAction, TasteEntry, WatchReaction } from "./discovery-types";
+import { mergeTasteEntries } from "./discovery-store";
 import { previewMetadata, wrappedPreview } from "./share-preview";
-import { buildWrapped, decodeWrappedToken, encodeWrappedToken, MAX_WRAPPED_TOKEN_LENGTH, wrappedDirectorLookups, wrappedMonths, wrappedStats } from "./wrapped";
+import { buildWrapped, decodeWrappedToken, encodeWrappedToken, MAX_WRAPPED_TOKEN_LENGTH, wrappedDirectorLookups, withKnownRuntimes, wrappedMonths, wrappedStats } from "./wrapped";
 
 const movie = (tmdbId: number, extra: Partial<DiscoveryMovie> = {}): DiscoveryMovie => ({ tmdbId, mediaType: "MOVIE", title: `Film ${tmdbId}`, releaseYear: 2020, posterUrl: null, backdropUrl: null, overview: "", genres: ["Drama"], runtime: 120, voteAverage: 7, ...extra });
 const logged = (tmdbId: number, reaction: WatchReaction, date: string, extra?: Partial<DiscoveryMovie>): TasteEntry => ({ movie: movie(tmdbId, extra), action: reaction === "skip" ? "pass" : "love", updatedAt: date, watchLog: { reaction, note: "private note", loggedAt: date } });
@@ -69,6 +70,14 @@ describe("cinema wrapped", () => {
     const edited: TasteEntry = { ...logged(10, "loved", "2026-11-03T00:00:00Z"), updatedAt: "2026-12-03T00:00:00Z" };
     expect(buildWrapped([edited], "2026-12").swiped).toBe(0);
     expect(buildWrapped([edited], "2026-11").swiped).toBe(1);
+  });
+
+  it("keeps a library runtime when a diary entry replaces the film without one", () => {
+    const library = [rated(10, "seen")];
+    const diary = logged(10, "loved", "2026-12-01T00:00:00Z", { runtime: null });
+    const merged = withKnownRuntimes(mergeTasteEntries(library, [diary], []), library);
+    expect(buildWrapped(merged, "2026-12")).toMatchObject({ minutes: 120, timed: 1 });
+    expect(merged[0].watchLog).toEqual(diary.watchLog);
   });
 
   it("round-trips a link without notes and renders its own preview", () => {
