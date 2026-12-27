@@ -220,7 +220,7 @@ button, a { touch-action: manipulation; }
 .local-label { color: var(--muted); font-size: 11px; white-space: nowrap; }
 .icon-button { display: inline-flex; align-items: center; justify-content: center; min-width: 40px; height: 40px; border: 1px solid var(--border); border-radius: 50%; flex-shrink: 0; }
 .icon-button:hover { background: var(--surface-elevated); }
-.more-menu { position: absolute; top: 76px; right: max(20px,calc((100vw - 1260px)/2)); background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 10px; min-width: 250px; box-shadow: 0 12px 40px #0003; }
+.more-menu { position: absolute; top: 76px; right: max(20px,calc((100vw - 1260px)/2)); background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 10px; min-width: 250px; box-shadow: 0 12px 40px #0003; max-height: calc(100dvh - 88px); overflow-y: auto; overscroll-behavior: contain; }
 .more-menu a { display: flex; align-items: center; gap: 9px; padding: 12px; font-size: 13px; border-radius: 6px; }
 .more-menu a:hover { background: var(--surface-elevated); }
 .more-menu p { font-size: 12px; color: var(--muted); padding: 12px; max-width: 250px; }
@@ -493,7 +493,7 @@ button, a { touch-action: manipulation; }
   .header-actions { gap: 12px; }
   .header-actions .icon-button { border: none; min-width: 32px; width: 32px; }
   .header-actions>button:first-child { display: none; }
-  .more-menu { top: 58px; right: 16px; }
+  .more-menu { top: 58px; right: 16px; max-height: calc(100dvh - 138px - env(safe-area-inset-bottom)); }
   .bottom-nav { position: fixed; bottom: 0; left: 0; right: 0; z-index: 45; background: var(--background); border-top: 1px solid var(--border); display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); padding: 9px 6px max(9px,env(safe-area-inset-bottom)); }
   .bottom-nav a { min-height: 46px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; color: var(--muted); font-size: 9px; }
   .bottom-nav a[aria-current] { color: var(--accent); }
