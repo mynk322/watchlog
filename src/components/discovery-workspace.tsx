@@ -283,15 +283,16 @@ function DiscoveryWorkspaceContent({ initialView, catalog, library, signedIn, au
   }
 
   async function undoLast() {
-    if (busy) return;
+    if (busy) return false;
     const last = undo.at(-1);
-    if (!last) return;
+    if (!last) return false;
     try {
       setPending(signedIn);
-      if (signedIn && !(await syncChoice(last.movie,last.previous))) { notify("Couldn’t sync undo. Your current choice is unchanged; please retry."); return; }
+      if (signedIn && !(await syncChoice(last.movie,last.previous))) { notify("Couldn’t sync undo. Your current choice is unchanged; please retry."); return false; }
       restoreTaste(last.movie,last.previous,storageScope); setUndo(h => h.slice(0,-1)); notify(`Undid your last choice for ${last.movie.title}.`);
+      return true;
     }
-    catch { notify("Couldn’t undo. Please check your browser storage."); }
+    catch { notify("Couldn’t undo. Please check your browser storage."); return false; }
     finally { setPending(false); }
   }
 
@@ -368,6 +369,7 @@ function DiscoveryWorkspaceContent({ initialView, catalog, library, signedIn, au
   const localSearch = releasedCatalog.filter(m => [m.title,...m.genres,m.overview].join(" ").toLowerCase().includes(query.trim().toLowerCase()));
   const found = authEnabled ? [...new Map([...localSearch,...searchResults.filter(m => isReleasedDiscoveryTitle(m, rankingDay))].map(m => [movieKey(m),m])).values()] : localSearch;
   const reason = (movie: DiscoveryMovie) => loves.length ? recommendationReason(movie,entries) : "A handpicked place to start";
+  const latestUndo = undo.at(-1);
   function openSimilar(movie: DiscoveryMovie) {
     setSelected(null);
     setSimilarPath(path => [...path, movie]);
@@ -447,6 +449,7 @@ function DiscoveryWorkspaceContent({ initialView, catalog, library, signedIn, au
       seed={similarSeed} catalog={releasedCatalog} entries={dropEntries} busy={pending}
       onClose={() => setSimilarPath([])} onBack={similarPath.length > 1 ? () => setSimilarPath(path => path.slice(0, -1)) : undefined}
       onPivot={openSimilar} onDetails={setSelected} onSave={movie => action(movie, "save")}
+      canUndo={movie => !!latestUndo && movieKey(latestUndo.movie) === movieKey(movie) && saving === 0} onUndo={undoLast}
     />}
     {selected && <MovieDetailDialog key={movieKey(selected)} movie={selected} reason={reason(selected)} saved={saved.some(e => movieKey(e.movie) === movieKey(selected))} watchLog={entries.find(e => movieKey(e.movie) === movieKey(selected))?.watchLog} onLog={logWatch} onClose={() => setSelected(null)} onAction={action} onShare={share} onSimilar={initialView === "discover" ? openSimilar : undefined}/>}
     {sharingTaste && <TasteShareDialog movies={loves.map(entry => entry.movie)} genres={genres.map(genre => genre.name)} onClose={() => setSharingTaste(false)}/>}

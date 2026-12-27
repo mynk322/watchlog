@@ -8,15 +8,16 @@ import { MovieArt } from "./movie-art";
 import { TasteMatchNote } from "./taste-match-note";
 import "./similar-vibe-drawer.css";
 
-export function SimilarVibeDrawer({ seed, catalog, entries, busy, onClose, onBack, onPivot, onDetails, onSave }: {
+export function SimilarVibeDrawer({ seed, catalog, entries, busy, onClose, onBack, onPivot, onDetails, onSave, canUndo, onUndo }: {
   seed: DiscoveryMovie; catalog: DiscoveryMovie[]; entries: TasteEntry[]; busy: boolean;
   onClose: () => void; onBack?: () => void; onPivot: (movie: DiscoveryMovie) => void;
   onDetails: (movie: DiscoveryMovie) => void; onSave: (movie: DiscoveryMovie) => Promise<boolean>;
+  canUndo: (movie: DiscoveryMovie) => boolean; onUndo: () => Promise<boolean>;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const seedKey = movieKey(seed);
-  const [feedback, setFeedback] = useState<{ seedKey: string; key: string; saved: boolean }>();
+  const [feedback, setFeedback] = useState<{ seedKey: string; key: string; saved: boolean; undoFailed?: boolean }>();
   const matches = useMemo(() => findSimilarVibeMovies(seed, catalog, entries), [seed, catalog, entries]);
   useEffect(() => {
     const el = dialog.current;
@@ -45,6 +46,7 @@ export function SimilarVibeDrawer({ seed, catalog, entries, busy, onClose, onBac
           const choice = entries.find(entry => movieKey(entry.movie) === key)?.action;
           const saved = choice === "save";
           const watched = choice === "seen" || choice === "love";
+          const result = feedback?.seedKey === seedKey && feedback.key === key ? feedback : undefined;
           return <li className="vibe-match" key={key}>
             <div className="vibe-poster"><MovieArt movie={movie}/></div>
             <div className="vibe-match-copy">
@@ -57,7 +59,15 @@ export function SimilarVibeDrawer({ seed, catalog, entries, busy, onClose, onBac
                   {saved || watched ? <Check size={14}/> : <Bookmark size={14}/>} {saved ? "Saved" : watched ? "Watched" : "Save"}
                 </button>
               </div>
-              <p className="vibe-save-status" role="status">{feedback?.seedKey === seedKey && feedback.key === key ? (feedback.saved ? "Added to your watchlist." : "Couldn’t save. Please try again.") : ""}</p>
+              <div className="vibe-save-status">
+                <p role="status">{result && (result.saved
+                  ? saved && (result.undoFailed ? "Couldn’t undo. Please try again." : "Added to your watchlist.")
+                  : "Couldn’t save. Please try again.")}</p>
+                {result?.saved && saved && canUndo(movie) && <button disabled={busy} onClick={async () => {
+                  const undone = await onUndo();
+                  setFeedback(current => current === result ? (undone ? undefined : { ...result, undoFailed: true }) : current);
+                }}>Undo</button>}
+              </div>
             </div>
           </li>;
         })}
