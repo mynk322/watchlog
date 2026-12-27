@@ -4,7 +4,7 @@ import { WATCHLOG_SHARE_URL } from "./share-links";
 import { movieShareUrl } from "./share-links";
 import type { WeekInFilm } from "./week-in-film";
 
-function poster(url: string | null): Promise<HTMLImageElement | null> {
+export function poster(url: string | null): Promise<HTMLImageElement | null> {
   if (!url) return Promise.resolve(null);
   return new Promise(resolve => {
     const image = new Image();
