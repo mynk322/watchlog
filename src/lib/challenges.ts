@@ -162,6 +162,24 @@ export function boardProgress(board: ChallengeBoard, films: ChallengeFilm[]): Bo
   return { board, films: placed, filled: owner.size, lines, toNextLine: open.length ? Math.min(...open) : 0 };
 }
 
+/** Films that would stamp an open square, rather than be taken by another square, once watched on `day`. */
+export function squareIdeas(board: ChallengeBoard, films: ChallengeFilm[], squareId: string, movies: DiscoveryMovie[], day: string, limit = 3): DiscoveryMovie[] {
+  const index = board.squares.findIndex(item => item.id === squareId);
+  const watched = new Set(films.map(film => movieKey(film.movie)));
+  const watchedAt = Date.parse(`${day.slice(0, 10)}T23:59:59.999Z`);
+  const ideas: DiscoveryMovie[] = [];
+  for (const movie of movies) {
+    if (ideas.length === limit) break;
+    if (index < 0 || watched.has(movieKey(movie))) continue;
+    // Assume no more than the square asks for, so a loved or note square elsewhere doesn't claim the film.
+    const film = [[false, false], [true, false], [false, true]]
+      .map(([loved, note]) => ({ movie, loved, note, watchedAt }))
+      .find(board.squares[index].matches);
+    if (film && boardProgress(board, [...films, film]).films[index]) ideas.push(movie);
+  }
+  return ideas;
+}
+
 export interface ChallengeBadge { id: string; label: string; goal: string; earned: boolean }
 
 /** Derived from the library and diary on every visit, including past months and seasons. */

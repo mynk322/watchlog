@@ -3,7 +3,7 @@
 import { useSearchParams } from "next/navigation";
 import { useMemo, useState } from "react";
 import { Award, Check, Lock, Share2 } from "lucide-react";
-import { boardProgress, challengeBadges, challengeBoards, challengeFilms } from "@/lib/challenges";
+import { boardProgress, challengeBadges, challengeBoards, challengeFilms, squareIdeas } from "@/lib/challenges";
 import { isReleasedDiscoveryFilm } from "@/lib/discovery-filters";
 import { movieKey, type DiscoveryMovie, type TasteEntry } from "@/lib/discovery-types";
 import { MovieArt } from "./movie-art";
@@ -19,7 +19,7 @@ export function CinephileChallenges({ entries, suggestions, day, onDetails }: { 
   const progress = results.find(result => result.board.id === boardParam) ?? results[0];
   const { board, filled, lines, toNextLine } = progress;
   const open = board.squares.find((square, index) => square.id === picked && !progress.films[index]);
-  const ideas = open ? suggestions.filter(movie => isReleasedDiscoveryFilm(movie, day) && open.matches({ movie, loved: true, note: true, watchedAt: null })).slice(0, 3) : [];
+  const ideas = open ? squareIdeas(board, films, open.id, suggestions.filter(movie => isReleasedDiscoveryFilm(movie, day)), day) : [];
   const inLine = new Set(lines.flat());
 
   return <div className="challenges">
@@ -37,7 +37,7 @@ export function CinephileChallenges({ entries, suggestions, day, onDetails }: { 
             : <button className="bingo-square" aria-pressed={square.id === open?.id} onClick={() => setPicked(square.id)} aria-label={`${square.label}: open square, show ideas`}><span className="bingo-label">{square.label}</span></button>}</li>;
         })}</ol>
         <p className="challenge-hint">One film stamps one square per board. Tap an open square for ideas.</p>
-        {open && <div className="bingo-ideas" aria-live="polite"><h3>Ideas for “{open.label}”</h3>{ideas.length ? <ul>{ideas.map(movie => <li key={movieKey(movie)}><button onClick={() => onDetails(movie)}><span><MovieArt movie={movie}/></span><strong>{movie.title}</strong><small>{movie.releaseYear}</small></button></li>)}</ul> : <p>No ready suggestion here. Any film that fits will stamp it.</p>}</div>}
+        {open && <div className="bingo-ideas" aria-live="polite"><h3>Ideas for “{open.label}”</h3>{ideas.length ? <ul>{ideas.map(movie => <li key={movieKey(movie)}><button onClick={() => onDetails(movie)}><span><MovieArt movie={movie}/></span><strong>{movie.title}</strong><small>{movie.releaseYear}</small></button></li>)}</ul> : <p>No ready suggestion for this square right now.</p>}</div>}
       </section>
       <section className="challenge-badges" aria-labelledby="badges-title">
         <p className="eyebrow">{badges.filter(badge => badge.earned).length} of {badges.length} earned</p>

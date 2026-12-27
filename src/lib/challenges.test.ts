@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { boardProgress, challengeBadges, challengeBoards, challengeFilms, type ChallengeBoard } from "./challenges";
+import { boardProgress, challengeBadges, challengeBoards, challengeFilms, squareIdeas, type ChallengeBoard } from "./challenges";
 import type { TasteEntry, WatchReaction } from "./discovery-types";
 import { watchAction } from "./watch-log";
 
@@ -77,6 +77,26 @@ describe("boardProgress", () => {
     edited.watchLog!.watchedAt = edited.watchLog!.loggedAt;
     edited.watchLog!.loggedAt = "2026-12-10T00:00:00.000Z";
     expect(boardProgress(board("seasonal"), challengeFilms([edited])).filled).toBe(0);
+  });
+});
+
+describe("squareIdeas", () => {
+  const movie = (...genres: string[]) => entry(genres).movie;
+  it("skips films an earlier open square would take", () => {
+    const both = movie("Action", "Science Fiction");
+    const sciFi = movie("Science Fiction");
+    expect(squareIdeas(board("passport"), [], "genre-Science Fiction", [both, sciFi], "2026-12-20")).toEqual([sciFi]);
+  });
+  it("offers a multi-genre film once the earlier square is stamped", () => {
+    const films = challengeFilms([entry(["Action"])]);
+    const both = movie("Action", "Science Fiction");
+    const ideas = squareIdeas(board("passport"), films, "genre-Science Fiction", [films[0].movie, both], "2026-12-20");
+    expect(ideas).toEqual([both]);
+    expect(boardProgress(board("passport"), [...films, ...challengeFilms([{ movie: both, action: "seen", updatedAt: "2026-12-20T00:00:00.000Z" }])]).films[6]?.movie).toBe(both);
+  });
+  it("suggests for loved squares on dated boards and caps the list", () => {
+    const movies = Array.from({ length: 5 }, () => movie("Western"));
+    expect(squareIdeas(board("seasonal"), [], "loved", movies, "2026-12-20")).toEqual(movies.slice(0, 3));
   });
 });
 
