@@ -26,10 +26,12 @@ import { filmForWatchlist, watchlistMovieWithKnownRuntime } from "@/lib/tonight-
 import { TasteDiary } from "./taste-diary";
 import { diaryEntries } from "@/lib/watch-log";
 import { decodeCustomListToken, listSlug, resolveSharedListMovies } from "@/lib/custom-list-share";
+import { CinephileChallenges } from "./cinephile-challenges";
 import "./taste-diary.css";
+import "./cinephile-challenges.css";
 import "./custom-lists.css";
 
-export type DiscoveryView = "discover" | "swipe" | "library" | "taste";
+export type DiscoveryView = "discover" | "swipe" | "library" | "taste" | "challenges";
 interface Props { initialView: DiscoveryView; catalog: DiscoveryMovie[]; library: DiscoveryLibraryItem[]; signedIn: boolean; authEnabled: boolean; live: boolean; libraryUnavailable: boolean; storageScope?: string; initialTaste: TasteEntry[]; sharedMovie?: DiscoveryMovie | null; rankingDay: string; pollsEnabled: boolean }
 interface UndoAction { movie: DiscoveryMovie; previous?: TasteEntry }
 const EMPTY_CATALOG: DiscoveryMovie[] = [];
@@ -403,6 +405,7 @@ function DiscoveryWorkspaceContent({ initialView, catalog, library, signedIn, au
     {initialView === "library" && <>
       <div className="page-heading"><div><p className="eyebrow">Your own little cinema</p><h1>Good films. <em>Kept close.</em></h1><p>For a quiet Tuesday. For a big night in. For you.</p></div><Link href="/#find-film" className="secondary-button"><Plus size={17}/>Find a film</Link></div>
       <div className="library-lists-banner"><span>Curate themed movie lists (e.g. “Date Night”) and share them with one link.</span><Link href="/lists">My custom lists <ArrowRight size={15}/></Link></div>
+      <div className="library-lists-banner"><span>Turn your watches into bingo lines and badges.</span><Link href="/challenges">Watch challenges <ArrowRight size={15}/></Link></div>
       {!signedIn && <div className="device-notice"><Bookmark size={17}/><p>Saved on this device.{authEnabled ? <> <Link href="/sign-up">Create a free account</Link> to sync your collection.</> : " Your collection stays in this browser."}</p></div>}
       {signedIn && <div className="device-notice"><Bookmark size={17}/><p>Your discovery collection syncs with your account. Historical ratings and progress stay untouched.</p><button className="text-link" disabled={busy} onClick={syncDeviceChoices}>{pending ? "Syncing…" : "Sync device choices"}</button></div>}
       {libraryTab === "Watchlist" && <TonightPlanner entries={mergeTasteEntries(serverEntries,accountTaste,local)} catalog={catalog} storageScope={storageScope} ready={!libraryUnavailable} onDetails={setSelected} pollsEnabled={pollsEnabled} country={streaming.country}/>}
@@ -413,6 +416,7 @@ function DiscoveryWorkspaceContent({ initialView, catalog, library, signedIn, au
       {signedIn && <div className="legacy-links"><Link href="/history">Full library with ratings & series progress <ArrowUpRight size={15}/></Link><Link href="/movie-nights">Plan a movie night <ArrowUpRight size={15}/></Link></div>}
       </>}
     </>}
+    {initialView === "challenges" && <CinephileChallenges entries={entries} suggestions={allRanked} day={rankingDay} onDetails={setSelected}/>}
     {initialView === "taste" && <>
       <Link className="diary-return" href="/library?tab=diary"><span>Your recent watches, ready for their weekly premiere.</span><strong>Your Week in Film →</strong></Link>
       <div className="page-heading"><div><p className="eyebrow">Nobody watches quite like you</p><h1>Your taste. <em>In focus.</em></h1><p>A portrait of what moves you, one film at a time.</p></div><button className="secondary-button" onClick={() => share()}><Share2 size={17}/>Share my taste</button></div>
