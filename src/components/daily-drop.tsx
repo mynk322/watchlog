@@ -5,12 +5,14 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { ArrowRight, Bookmark, Check, Heart, Sparkles } from "lucide-react";
 import { createDailyDrop, dropStreak, ensureDailyDrop, getDailyDrop, getDailyDropServer, isDailyPickEligible, subscribeDailyDrop, tasteMilestone } from "@/lib/daily-drop";
 import { movieKey, type DiscoveryMovie, type TasteEntry } from "@/lib/discovery-types";
+import { buildTasteMatch } from "@/lib/taste-match";
 import { MovieArt } from "./movie-art";
+import { TasteMatchNote } from "./taste-match-note";
 import "./daily-drop.css";
 
-export function DailyDrop({ day, confirmed, ranked, catalog, entries, storageScope, ready, busy, hasShelf = true, onDetails, onSave }: {
+export function DailyDrop({ day, confirmed, ranked, catalog, entries, storageScope, ready, busy, hasShelf = true, onDetails, onSave, onSimilar }: {
   day: string; confirmed: boolean; ranked: DiscoveryMovie[]; catalog: DiscoveryMovie[]; entries: TasteEntry[]; storageScope?: string; ready: boolean; busy: boolean; hasShelf?: boolean;
-  onDetails: (movie: DiscoveryMovie) => void; onSave: (movie: DiscoveryMovie) => void;
+  onDetails: (movie: DiscoveryMovie) => void; onSave: (movie: DiscoveryMovie) => void; onSimilar: (movie: DiscoveryMovie) => void;
 }) {
   const store = useMemo(() => ({ subscribe: (callback: () => void) => subscribeDailyDrop(callback, storageScope), snapshot: () => getDailyDrop(storageScope) }), [storageScope]);
   const stored = useSyncExternalStore(store.subscribe, store.snapshot, getDailyDropServer);
@@ -55,9 +57,13 @@ export function DailyDrop({ day, confirmed, ranked, catalog, entries, storageSco
           </button>
           <button className="drop-title" onClick={() => onDetails(movie)}>{movie.title}</button>
           <p className="drop-meta">{movie.releaseYear ?? (movie.mediaType === "TV" ? "Series" : "Film")}</p>
-          <button className={`drop-save${label ? " drop-chosen" : ""}`} disabled={busy || !!label} onClick={() => onSave(movie)} aria-label={label ? `${movie.title}: ${label}` : `Save daily pick ${movie.title}`}>
-            {label ? <Check size={14}/> : <Bookmark size={14}/>}<span>{label ?? "Save"}</span>
-          </button>
+          <TasteMatchNote {...buildTasteMatch(movie, entries)}/>
+          <div className="drop-actions">
+            <button className={`drop-save${label ? " drop-chosen" : ""}`} disabled={busy || !!label} onClick={() => onSave(movie)} aria-label={label ? `${movie.title}: ${label}` : `Save daily pick ${movie.title}`}>
+              {label ? <Check size={14}/> : <Bookmark size={14}/>}<span>{label ?? "Save"}</span>
+            </button>
+            <button className="similar-trigger" aria-label={`More like this: ${movie.title}`} onClick={() => onSimilar(movie)}>More like this</button>
+          </div>
         </article>;
       })}
     </div>
