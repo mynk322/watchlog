@@ -105,6 +105,12 @@ describe("tonight's lock", () => {
     expect(ics).toContain("mode=elimination&n=5");
   });
 
+  it("offers a watch link only for catalog ids, using the TV path for series", () => {
+    const calendar = (id: string) => lockCalendar({ ...lock, pick: { ...film, id } }).replace(/\r\n /g, "");
+    expect(calendar("1396:TV")).toContain("themoviedb.org/tv/1396/watch");
+    expect(calendar("custom:home video")).not.toContain("Where to watch");
+  });
+
   it("expires at the end of the local day", () => {
     const start = new Date(2026, 11, 20, 19, 30).toISOString();
     expect(isTonight(start, new Date(2026, 11, 20, 23, 59))).toBe(true);

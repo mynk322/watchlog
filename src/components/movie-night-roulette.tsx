@@ -9,6 +9,7 @@ import {
   isTonight, lockCalendar, resultShareUrl, tonightStart, watchlistEntries, ROULETTE_LIMIT, ROULETTE_MIN, ROULETTE_TITLE_LIMIT,
   type RouletteEntry, type RouletteLock, type RouletteResult, type RouletteState,
 } from "@/lib/roulette";
+import { movieNightFilename } from "@/lib/movie-night-calendar";
 import { getGhostServerSnapshot, getGhostSnapshot, subscribeGhost } from "@/lib/ghost-watchlist";
 import { PendingLink as Link } from "./pending-link";
 import { ShareButton } from "./share-button";
@@ -56,7 +57,7 @@ function downloadReminder(lock: RouletteLock) {
   const url = URL.createObjectURL(new Blob([calendar], { type: "text/calendar;charset=utf-8" }));
   const link = document.createElement("a");
   link.href = url;
-  link.download = `watchlog-${lock.pick.title.replace(/[^a-z0-9]+/gi, "-").slice(0, 60)}.ics`;
+  link.download = movieNightFilename(lock.pick.title);
   document.body.append(link); link.click(); link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
