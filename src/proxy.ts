@@ -9,6 +9,7 @@ const isPublicRoute = createRouteMatcher([
   "/import",
   "/taste/blend",
   "/library",
+  "/wrapped",
   "/bracket",
   "/sign-in(.*)",
   "/sign-up(.*)",
@@ -38,6 +39,7 @@ const isPublicRoute = createRouteMatcher([
   "/api/discovery/providers",
   "/api/discovery/runtime",
   "/api/discovery/day",
+  "/api/discovery/directors",
   "/api/discovery/details",
 ]);
 
@@ -58,7 +60,7 @@ export default function proxy(req: NextRequest, event: NextFetchEvent) {
   if (authConfigured()) return authenticatedProxy(req, event);
   if (isPollRoute(req)) return NextResponse.next();
   // Configuration-free preview is discovery only, never account data or write APIs.
-  const publicPreview = ["/", "/swipe", "/taste", "/taste/blend", "/import", "/library", "/bracket", "/lists", "/icon", "/apple-icon", "/manifest.webmanifest", "/opengraph-image", "/share/preview", "/api/discovery/day", "/api/discovery/runtime", "/api/discovery/details"];
+  const publicPreview = ["/", "/swipe", "/taste", "/taste/blend", "/import", "/library", "/wrapped", "/bracket", "/lists", "/icon", "/apple-icon", "/manifest.webmanifest", "/opengraph-image", "/share/preview", "/api/discovery/day", "/api/discovery/runtime", "/api/discovery/details", "/api/discovery/directors"];
   if (publicPreview.includes(req.nextUrl.pathname) || req.nextUrl.pathname === "/api/discovery/providers" || req.nextUrl.pathname.startsWith("/lists/") ||
     /^\/t\/tmdb-(movie|tv)-\d+(\/opengraph-image)?$/.test(req.nextUrl.pathname)) return NextResponse.next();
   if (req.nextUrl.pathname === "/api/search" && req.nextUrl.searchParams.get("import") === "1" && process.env.TMDB_API_KEY) return NextResponse.next();
