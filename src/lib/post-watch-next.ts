@@ -15,7 +15,7 @@ export function buildPostWatchNextUp({ watched, reaction, catalog, entries, day,
   const watchedKey = movieKey(watched);
   const updatedEntries = [
     ...entries.filter(entry => movieKey(entry.movie) !== watchedKey),
-    { movie: watched, action: watchAction(reaction), updatedAt: day },
+    { movie: watched, action: watchAction(reaction), updatedAt: day, watchLog: { reaction, note: "", loggedAt: day } },
   ];
   const excluded = new Set(updatedEntries.map(entry => movieKey(entry.movie)));
   const ranked = rankDiscoveryPicks(catalog, updatedEntries, "For you", day, false)

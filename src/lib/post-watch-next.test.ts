@@ -17,7 +17,8 @@ describe("buildPostWatchNextUp", () => {
   it.each(["loved", "liked"] as const)("prioritizes shared genres for %s in taste-ranked order", reaction => {
     const entries = [entry(watched, "save"), entry(film(6, ["Comedy"]), "love")];
     const catalog = [different, ...same];
-    const rank = rankDiscoveryPicks(catalog, [entries[1], entry(watched, "love")], "For you", day);
+    const rated = { ...entry(watched, "love"), watchLog: { reaction, note: "", loggedAt: day } };
+    const rank = rankDiscoveryPicks(catalog, [entries[1], rated], "For you", day);
     const result = buildPostWatchNextUp({ watched, reaction, catalog, entries, day });
     expect(result.heading).toContain(`${reaction} ${watched.title}`);
     expect(result.items.map(item => item.movie)).toEqual(rank.filter(movie => same.includes(movie)));

@@ -16,6 +16,8 @@ import { AddToWatchlistButton } from "@/components/add-to-watchlist-button";
 import { FavoriteButton } from "@/components/favorite-button";
 import { AddToListMenu } from "@/components/add-to-list-menu";
 import { RecommendButton } from "@/components/recommend-button";
+import { PlanMovieNightButton } from "@/components/plan-movie-night-button";
+import { authConfigured } from "@/lib/app-mode";
 import { getReviewsForTitle } from "@/lib/reviews";
 import { getPublicTitleReviews } from "@/lib/public-title";
 import { isFavorited } from "@/lib/favorites";
@@ -25,6 +27,8 @@ import { resolveBaseTitle } from "@/lib/title-page";
 import type { CastMemberDTO, DirectorCreditDTO } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
+
+const resolveTitle = (id: string) => resolveBaseTitle(id, { database: !!process.env.DATABASE_URL, tmdb: !!process.env.TMDB_API_KEY });
 
 /** The current user's own row for this title, if they've added it — source of their rating/status. */
 async function getViewerTitle(tmdbId: number, mediaType: "MOVIE" | "TV", userId: string) {
@@ -39,7 +43,7 @@ export async function generateMetadata({
   params: Promise<{ id: string }>;
 }): Promise<Metadata> {
   const { id } = await params;
-  const title = await resolveBaseTitle(id);
+  const title = await resolveTitle(id);
   if (!title) return {};
   return {
     title: `${title.title} — Watchlog`,
@@ -49,7 +53,8 @@ export async function generateMetadata({
 
 export default async function TitlePage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const [title, { userId }] = await Promise.all([resolveBaseTitle(id), auth()]);
+  const accounts = authConfigured();
+  const [title, { userId }] = await Promise.all([resolveTitle(id), accounts && process.env.DATABASE_URL ? auth() : { userId: null }]);
   if (!title) notFound();
 
   const viewerTitle = userId ? await getViewerTitle(title.tmdbId, title.mediaType, userId) : null;
@@ -115,7 +120,7 @@ export default async function TitlePage({ params }: { params: Promise<{ id: stri
             </a>
             {/* Signed-out visitors add to a local (browser) list; signed-in visitors who haven't
                 already added this title get a real add. Owners manage it from their own grids. */}
-            {!viewerTitle && (
+            {accounts && !viewerTitle && (
               <AddToWatchlistButton
                 tmdbId={title.tmdbId}
                 mediaType={title.mediaType}
@@ -140,6 +145,8 @@ export default async function TitlePage({ params }: { params: Promise<{ id: stri
               }
             />
           </div>
+          {title.mediaType === "MOVIE" && <PlanMovieNightButton title={title.title} tmdbId={title.tmdbId} mediaType={title.mediaType}
+            runtime={title.runtime} watchUrl={href} sharePath={`/t/${title.id}`}/>}
         </div>
       </div>
 
@@ -150,7 +157,7 @@ export default async function TitlePage({ params }: { params: Promise<{ id: stri
         />
       </div>
 
-      <div className="px-4 pb-16 sm:px-8">
+      {accounts && process.env.DATABASE_URL && <div className="px-4 pb-16 sm:px-8">
         {userId ? (
           <ReviewSection
             tmdbId={title.tmdbId}
@@ -161,7 +168,7 @@ export default async function TitlePage({ params }: { params: Promise<{ id: stri
         ) : (
           <PublicReviews tmdbId={title.tmdbId} mediaType={title.mediaType} titleName={title.title} />
         )}
-      </div>
+      </div>}
     </div>
   );
 }
