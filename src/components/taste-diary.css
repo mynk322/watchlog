@@ -18,7 +18,9 @@
 .taste-diary { margin-top: 30px; max-width: 800px; }
 .taste-diary .section-title { align-items: flex-start; flex-wrap: wrap; gap: 16px; }
 .diary-intro, .diary-month > p:not(.eyebrow) { font-size: 13px; line-height: 1.7; color: var(--muted); }
-.diary-intro { margin-bottom: 24px; }
+.diary-intro { margin-bottom: 12px; }
+.diary-watch-streak { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; width: fit-content; margin-bottom: 24px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--muted); font-size: 12px; line-height: 1.5; }
+.diary-watch-streak strong { color: var(--foreground); font-weight: 600; }
 .diary-month { border: 1px solid var(--border); border-radius: 20px; padding: 24px; }
 .diary-month h3 { font-size: 22px; font-weight: 600; margin: 6px 0 8px; letter-spacing: -.5px; }
 .diary-genres { list-style: none; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; margin: 24px 0; }
@@ -48,7 +50,7 @@
 .week-in-film h3 em { font-family: Georgia, serif; font-weight: 400; }
 .week-archetype { font-size: clamp(21px, 4vw, 28px); font-weight: 600; color: #ff9980; }
 .week-reason { margin-top: 8px; font-size: 13px; line-height: 1.7; color: #b7c0bf; max-width: 440px; }
-.week-numbers { display: grid; grid-template-columns: 1fr 2fr; gap: 20px; border-top: 1px solid #384445; padding-top: 20px; margin: 24px 0; align-items: center; }
+.week-numbers { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; border-top: 1px solid #384445; padding-top: 20px; margin: 24px 0; align-items: start; }
 .week-numbers > div { display: grid; gap: 5px; }
 .week-numbers strong { font-size: 15px; font-weight: 600; }
 .week-numbers > div:first-child strong { color: #ff9980; font-size: 36px; line-height: 1; }
@@ -65,6 +67,8 @@
 .week-footnote { margin-top: 14px; color: #a6afaf; font-size: 10px; line-height: 1.7; }
 .week-share-dialog .taste-share-preview img { width: 100%; max-height: none; }
 @media (max-width: 480px) {
+  .week-numbers { grid-template-columns: 1fr 1fr; gap: 16px; }
+  .week-numbers > div:first-child { grid-column: 1 / -1; }
   .watch-log-controls { padding: 13px; }
   .watch-reactions { gap: 5px; }
   .watch-reactions button { font-size: 12px; }
