@@ -1,6 +1,8 @@
 import { homeWatchOffers } from "./blend-watchability";
 import { movieKey, type DiscoveryMovie } from "./discovery-types";
+import { buildMovieNightIcs, movieNightFilename } from "./movie-night-calendar";
 import { loadProviderItems } from "./provider-lookup";
+import { movieShareUrl } from "./share-links";
 import type { WatchCountry } from "./watch-providers";
 
 export interface TonightPlan { id: string; movieKey: string; startsAt: string }
@@ -108,35 +110,17 @@ export function nextMovieNight(now = new Date()) {
   return toLocalDateTime(next);
 }
 
-const calendarText = (value: string) => value.replace(/\\/g, "\\\\").replace(/\r?\n|\r/g, "\\n").replace(/;/g, "\\;").replace(/,/g, "\\,");
-const calendarDate = (date: Date) => date.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}Z$/, "Z");
-function foldCalendarLine(line: string) {
-  const encoder = new TextEncoder();
-  let chunk = "", bytes = 0;
-  const lines: string[] = [];
-  for (const char of line) {
-    const size = encoder.encode(char).length;
-    if (bytes + size > 75) { lines.push(chunk); chunk = " "; bytes = 1; }
-    chunk += char; bytes += size;
-  }
-  return [...lines, chunk].join("\r\n");
-}
-export function movieNightCalendar(plan: TonightPlan, movie: DiscoveryMovie, appUrl: string, now = new Date(), country: WatchCountry = "IN") {
-  const start = new Date(plan.startsAt);
-  const minutes = movie.runtime && movie.runtime > 0 ? Math.min(movie.runtime, 1440) : 120;
-  const end = new Date(start.getTime() + minutes * 60_000);
-  const description = `Your Watchlog movie night.\nOpen your saved pick: ${appUrl}\nWhere to watch: https://www.themoviedb.org/movie/${movie.tmdbId}/watch?locale=${country}${movie.runtime ? "" : "\nEnd time is estimated at two hours."}`;
-  return ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Watchlog//Movie Night//EN", "CALSCALE:GREGORIAN", "BEGIN:VEVENT",
-    `UID:${plan.id}@watchlog`, `DTSTAMP:${calendarDate(now)}`, `DTSTART:${calendarDate(start)}`, `DTEND:${calendarDate(end)}`,
-    `SUMMARY:${calendarText(`Movie night: ${movie.title}`)}`, `DESCRIPTION:${calendarText(description)}`,
-    `URL:${appUrl}`, "BEGIN:VALARM", "TRIGGER:-PT30M", "ACTION:DISPLAY", `DESCRIPTION:${calendarText(`Movie night: ${movie.title}`)}`,
-    "END:VALARM", "END:VEVENT", "END:VCALENDAR", ""].map(foldCalendarLine).join("\r\n");
+export function movieNightCalendar(plan: Pick<TonightPlan, "id" | "startsAt">, movie: Parameters<typeof buildMovieNightIcs>[0]["movie"], appUrl: string, now = new Date(),
+  watchUrl = `https://www.themoviedb.org/movie/${movie.tmdbId}/watch?locale=IN`) {
+  return buildMovieNightIcs({ movie, startsAt: new Date(plan.startsAt), appUrl, watchUrl, now, uid: `${plan.id}@watchlog` });
 }
 
 export function downloadMovieNight(plan: TonightPlan, movie: DiscoveryMovie, country: WatchCountry) {
-  const url = URL.createObjectURL(new Blob([movieNightCalendar(plan, movie, `${window.location.origin}/`, new Date(), country)], { type: "text/calendar;charset=utf-8" }));
+  const watchUrl = `https://www.themoviedb.org/movie/${movie.tmdbId}/watch?locale=${country}`;
+  const ics = movieNightCalendar(plan, movie, movieShareUrl(movie, window.location.origin), new Date(), watchUrl);
+  const url = URL.createObjectURL(new Blob([ics], { type: "text/calendar;charset=utf-8" }));
   const link = document.createElement("a");
-  link.href = url; link.download = `watchlog-${movie.title.replace(/[^a-z0-9]+/gi, "-").slice(0, 60)}.ics`;
+  link.href = url; link.download = movieNightFilename(movie.title);
   document.body.append(link); link.click(); link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }

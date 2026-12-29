@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { STARTER_CATALOG } from "./starter-catalog";
 import { movieKey } from "./discovery-types";
 import * as providerLookup from "./provider-lookup";
-import { chooseTonight, filmForWatchlist, getTonightPlan, loadTonightPollFilms, movieNightCalendar, nextMovieNight, refreshPlanningMovie, tonightCandidates, writeTonightPlan } from "./tonight-plan";
+import { chooseTonight, downloadMovieNight, filmForWatchlist, getTonightPlan, loadTonightPollFilms, movieNightCalendar, nextMovieNight, refreshPlanningMovie, tonightCandidates, writeTonightPlan } from "./tonight-plan";
 
 const movie = STARTER_CATALOG[0];
 const plan = { id: "night-1", movieKey: movieKey(movie), startsAt: "2026-12-20T14:00:00.000Z" };
@@ -104,9 +104,20 @@ describe("optional calendar export", () => {
     expect(ics).toContain("URL:https://watchlog.example/");
     expect(ics).not.toContain("alice");
   });
-  it("links where-to-watch to the viewer's region", () => {
-    const unfolded = movieNightCalendar(plan, movie, "https://watchlog.example/", new Date(), "US").replace(/\r\n /g, "");
-    expect(unfolded).toContain(`/movie/${movie.tmdbId}/watch?locale=US`);
+  it("downloads a reminder linking to the film and the viewer's region", async () => {
+    const link = { href: "", download: "", click: vi.fn(), remove: vi.fn() };
+    vi.stubGlobal("window", { location: { origin: "https://watchlog.example" } });
+    vi.stubGlobal("document", { createElement: () => link, body: { append: vi.fn() } });
+    const create = vi.spyOn(URL, "createObjectURL").mockReturnValue("blob:night");
+    vi.useFakeTimers();
+    try {
+      downloadMovieNight(plan, movie, "US");
+      vi.runAllTimers();
+      const unfolded = (await (create.mock.calls[0][0] as Blob).text()).replace(/\r\n /g, "");
+      expect(unfolded).toContain(`/movie/${movie.tmdbId}/watch?locale=US`);
+      expect(unfolded).toContain(`URL:https://watchlog.example/?film=`);
+      expect(link.click).toHaveBeenCalledOnce();
+    } finally { vi.useRealTimers(); create.mockRestore(); }
   });
   it("escapes calendar content and folds Unicode by bytes without permitting injected events", () => {
     const title = "映画".repeat(45) + ", semi; slash\\\nEND:VEVENT";
