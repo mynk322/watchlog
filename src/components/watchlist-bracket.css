@@ -1,0 +1,72 @@
+.bracket-page { max-width: 820px; }
+.bracket-page > .text-link { margin-bottom: 14px; }
+.bracket-panel {
+  margin: 16px 0 24px;
+  padding: clamp(14px, 4vw, 28px);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  background: var(--surface);
+}
+.bracket-intro { display: flex; align-items: flex-start; gap: 12px; }
+.bracket-icon {
+  flex: 0 0 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  background: var(--accent);
+  color: var(--cinema-dark);
+}
+.bracket-intro h1, .bracket-intro h2 { margin: 4px 0; font-size: clamp(20px, 4vw, 29px); font-weight: 700; line-height: 1.15; }
+#watchlist-bracket-title { scroll-margin-top: 96px; }
+.bracket-intro p:not(.eyebrow), .bracket-hint, .bracket-facts, .bracket-winner-copy > p:not(.eyebrow) {
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--muted);
+}
+.bracket-hint { margin-top: 10px; }
+.bracket-hint:empty { display: none; }
+.bracket-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.bracket-actions svg { flex: none; }
+.bracket-game { margin-top: 18px; }
+.bracket-progress { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
+.bracket-progress h3 { font-size: 14px; font-weight: 700; }
+.bracket-progress button, .bracket-winner > button { min-height: 44px; }
+.bracket-match { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(8px, 2vw, 16px); }
+.bracket-choice {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  text-align: left;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--background);
+  transition: border-color .15s;
+}
+.bracket-choice:hover { border-color: var(--accent); }
+.bracket-art { position: relative; overflow: hidden; background: var(--background); }
+.bracket-choice .bracket-art { aspect-ratio: 2 / 3; }
+.bracket-art img { width: 100%; height: 100%; object-fit: cover; }
+.bracket-art .art-fallback { font-size: 9px; padding-inline: 4px; text-align: center; }
+.bracket-choice-copy { display: grid; gap: 5px; padding: clamp(8px, 2vw, 14px); overflow-wrap: anywhere; }
+.bracket-choice-copy strong { font-size: clamp(13px, 3vw, 18px); line-height: 1.2; }
+.bracket-winner-card {
+  display: grid;
+  grid-template-columns: clamp(76px, 24vw, 144px) minmax(0, 1fr);
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: linear-gradient(125deg, var(--background), var(--surface));
+}
+.bracket-winner-card .bracket-art { aspect-ratio: 2 / 3; align-self: center; }
+.bracket-winner-copy { align-self: center; display: grid; gap: 6px; padding: clamp(10px, 3vw, 22px); overflow-wrap: anywhere; }
+.bracket-winner-copy .eyebrow { display: flex; align-items: center; gap: 4px; }
+.bracket-winner-copy h4 { font-size: clamp(17px, 5vw, 38px); font-weight: 750; line-height: 1.05; }
+.bracket-link { width: 100%; margin-top: 8px; padding: 8px; border: 1px solid var(--border); border-radius: 6px; }
+
+@media (min-width: 680px) {
+  .bracket-choice { display: grid; grid-template-columns: minmax(0, 38%) minmax(0, 1fr); }
+  .bracket-choice-copy { align-self: center; }
+}
