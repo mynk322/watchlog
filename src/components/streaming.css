@@ -35,6 +35,9 @@
 .streaming-empty { padding: 48px 24px; border: 1px solid var(--border); border-radius: 15px; align-self: stretch; display: grid; align-content: center; gap: 14px; }
 .streaming-empty h2 { font-size: 24px; font-weight: 600; }
 .streaming-empty p { color: var(--muted); font-size: 13px; line-height: 1.7; }
+.fresh-services { margin-bottom: 28px; }
+.fresh-services .section-title { flex-wrap: wrap; gap: 12px; margin-bottom: 10px; }
+.fresh-services .discovery-shelf-summary { margin-bottom: 0; }
 @media (max-width: 680px) {
   .streaming-controls { padding: 17px; margin-bottom: 20px; }
   .streaming-heading { gap: 14px; }
