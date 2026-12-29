@@ -14,8 +14,14 @@ function PendingHint() {
 }
 
 /** Keep native Link navigation, prefetching and modified clicks intact. */
-export function PendingLink({ children, className = "", ...props }: ComponentProps<typeof Link>) {
-  return <Link {...props} className={`pending-link ${className}`}>
+export function PendingLink({ children, className = "", onNavigate, ...props }: ComponentProps<typeof Link>) {
+  return <Link {...props} className={`pending-link ${className}`} onNavigate={event => {
+    if (!navigator.onLine && typeof props.href === "string"
+      && /^\/(?:swipe|library|taste)?(?:[?#]|$)/.test(props.href)) {
+      event.preventDefault();
+      window.location.assign(props.href);
+    } else onNavigate?.(event);
+  }}>
     {children}<PendingHint />
   </Link>;
 }

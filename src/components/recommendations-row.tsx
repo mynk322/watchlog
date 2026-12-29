@@ -1,10 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useAuth } from "@clerk/nextjs";
 import { Bookmark, Eye, Check } from "lucide-react";
 import { PosterCard } from "./poster-card";
 import { PillButton } from "./pill-button";
 import { titleHref } from "@/lib/tmdb-shared";
+import { mirrorOfflineTitle } from "@/lib/offline-cache";
 import type { TrendingDTO, TitleStatus } from "@/lib/types";
 
 // Manual "Load more" (no auto-infinite-scroll). 18 reads well on mobile (2-col) and desktop (6-col).
@@ -12,6 +14,7 @@ const INITIAL_VISIBLE = 18;
 const STEP = 18;
 
 export function RecommendationsRow() {
+  const { userId } = useAuth();
   const [items, setItems] = useState<TrendingDTO[]>([]);
   const [personalized, setPersonalized] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -45,6 +48,7 @@ export function RecommendationsRow() {
         body: JSON.stringify({ tmdbId: item.tmdbId, mediaType: item.mediaType, status }),
       });
       if (res.ok) {
+        mirrorOfflineTitle(userId, item, status === "WATCHLIST");
         setItems((prev) =>
           prev.map((i) =>
             i.tmdbId === item.tmdbId && i.mediaType === item.mediaType ? { ...i, alreadyAdded: status } : i

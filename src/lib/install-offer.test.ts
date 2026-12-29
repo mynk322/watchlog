@@ -1,39 +1,33 @@
 import { describe, expect, it } from "vitest";
-import { canOfferInstall, isIosSafari, readInstallHistory, updateInstallEngagement, visitInstallHistory } from "./install-offer";
+import { canOfferInstall, isIosSafari, readInstallHistory, recordInstallSwipe } from "./install-offer";
 import manifest from "@/app/manifest";
 import { readFileSync } from "node:fs";
 
 const fresh = () => readInstallHistory(null);
 describe("quiet installation eligibility", () => {
-  it("does not offer on first load, even with an existing taste profile", () => {
-    expect(canOfferInstall(fresh(), 20, false)).toBe(false);
-    expect(canOfferInstall(fresh(), 2, true)).toBe(false);
-    expect(canOfferInstall(fresh(), 3, true)).toBe(true);
+  it("does not offer on first load or return without swipes", () => {
+    expect(canOfferInstall(fresh())).toBe(false);
+    expect(canOfferInstall(readInstallHistory('{"returning":true}'))).toBe(false);
   });
-  it("counts distinct UTC visit days, not refreshes or route changes", () => {
-    const first = visitInstallHistory(fresh(), "2026-12-16");
-    expect(canOfferInstall(visitInstallHistory(first, "2026-12-16"), 0, false)).toBe(false);
-    const second = visitInstallHistory(first, "2026-12-17");
-    expect(canOfferInstall(second, 0, false)).toBe(true);
-    expect(canOfferInstall(visitInstallHistory(second, "2026-12-17"), 0, false)).toBe(true);
+  it("offers only after the fifth completed swipe and remembers progress", () => {
+    let history = fresh();
+    for (let i = 0; i < 4; i++) history = recordInstallSwipe(history);
+    expect(canOfferInstall(history)).toBe(false);
+    const reopened = readInstallHistory(JSON.stringify(history));
+    expect(canOfferInstall(reopened)).toBe(false);
+    const fifth = recordInstallSwipe(reopened);
+    expect(canOfferInstall(fifth)).toBe(true);
+    expect(canOfferInstall(recordInstallSwipe(fifth))).toBe(true);
   });
-  it("never repeats an offer, even after more ratings or later visits", () => {
-    const offered = { ...fresh(), offered: true };
-    expect(canOfferInstall(visitInstallHistory(offered, "2026-12-17"), 50, true)).toBe(false);
+  it("never repeats a dismissed offer, even after more swipes or later visits", () => {
+    const offered = readInstallHistory('{"swipeCount":5,"offered":true}');
+    expect(canOfferInstall(recordInstallSwipe(offered))).toBe(false);
     expect(readInstallHistory(JSON.stringify(offered)).offered).toBe(true);
-  });
-  it("preserves a real rating across navigation but cancels eligibility after undo", () => {
-    const existing = updateInstallEngagement({ ratingCount: 0, interacted: false }, 3);
-    expect(canOfferInstall(fresh(), existing.ratingCount, existing.interacted)).toBe(false);
-    const rated = updateInstallEngagement(existing, 4, true);
-    const navigated = updateInstallEngagement(rated, 4);
-    expect(canOfferInstall(fresh(), navigated.ratingCount, navigated.interacted)).toBe(true);
-    const undone = updateInstallEngagement(navigated, 2);
-    expect(canOfferInstall(fresh(), undone.ratingCount, undone.interacted)).toBe(false);
   });
   it("recovers safely from corrupt or unexpected browser storage", () => {
     expect(readInstallHistory("oops")).toEqual(fresh());
     expect(readInstallHistory('{"offered":"false","returning":1}')).toEqual(fresh());
+    expect(readInstallHistory('{"swipeCount":"5"}')).toEqual(fresh());
   });
   it("offers Safari instructions for iPhone and desktop-mode iPad only", () => {
     expect(isIosSafari("iPhone Version/18 Mobile Safari/605", "iPhone", 5)).toBe(true);
@@ -48,6 +42,8 @@ describe("installable app identity", () => {
   it("ships real correctly sized PNG icons, including a separate maskable icon", () => {
     const app = manifest();
     expect(app).toMatchObject({ name: "Watchlog", short_name: "Watchlog", id: "/", start_url: "/", scope: "/", display: "standalone" });
+    expect(app.categories).toEqual(["entertainment", "lifestyle"]);
+    expect(app.shortcuts?.map(shortcut => shortcut.url)).toEqual(["/", "/swipe", "/library"]);
     expect(app.icons?.map(icon => [icon.sizes, icon.purpose])).toEqual([["192x192", "any"], ["512x512", "any"], ["512x512", "maskable"]]);
     for (const icon of app.icons ?? []) {
       const png = readFileSync(`${process.cwd()}/public${icon.src}`);

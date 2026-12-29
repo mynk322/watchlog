@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { getTasteSnapshot, recordWatchLog, writeTaste } from "./discovery-store";
+import { readOfflineCache } from "./offline-cache";
 import { STARTER_CATALOG } from "./starter-catalog";
 import { applyImportedTaste, backfillImportedWatchlist, CSV_ROW_LIMIT, matchTasteImport, parseTasteCsv, protectedWatchedKeys, SAMPLE_CINEPHILE_CSVS, type ImportRow } from "./taste-import";
 import { weekInFilm } from "./week-in-film";
@@ -139,11 +140,13 @@ describe("applyImportedTaste", () => {
     expect(applyImportedTaste([
       { movie: first, signal: "watchlist" }, { movie: second, signal: "meh" }, { movie: third, signal: "watchlist" }
     ], "alice")).toHaveLength(2);
-    expect(setItem).toHaveBeenCalledTimes(1);
+    expect(setItem.mock.calls.map(([key]) => key)).toEqual(["watchlog:taste:v1:account:alice", "watchlog:offline:v1:account:alice"]);
     expect(getTasteSnapshot("alice")).toMatchObject([
       { movie: second, action: "seen", watchLog: { reaction: "meh" } }, { movie: third, action: "save" }, entry,
     ]);
     expect(getTasteSnapshot()).toEqual([]);
+    expect(readOfflineCache("alice")?.watchlist.map(movie => movie.tmdbId)).toEqual([third.tmdbId]);
+    expect(readOfflineCache()).toBeNull();
   });
 
   it("does not write an empty or redundant batch and surfaces storage failure", () => {

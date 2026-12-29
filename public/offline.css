@@ -1,0 +1,15 @@
+:root { color-scheme: dark; background: #101113; color: #f5f5f7; font: 1rem/1.55 system-ui, sans-serif; }
+body { margin: 0; }
+main { box-sizing: border-box; max-width: 48rem; margin: auto; padding: 2rem max(1rem, env(safe-area-inset-right)) max(2rem, env(safe-area-inset-bottom)) max(1rem, env(safe-area-inset-left)); }
+header, nav { display: flex; align-items: center; gap: .75rem; flex-wrap: wrap; }
+header strong { font-size: 1.25rem; }
+.offline-pill { color: #dbdbe1; border: 1px solid #565760; border-radius: 2rem; padding: .2rem .65rem; font-size: .8rem; }
+h1 { margin: 1.5rem 0 .4rem; line-height: 1.16; }
+p { color: #c0c0ca; margin-top: 0; }
+nav a { color: #ffa1b2; padding: .5rem 0; }
+nav { column-gap: 1.25rem; padding-bottom: 1rem; }
+#offline-lists { display: flex; flex-direction: column; gap: 1rem; }
+section { background: #1c1c21; border-radius: .75rem; padding: 1rem; overflow-wrap: anywhere; }
+h2 { margin: 0 0 .5rem; font-size: 1.25rem; }
+ul { margin: 0; padding-inline-start: 1.35rem; }
+li + li { margin-top: .4rem; }

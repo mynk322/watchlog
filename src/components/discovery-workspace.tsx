@@ -3,7 +3,7 @@
 import { PendingLink as Link } from "./pending-link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent } from "react";
-import { ArrowRight, ArrowUpRight, Bookmark, Check, Clapperboard, Clock3, Compass, Heart, Layers3, Loader2, Plus, RotateCcw, Search, Share2, Shuffle, SlidersHorizontal, Sparkles, Ticket, X } from "lucide-react";
+import { ArrowRight, ArrowUpRight, Bookmark, Check, Clapperboard, Clock3, Compass, Heart, Layers3, Loader2, Plus, RotateCcw, Search, Share2, Shuffle, SlidersHorizontal, Sparkles, Ticket, WifiOff, X } from "lucide-react";
 import { movieKey, type DiscoveryLibraryItem, type DiscoveryMovie, type TasteAction, type TasteEntry, type WatchReaction } from "@/lib/discovery-types";
 import { createCinemaPassport, encodeCinemaPassport, PASSPORT_PATH } from "@/lib/cinema-passport";
 import { rankDiscovery, recommendationReason, tasteGenres } from "@/lib/discovery-ranking";
@@ -29,6 +29,9 @@ import { TasteShareDialog } from "./taste-share-dialog";
 import { movieShareUrl, sharedFilm, WATCHLOG_SHARE_URL } from "@/lib/share-links";
 import { StreamingProvider, StreamingControls, StreamingMovieNightButton, WatchAvailability, ProviderAttribution, TmdbAttribution, useStreaming } from "./streaming-provider";
 import { useDiscoveryDay } from "@/lib/use-discovery-day";
+import { INSTALL_SWIPE_EVENT } from "@/lib/install-offer";
+import { readOfflineCache, writeOfflineCache } from "@/lib/offline-cache";
+import { getDailyDrop, getDailyDropServer, subscribeDailyDrop } from "@/lib/daily-drop";
 import { DailyDrop } from "./daily-drop";
 import { PersonalizedShelves } from "./personalized-shelves";
 import { MysteryMatch } from "./mystery-match";
@@ -50,6 +53,16 @@ export type DiscoveryView = "discover" | "swipe" | "library" | "taste";
 interface Props { initialView: DiscoveryView; catalog: DiscoveryMovie[]; library: DiscoveryLibraryItem[]; libraryWatchDates: Readonly<Record<string, string>>; signedIn: boolean; authEnabled: boolean; live: boolean; libraryUnavailable: boolean; storageScope?: string; initialTaste: TasteEntry[]; sharedMovie?: DiscoveryMovie | null; rankingDay: string; pollsEnabled: boolean }
 type UndoAction = { kind: "taste"; movie: DiscoveryMovie; previous?: TasteEntry; tonight?: TonightChange } | { kind: "snooze"; movie: DiscoveryMovie };
 const EMPTY_CATALOG: DiscoveryMovie[] = [];
+const subscribeOnline = (listener: () => void) => {
+  window.addEventListener("online", listener);
+  window.addEventListener("offline", listener);
+  return () => {
+    window.removeEventListener("online", listener);
+    window.removeEventListener("offline", listener);
+  };
+};
+const isOnline = () => navigator.onLine;
+const assumeOnline = () => true;
 
 export function DiscoveryWorkspace(props: Props) {
   return <StreamingProvider catalog={props.initialView === "discover" ? props.catalog : EMPTY_CATALOG} scope={props.storageScope}><DiscoveryWorkspaceContent {...props}/></StreamingProvider>;
@@ -58,6 +71,9 @@ export function DiscoveryWorkspace(props: Props) {
 function DiscoveryWorkspaceContent({ initialView, catalog, library, libraryWatchDates, signedIn, authEnabled, live, libraryUnavailable, storageScope, initialTaste, sharedMovie, rankingDay: initialRankingDay, pollsEnabled }: Props) {
   const { preferences: streaming, availability, services, load } = useStreaming();
   const { day: rankingDay, confirmed: dayConfirmed } = useDiscoveryDay(initialRankingDay);
+  const online = useSyncExternalStore(subscribeOnline, isOnline, assumeOnline);
+  const dailyStore = useMemo(() => ({ subscribe: (callback: () => void) => subscribeDailyDrop(callback, storageScope), snapshot: () => getDailyDrop(storageScope) }), [storageScope]);
+  const daily = useSyncExternalStore(dailyStore.subscribe, dailyStore.snapshot, getDailyDropServer);
   const searchParams = useSearchParams();
   const shared = sharedFilm(searchParams);
   const store = useMemo(() => ({ subscribe: (callback: () => void) => subscribeTaste(callback, storageScope), snapshot: () => getTasteSnapshot(storageScope) }), [storageScope]);
@@ -94,6 +110,17 @@ function DiscoveryWorkspaceContent({ initialView, catalog, library, libraryWatch
   const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastSaveTap = useRef<{ x: number; y: number; at: number } | null>(null);
   const serverEntries = useMemo(() => libraryTasteEntries(library), [library]);
+  const [fallback, setFallback] = useState<ReturnType<typeof readOfflineCache>>(null);
+  useEffect(() => {
+    if (!libraryUnavailable && online) return;
+    const timer = setTimeout(() => setFallback(readOfflineCache(storageScope)), 0);
+    return () => clearTimeout(timer);
+  }, [libraryUnavailable, online, storageScope]);
+  const baseEntries = useMemo<TasteEntry[]>(() => {
+    if (!libraryUnavailable || !fallback) return serverEntries;
+    const known = new Set(serverEntries.map(entry => movieKey(entry.movie)));
+    return [...serverEntries, ...fallback.watchlist.filter(movie => !known.has(movieKey(movie))).map(movie => ({ movie, action: "save" as const, updatedAt: "" }))];
+  }, [serverEntries, fallback, libraryUnavailable]);
   const explicitChoices = useMemo(() => mergeTasteEntries([],accountTaste,local),[accountTaste,local]);
   const hydrateTaste = useMemo(() => {
     const candidates = new Map(catalog.map(movie => [movieKey(movie), movie]));
@@ -115,12 +142,7 @@ function DiscoveryWorkspaceContent({ initialView, catalog, library, libraryWatch
       } };
     };
   }, [catalog, initialTaste, library]);
-  const entries = useMemo(() => mergeTasteEntries(serverEntries,accountTaste,local).map(hydrateTaste), [serverEntries, accountTaste, local, hydrateTaste]);
-  const ratingCount = entries.filter(e => e.action === "love" || e.action === "dislike").length;
-  useEffect(() => {
-    // Refresh the count after undo/removal and navigation without claiming a new rating.
-    window.dispatchEvent(new CustomEvent("watchlog:install-engagement", { detail: { ratingCount } }));
-  }, [ratingCount]);
+  const entries = useMemo(() => mergeTasteEntries(baseEntries,accountTaste,local).map(hydrateTaste), [baseEntries, accountTaste, local, hydrateTaste]);
   const skipped = entries.filter(e => e.action === "pass").map(e => movieKey(e.movie));
   const loves = entries.filter(e => e.action === "love");
   const passportLink = initialView === "taste" && loves.length
@@ -141,6 +163,21 @@ function DiscoveryWorkspaceContent({ initialView, catalog, library, libraryWatch
   const genres = tasteGenres(entries);
   const includeGems = filters.mood === "Hidden gems" || filters.reach === "gems";
   const allRanked = useMemo(() => rankDiscoveryPicks(catalog, entries, "For you", rankingDay, includeGems), [catalog, entries, rankingDay, includeGems]);
+  useEffect(() => {
+    if (!storageScope || libraryUnavailable) return;
+    // Wait until pending on-device choices have hydrated.
+    const timer = setTimeout(() => {
+      if (getTasteSnapshot(storageScope) !== local) return;
+      writeOfflineCache(storageScope, { watchlist: entries.filter(entry => entry.action === "save").map(entry => entry.movie) });
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [entries, libraryUnavailable, local, storageScope]);
+  useEffect(() => {
+    if (initialView !== "discover" || !online || libraryUnavailable || !dayConfirmed || daily?.day !== rankingDay) return;
+    const recent = [...daily.picks, ...allRanked.filter(movie => isReleasedDiscoveryFilm(movie, rankingDay))];
+    const picks = [...new Map(recent.map(movie => [movieKey(movie), movie])).values()].slice(0, 9);
+    writeOfflineCache(storageScope, { picks });
+  }, [initialView, online, libraryUnavailable, dayConfirmed, daily, rankingDay, allRanked, storageScope]);
   // Guest import is asynchronous. Include those on-device choices before the
   // account's first daily edit freezes, with existing account choices winning.
   const dropEntries = useMemo(() => signedIn && guest.length ? mergeTasteEntries(guest.map(hydrateTaste), entries, []) : entries, [signedIn, guest, entries, hydrateTaste]);
@@ -315,7 +352,7 @@ function DiscoveryWorkspaceContent({ initialView, catalog, library, libraryWatch
 
   async function action(movie: DiscoveryMovie, type: TasteAction) {
     if (pending || (type !== "save" && saving > 0)) return false;
-    const existing = type === "save" ? mergeTasteEntries(serverEntries, accountTaste, getTasteSnapshot(storageScope))
+    const existing = type === "save" ? mergeTasteEntries(baseEntries, accountTaste, getTasteSnapshot(storageScope))
       .find(e => movieKey(e.movie) === movieKey(movie)) : undefined;
     if (type === "save" && existing && ["love", "dislike", "seen"].includes(existing.action)) { notify("Already watched. Your rating stays in your library."); return false; }
     if (type === "save" && existing?.action === "save") { notify("Already in your watchlist. A good night is waiting."); return false; }
@@ -323,11 +360,6 @@ function DiscoveryWorkspaceContent({ initialView, catalog, library, libraryWatch
     try {
       if (type === "save") movie = watchlistMovieWithKnownRuntime(movie, catalog);
       const { entry } = recordTaste(movie,type,storageScope);
-      if (type === "love" || type === "dislike") {
-        const rated = new Set(entries.filter(e => e.action === "love" || e.action === "dislike").map(e => movieKey(e.movie)));
-        rated.add(movieKey(movie));
-        window.dispatchEvent(new CustomEvent("watchlog:install-engagement", { detail: { ratingCount: rated.size, rated: true } }));
-      }
       // Undo removes an override when the old choice came from Title history; it must not create a new override of that history.
       const previous = explicitChoices.find(e => movieKey(e.movie) === movieKey(movie));
       setUndo(h => [...h,{ kind: "taste", movie, previous }]);
@@ -350,6 +382,12 @@ function DiscoveryWorkspaceContent({ initialView, catalog, library, libraryWatch
         else setPending(false);
       }
     }
+  }
+
+  async function swipe(movie: DiscoveryMovie, type: TasteAction) {
+    const completed = await action(movie, type);
+    if (completed) window.dispatchEvent(new Event(INSTALL_SWIPE_EVENT));
+    return completed;
   }
 
   async function prioritize(movie: DiscoveryMovie) {
@@ -566,8 +604,9 @@ function DiscoveryWorkspaceContent({ initialView, catalog, library, libraryWatch
   const libraryEntries = entries.filter(e => libraryTab === "Watchlist" ? e.action === "save" && (!urgentOnly || urgentByKey.has(movieKey(e.movie))) : libraryTab === "Loved" ? e.action === "love" : ["love","dislike","seen"].includes(e.action));
 
   return <div className="discovery-workspace">
+    {!online && <p className="offline-status" role="status"><WifiOff size={14} aria-hidden="true"/> Offline · showing saved content</p>}
     {busy && <div className="action-progress" role="status"><Loader2 size={16} className="animate-spin" aria-hidden="true"/>Saving your changes…</div>}
-    {libraryUnavailable && <div className="service-notice" role="status">Your account library couldn’t load. Your existing titles haven’t changed. Please refresh to retry.</div>}
+    {libraryUnavailable && <div className="service-notice" role="status">Your account library couldn’t load. {fallback?.watchlist.length ? "Showing the watchlist saved on this device." : "Your existing titles haven’t changed."} Please refresh to retry.</div>}
     {initialView === "discover" && <>
       <div className="page-heading">
         <div><p className="eyebrow"><span className="live-dot"/> Your next good movie night</p><h1>Less scrolling. <em>More cinema.</em></h1><p>Films you’ll love. Not just what everyone’s watching.</p></div>
@@ -578,7 +617,10 @@ function DiscoveryWorkspaceContent({ initialView, catalog, library, libraryWatch
       </div>
       {urgentToggle(shelfFilms.length)}
       {urgentOnly && urgencyShelf}
-      {!urgentOnly && <><DailyDrop day={rankingDay} confirmed={dayConfirmed} ranked={dropRanked} catalog={catalog} entries={dropEntries} storageScope={storageScope} ready={!libraryUnavailable} busy={pending} hasShelf={shelf.length > 0} onDetails={setSelected} onSave={movie => { void action(movie,"save"); }} onWatched={setPostWatchMovie}/>
+      {!urgentOnly && <>
+      {fallback?.picks.length && (libraryUnavailable || (!online && daily?.day !== rankingDay)) ?
+        <section className="recommendations-section" aria-labelledby="recent-picks-title"><div className="section-title"><h2 id="recent-picks-title">Recent picks</h2></div><div className="movie-shelf">{fallback.picks.slice(0, 6).map(movie => movieCard(movie, false))}</div></section>
+        : <DailyDrop day={rankingDay} confirmed={dayConfirmed} ranked={dropRanked} catalog={catalog} entries={dropEntries} storageScope={storageScope} ready={!libraryUnavailable} busy={pending} hasShelf={shelf.length > 0} onDetails={setSelected} onSave={movie => { void action(movie,"save"); }} onWatched={setPostWatchMovie}/>}
       <MysteryMatch day={rankingDay} confirmed={dayConfirmed} ranked={dropRanked} catalog={catalog} entries={dropEntries} storageScope={storageScope} ready={!libraryUnavailable} busy={busy} onDetails={setSelected} onSave={movie => { void action(movie,"save"); }} onLove={movie => { void action(movie,"love"); }}/>
       {urgencyShelf}
       <TonightPlanner entries={mergeTasteEntries(serverEntries,accountTaste,local)} catalog={catalog} storageScope={storageScope} ready={!libraryUnavailable} onDetails={setSelected} pollsEnabled={pollsEnabled} country={streaming.country}/>
@@ -619,7 +661,7 @@ function DiscoveryWorkspaceContent({ initialView, catalog, library, libraryWatch
         <div className="list-swipe-banner-links"><Link href="/lists">Browse custom lists →</Link></div>
       </div>}
       <div className="together-solo-invite"><span>Picking a film with friends?</span><Link href="/swipe-together">Try Swipe Together →</Link><Link href="/watch-club">Start a Watch Club →</Link></div>
-      <TasteDeck catalog={swipeDeck} entries={entries} onAction={action} onUndo={undoLast} busy={pending} skipped={sharedListKeys ? skipped.filter(k => sharedListKeys.has(k)) : skipped} onResetSkipped={() => revisitSkipped(sharedListKeys ?? undefined)} canUndo={!!undo.length && !busy} topPicks={allRanked.filter(m => !snoozedKeys.has(movieKey(m))).slice(0,5)} savedKeys={savedKeys} onDetails={setSelected} onSave={movie => { void action(movie,"save"); }} mood={swipeMood} onMoodChange={setSwipeMood} snoozedKeys={snoozedKeys} onSnooze={snooze} onResetSnoozed={bringBackSnoozed}/>
+      <TasteDeck catalog={swipeDeck} entries={entries} onAction={swipe} onUndo={undoLast} busy={pending} skipped={sharedListKeys ? skipped.filter(k => sharedListKeys.has(k)) : skipped} onResetSkipped={() => revisitSkipped(sharedListKeys ?? undefined)} canUndo={!!undo.length && !busy} topPicks={allRanked.filter(m => !snoozedKeys.has(movieKey(m))).slice(0,5)} savedKeys={savedKeys} onDetails={setSelected} onSave={movie => { void action(movie,"save"); }} mood={swipeMood} onMoodChange={setSwipeMood} snoozedKeys={snoozedKeys} onSnooze={snooze} onResetSnoozed={bringBackSnoozed}/>
     </>}
     {initialView === "library" && <>
       <div className="page-heading"><div><p className="eyebrow">Your own little cinema</p><h1>Good films. <em>Kept close.</em></h1><p>For a quiet Tuesday. For a big night in. For you.</p></div><Link href="/#find-film" className="secondary-button"><Plus size={17}/>Find a film</Link></div>
