@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getAdBanners } from "./ad-banners";
+import { getAdBanners, getAdSenseAdsTxt, getAdSenseClient, getAdSensePublisherId } from "./ad-banners";
 
 const sponsor = { title: "Film Club", subtitle: "A new film each week", cta: "Explore", href: "/club" };
 const network = {
@@ -10,13 +10,18 @@ const network = {
 };
 
 describe("getAdBanners", () => {
-  it("reserves placeholder inventory by default and disables all slots when configured", () => {
+  it("collapses unconfigured inventory and reserves placeholders only for an explicit preview", () => {
     expect(getAdBanners({})).toEqual({
+      leaderboard: null, rectangle: null, inline: null,
+    });
+    expect(getAdBanners({ NEXT_PUBLIC_AD_BANNERS_PLACEHOLDER: "true" })).toEqual({
       leaderboard: { kind: "placeholder" },
       rectangle: { kind: "placeholder" },
       inline: { kind: "placeholder" },
     });
-    expect(getAdBanners({ ...network, NEXT_PUBLIC_AD_BANNERS_ENABLED: "false" })).toEqual({
+    expect(getAdBanners({
+      ...network, NEXT_PUBLIC_AD_BANNERS_ENABLED: "false", NEXT_PUBLIC_AD_BANNERS_PLACEHOLDER: "true",
+    })).toEqual({
       leaderboard: null, rectangle: null, inline: null,
     });
   });
@@ -45,9 +50,26 @@ describe("getAdBanners", () => {
         inline: { ...sponsor, imageUrl: "//evil.example/ad" },
       }),
     })).toEqual({
-      leaderboard: { kind: "placeholder" },
-      rectangle: { kind: "placeholder" },
+      leaderboard: null,
+      rectangle: null,
       inline: { kind: "sponsor", sponsor },
     });
+    expect(getAdBanners({ ...network, NEXT_PUBLIC_AD_SLOT_TOP: "bad" }).leaderboard).toBeNull();
+    expect(getAdBanners({ NEXT_PUBLIC_ADSENSE_CLIENT: network.NEXT_PUBLIC_ADSENSE_CLIENT }).inline).toBeNull();
+  });
+});
+
+describe("AdSense publisher verification", () => {
+  it("normalizes a configured client and produces the Google ads.txt record", () => {
+    const client = " ca-pub-1234567890123456 ";
+    expect(getAdSenseClient(client)).toBe("ca-pub-1234567890123456");
+    expect(getAdSensePublisherId(client)).toBe("pub-1234567890123456");
+    expect(getAdSenseAdsTxt(client)).toBe("google.com, pub-1234567890123456, DIRECT, f08c47fec0942fa0\n");
+  });
+
+  it.each(["", " ", "pub-123", "ca-pub-not-a-number", "ca-pub-123\nDIRECT"])("rejects invalid clients: %j", (client) => {
+    expect(getAdSenseClient(client)).toBeUndefined();
+    expect(getAdSensePublisherId(client)).toBeUndefined();
+    expect(getAdSenseAdsTxt(client)).toBeUndefined();
   });
 });

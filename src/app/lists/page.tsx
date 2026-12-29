@@ -1,5 +1,7 @@
 import { auth } from "@clerk/nextjs/server";
+import { AdBanner } from "@/components/ad-banner";
 import { CustomListsStudio } from "@/components/custom-lists-studio";
+import { getAdBanners } from "@/lib/ad-banners";
 import { authConfigured } from "@/lib/app-mode";
 import { movieKey, type DiscoveryLibraryItem, type DiscoveryMovie, type TasteEntry } from "@/lib/discovery-types";
 import { parseTasteEntry } from "@/lib/discovery-validation";
@@ -57,12 +59,15 @@ export default async function CustomListsPage() {
   }
 
   return (
-    <CustomListsStudio
-      catalog={catalog}
-      storageScope={userId ?? undefined}
-      authEnabled={enabled}
-      library={library}
-      initialTaste={initialTaste}
-    />
+    <>
+      <CustomListsStudio
+        catalog={catalog}
+        storageScope={userId ?? undefined}
+        authEnabled={enabled}
+        library={library}
+        initialTaste={initialTaste}
+      />
+      <AdBanner slot="leaderboard" ad={getAdBanners().leaderboard} />
+    </>
   );
 }

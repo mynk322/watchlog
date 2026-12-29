@@ -6,12 +6,27 @@ type Ad = { kind: "sponsor"; sponsor: Sponsor } | { kind: "network"; client: str
 
 type AdEnvironment = {
   NEXT_PUBLIC_AD_BANNERS_ENABLED?: string;
+  NEXT_PUBLIC_AD_BANNERS_PLACEHOLDER?: string;
   NEXT_PUBLIC_ADSENSE_CLIENT?: string;
   NEXT_PUBLIC_AD_SLOT_TOP?: string;
   NEXT_PUBLIC_AD_SLOT_SIDEBAR?: string;
   NEXT_PUBLIC_AD_SLOT_INLINE?: string;
   NEXT_PUBLIC_AD_BANNERS_JSON?: string;
 };
+
+export function getAdSenseClient(value = process.env.NEXT_PUBLIC_ADSENSE_CLIENT): string | undefined {
+  const client = value?.trim();
+  return client && /^ca-pub-\d+$/.test(client) ? client : undefined;
+}
+
+export function getAdSensePublisherId(value?: string): string | undefined {
+  return getAdSenseClient(value)?.slice(3);
+}
+
+export function getAdSenseAdsTxt(value?: string): string | undefined {
+  const publisher = getAdSensePublisherId(value);
+  return publisher ? `google.com, ${publisher}, DIRECT, f08c47fec0942fa0\n` : undefined;
+}
 
 function safeUrl(value: unknown): string | undefined {
   if (typeof value !== "string") return;
@@ -34,6 +49,7 @@ function parseSponsor(value: unknown): Sponsor | undefined {
 
 export function getAdBanners(env: AdEnvironment = {
   NEXT_PUBLIC_AD_BANNERS_ENABLED: process.env.NEXT_PUBLIC_AD_BANNERS_ENABLED,
+  NEXT_PUBLIC_AD_BANNERS_PLACEHOLDER: process.env.NEXT_PUBLIC_AD_BANNERS_PLACEHOLDER,
   NEXT_PUBLIC_ADSENSE_CLIENT: process.env.NEXT_PUBLIC_ADSENSE_CLIENT,
   NEXT_PUBLIC_AD_SLOT_TOP: process.env.NEXT_PUBLIC_AD_SLOT_TOP,
   NEXT_PUBLIC_AD_SLOT_SIDEBAR: process.env.NEXT_PUBLIC_AD_SLOT_SIDEBAR,
@@ -49,7 +65,7 @@ export function getAdBanners(env: AdEnvironment = {
     if (parsed && typeof parsed === "object") sponsors = parsed;
   } catch { /* Fall back to network ads or placeholders. */ }
 
-  const client = env.NEXT_PUBLIC_ADSENSE_CLIENT?.trim();
+  const client = getAdSenseClient(env.NEXT_PUBLIC_ADSENSE_CLIENT ?? "");
   const slotIds = {
     leaderboard: env.NEXT_PUBLIC_AD_SLOT_TOP?.trim(),
     rectangle: env.NEXT_PUBLIC_AD_SLOT_SIDEBAR?.trim(),
@@ -60,9 +76,9 @@ export function getAdBanners(env: AdEnvironment = {
     const sponsor = parseSponsor(sponsors[slot]);
     const slotId = slotIds[slot];
     banners[slot] = sponsor ? { kind: "sponsor", sponsor }
-      : client && /^ca-pub-\d+$/.test(client) && slotId && /^\d+$/.test(slotId)
+      : client && slotId && /^\d+$/.test(slotId)
         ? { kind: "network", client, slotId }
-        : { kind: "placeholder" };
+        : env.NEXT_PUBLIC_AD_BANNERS_PLACEHOLDER === "true" ? { kind: "placeholder" } : null;
   }
   return banners;
 }

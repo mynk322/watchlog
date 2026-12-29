@@ -44,3 +44,11 @@ A personal, dynamic log of every movie and series you've watched — plus what's
 ## Deployment
 
 Deployed via Vercel, connected to this GitHub repo for auto-deploy on push to `main`. Required production environment variables: `DATABASE_URL`, `TMDB_API_KEY`, `CRON_SECRET`.
+
+### Google AdSense
+
+Set `NEXT_PUBLIC_ADSENSE_CLIENT=ca-pub-1349726962406037` in the Watchlog deployment and redeploy. Leave it unset for environments that should not publish an AdSense account. Confirm the `google-adsense-account` meta tag and the public `/ads.txt` entry on the production domain, then request review in AdSense. Keep `NEXT_PUBLIC_AD_BANNERS_ENABLED=false` to verify ownership without serving ads.
+
+For manual display ads, configure the numeric `NEXT_PUBLIC_AD_SLOT_TOP` (Discover, Lists, and title pages), `NEXT_PUBLIC_AD_SLOT_SIDEBAR`, and `NEXT_PUBLIC_AD_SLOT_INLINE` (title pages). Keep Auto ads off in AdSense to use only these placements. Unconfigured slots do not render; `NEXT_PUBLIC_AD_BANNERS_PLACEHOLDER=true` is for preview only.
+
+Watchlog’s cookie banner controls whether the AdSense script loads; it is not a Google-certified consent management platform (CMP). Before serving ads where Google requires a certified CMP (including the EEA, UK, and Switzerland), set up and verify a [Google-certified CMP](https://support.google.com/adsense/answer/13554116) for the domain. Leave live ads disabled until those requirements are met.
