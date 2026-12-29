@@ -1,7 +1,7 @@
 import { DAY_MS, isDiscoveryDay } from "./discovery-day";
 import { dropStreak } from "./daily-drop";
 import { movieKey, type TasteEntry } from "./discovery-types";
-import { diaryEntries } from "./watch-log";
+import { diaryEntries, weeklyWatchStreak } from "./watch-log";
 import { movieShareUrl, WATCHLOG_SHARE_URL } from "./share-links";
 
 const ARCHETYPES: Record<string, string> = {
@@ -31,6 +31,7 @@ export function weekInFilm(entries: TasteEntry[], day: string, visitDays: string
     Date.parse(b.watchLog.watchedAt ?? b.watchLog.loggedAt) - Date.parse(a.watchLog.watchedAt ?? a.watchLog.loggedAt) || movieKey(a.movie).localeCompare(movieKey(b.movie)))[0];
   const format = (date: number) => new Date(date).toLocaleDateString("en", { month: "short", day: "numeric", timeZone: "UTC" });
   const streak = dropStreak(visitDays, day);
+  const watchStreak = weeklyWatchStreak(entries, day);
   return {
     count: films.length, genres, top: top?.movie ?? null,
     pickLabel: top?.watchLog.reaction === "loved" || top?.watchLog.reaction === "liked" ? "Your top pick" : "Your latest watch",
@@ -39,6 +40,10 @@ export function weekInFilm(entries: TasteEntry[], day: string, visitDays: string
     reason: films.length ? topGenre ? `${topGenre} led your week. A little snapshot, not a label for life.` : "Good stories have a way of finding you." : "One good film is all it takes to start a week worth remembering.",
     streak,
     rhythm: streak.current > 0 ? `${streak.current}-day discovery streak` : streak.best > 0 ? `Best discovery streak: ${streak.best} ${streak.best === 1 ? "day" : "days"}` : "A rhythm of your own",
+    watchStreak,
+    watchRhythm: watchStreak.current > 0 ? `${watchStreak.current}-week watch streak`
+      : watchStreak.best > 0 ? `Best watch streak: ${watchStreak.best} ${watchStreak.best === 1 ? "week" : "weeks"}`
+      : "Start with 1 logged film",
   };
 }
 

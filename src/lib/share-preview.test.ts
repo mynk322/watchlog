@@ -1,9 +1,26 @@
 import { describe, expect, it } from "vitest";
-import { filmPreview, previewMetadata, TASTE_PREVIEW } from "./share-preview";
+import { encodeCustomListToken } from "./custom-list-share";
+import { bracketPreview, filmPreview, listPreview, previewMetadata, TASTE_PREVIEW } from "./share-preview";
 import { tasteBlendUrl } from "./taste-blend";
 import { STARTER_CATALOG } from "./starter-catalog";
+import { encodeBracket } from "./watchlist-bracket";
 
 describe("public share previews", () => {
+  it("uses the named winner for a bracket card, not an unplayed challenge", () => {
+    const films = STARTER_CATALOG.slice(0, 4);
+    const token = encodeBracket(films);
+    expect(bracketPreview(token, null)).toBeNull();
+    expect(bracketPreview(token, "7")).toBeNull();
+    const preview = bracketPreview(token, "2")!;
+    expect(previewMetadata(preview).openGraph).toMatchObject({
+      title: `Tonight’s Pick: ${films[2].title} · Watchlog`,
+      images: [{ url: preview.image, width: 1200, height: 630 }],
+    });
+    expect(preview.posterUrl).toBe(films[2].posterUrl);
+    expect(new URL(preview.image).searchParams.get("kind")).toBe("bracket");
+    expect(new URL(preview.url).searchParams.get("w")).toBe("2");
+  });
+
   it("resolves an exact film from the public catalog, not an untrusted title hint", () => {
     const preview = filmPreview(new URLSearchParams({ film: "27205:MOVIE", q: "Wrong film", userId: "private" }));
     expect(preview.heading).toBe("Inception");
@@ -48,5 +65,31 @@ describe("public share previews", () => {
     expect(serialized).not.toMatch(/Private favourite|taste=|favourites|27205/);
     expect(new URL(TASTE_PREVIEW.image).search).toBe("?kind=taste");
     expect(previewMetadata(TASTE_PREVIEW).robots).toEqual({ index: false, follow: false });
+  });
+
+  it("builds a rich poster-collage preview for a valid custom list token", () => {
+    const token = encodeCustomListToken({
+      name: "Rainy Sunday Thrillers",
+      description: "Slow-burn twists for a grey afternoon.",
+      movies: STARTER_CATALOG.slice(0, 6),
+    });
+    const preview = listPreview(token, "rainy-sunday-thrillers");
+    expect(preview.kind).toBe("list");
+    expect(preview.heading).toBe("Rainy Sunday Thrillers");
+    expect(preview.filmCount).toBe(6);
+    expect(preview.posterUrls).toHaveLength(4);
+    expect(preview.detail).toContain("6 titles");
+    expect(new URL(preview.image).searchParams.get("kind")).toBe("list");
+    expect(new URL(preview.image).searchParams.get("d")).toBe(token);
+    const meta = previewMetadata(preview);
+    expect(meta.openGraph).toMatchObject({ title: "Rainy Sunday Thrillers · Watchlog", images: [{ url: preview.image, width: 1200, height: 630 }] });
+  });
+
+  it("degrades tampered or missing list tokens to a safe fallback preview", () => {
+    const preview = listPreview("tampered!token", "bad-slug");
+    expect(preview.kind).toBe("list");
+    expect(preview.heading).toBe("Themed movie lists, ready to swipe.");
+    expect(preview.posterUrls?.length).toBeGreaterThan(0);
+    expect(new URL(preview.image).search).toBe("?kind=list");
   });
 });

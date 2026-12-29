@@ -94,9 +94,8 @@ test("two signed-out profiles share a Tonight poll, vote, see the winner and del
 
 test("creates a poll from the friend taste match shortlist", async ({ page, baseURL }) => {
   await page.goto(tasteBlendUrl(films.slice(0, 2), baseURL));
-  await page.getByRole("button", { name: "Find our taste match" }).click();
-  for (let index = 0; index < 3; index++) await page.getByRole("button", { name: "Loved it" }).click();
-  await page.getByRole("button", { name: "See our match" }).click();
+  await page.getByRole("button", { name: "Check our movie compatibility" }).click();
+  for (let index = 0; index < 5; index++) await page.getByRole("button", { name: "Loved it" }).click();
   await expect(page.getByRole("heading", { name: "Here’s your taste match." })).toBeVisible();
   await createPoll(page, "TEST Taste match poll");
   await deletePoll(page);
