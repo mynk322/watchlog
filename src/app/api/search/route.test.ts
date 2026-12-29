@@ -35,6 +35,7 @@ const TMDB_RESULT = {
   popularity: 99,
   genres: ["Action"],
   runtime: 152,
+  originalLanguage: "en",
 };
 
 beforeEach(() => {
@@ -51,6 +52,7 @@ describe("GET /api/search", () => {
     const { results } = await res.json();
     expect(results).toHaveLength(1);
     expect(results[0]).toMatchObject({ tmdbId: 155, mediaType: "MOVIE", alreadyAdded: null, genres: ["Action"], runtime: 152 });
+    expect(results[0].originalLanguage).toBe("en");
     expect(titleMock.findMany).not.toHaveBeenCalled();
   });
 

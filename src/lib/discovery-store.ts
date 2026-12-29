@@ -66,6 +66,16 @@ export function recordWatchLog(movie: DiscoveryMovie, reaction: WatchReaction, n
   // Frozen daily picks may predate the runtime fetched when saving a film.
   const knownRuntime = accountEntry?.movie.runtime || previous?.movie.runtime;
   if (!(movie.runtime && movie.runtime > 0) && knownRuntime && knownRuntime > 0) movie = { ...movie, runtime: knownRuntime };
+  const accountMovie = accountEntry?.movie;
+  const savedMovie = previous?.movie;
+  movie = {
+    ...movie,
+    directorIds: movie.directorIds ?? accountMovie?.directorIds ?? savedMovie?.directorIds,
+    castIds: movie.castIds ?? accountMovie?.castIds ?? savedMovie?.castIds,
+    keywords: movie.keywords ?? accountMovie?.keywords ?? savedMovie?.keywords,
+    originalLanguage: movie.originalLanguage ?? accountMovie?.originalLanguage ?? savedMovie?.originalLanguage
+      ?? [movie, accountMovie, savedMovie].find(source => source?.originalLanguage === null)?.originalLanguage,
+  };
   const updatedAt = new Date().toISOString();
   const previousLog = accountEntry?.watchLog ?? previous?.watchLog;
   const watchedAt = previousLog?.watchedAt ?? (previousLog && previousLog.reaction !== "skip" ? previousLog.loggedAt : reaction !== "skip" ? updatedAt : undefined);
