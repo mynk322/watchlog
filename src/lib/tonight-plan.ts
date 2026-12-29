@@ -1,7 +1,8 @@
 import { homeWatchOffers } from "./blend-watchability";
 import { movieKey, type DiscoveryMovie } from "./discovery-types";
-import { buildMovieNightIcs } from "./movie-night-calendar";
+import { buildMovieNightIcs, movieNightFilename } from "./movie-night-calendar";
 import { loadProviderItems } from "./provider-lookup";
+import { movieShareUrl } from "./share-links";
 import type { WatchCountry } from "./watch-providers";
 
 export interface TonightPlan { id: string; movieKey: string; startsAt: string }
@@ -112,4 +113,14 @@ export function nextMovieNight(now = new Date()) {
 export function movieNightCalendar(plan: Pick<TonightPlan, "id" | "startsAt">, movie: Parameters<typeof buildMovieNightIcs>[0]["movie"], appUrl: string, now = new Date(),
   watchUrl = `https://www.themoviedb.org/movie/${movie.tmdbId}/watch?locale=IN`) {
   return buildMovieNightIcs({ movie, startsAt: new Date(plan.startsAt), appUrl, watchUrl, now, uid: `${plan.id}@watchlog` });
+}
+
+export function downloadMovieNight(plan: TonightPlan, movie: DiscoveryMovie, country: WatchCountry) {
+  const watchUrl = `https://www.themoviedb.org/movie/${movie.tmdbId}/watch?locale=${country}`;
+  const ics = movieNightCalendar(plan, movie, movieShareUrl(movie, window.location.origin), new Date(), watchUrl);
+  const url = URL.createObjectURL(new Blob([ics], { type: "text/calendar;charset=utf-8" }));
+  const link = document.createElement("a");
+  link.href = url; link.download = movieNightFilename(movie.title);
+  document.body.append(link); link.click(); link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
