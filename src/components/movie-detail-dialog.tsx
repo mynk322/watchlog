@@ -13,6 +13,7 @@ interface MovieDetailProps {
   onAction: (movie: DiscoveryMovie, action: TasteAction) => void; onShare: (movie: DiscoveryMovie) => Promise<{ message: string; manualUrl?: string } | undefined>;
   onPair?: (movie: DiscoveryMovie) => void;
   watchLog?: WatchLog; onLog: (movie: DiscoveryMovie, reaction: WatchReaction, note: string) => Promise<boolean>;
+  lastDay?: string; today?: string; onLastDay?: (movie: DiscoveryMovie, lastDay: string | null) => void;
   day: string; onSelect: (movie: DiscoveryMovie) => void;
 }
 
@@ -40,8 +41,9 @@ export function MovieDetailDialog(props: MovieDetailProps) {
   </dialog>;
 }
 
-function MovieDetailContent({ movie, saved, reason, onClose, onAction, onShare, onPair, watchLog, onLog, day, onSelect }: MovieDetailProps) {
+function MovieDetailContent({ movie, saved, reason, onClose, onAction, onShare, onPair, watchLog, onLog, day, onSelect, lastDay, today, onLastDay }: MovieDetailProps) {
   const copyField = useRef<HTMLTextAreaElement>(null);
+  const dateField = useRef<HTMLInputElement>(null);
   const [shareStatus, setShareStatus] = useState<{ message: string; manualUrl?: string }>();
   const sharing = useRef(false);
   const [sharePending, setSharePending] = useState(false);
@@ -65,6 +67,7 @@ function MovieDetailContent({ movie, saved, reason, onClose, onAction, onShare, 
           {shareStatus?.manualUrl && <textarea ref={copyField} readOnly rows={3} value={shareStatus.manualUrl} aria-label="Film link to copy" className="taste-share-copy"/>}
           {movie.mediaType === "MOVIE" && <StreamingMovieNightButton movie={movie}/>}
           <WatchAvailability movie={movie} detailed/>
+          {onLastDay && movie.mediaType === "MOVIE" && <div className="leaving-control"><label>Leaving your service or rental? Last day to watch<input ref={dateField} type="date" min={today} defaultValue={lastDay ?? ""} suppressHydrationWarning onChange={e => { if (!e.target.value || e.target.value >= (today ?? "")) onLastDay(movie, e.target.value || null); }}/></label>{lastDay && <button type="button" className="text-link" onClick={() => { if (dateField.current) dateField.current.value = ""; onLastDay(movie, null); }}>Remove date</button>}</div>}
         </MovieDetailExtras>
   </div>;
 }
