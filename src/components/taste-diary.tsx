@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { diaryEntries, monthlyTaste, WATCH_REACTIONS } from "@/lib/watch-log";
+import { diaryEntries, monthlyTaste, WATCH_REACTIONS, weeklyWatchStreak } from "@/lib/watch-log";
 import { movieKey, type DiscoveryMovie, type TasteEntry } from "@/lib/discovery-types";
 import { MovieArt } from "./movie-art";
 import { WeekInFilm } from "./week-in-film";
@@ -10,9 +10,16 @@ export function TasteDiary({ entries, day, storageScope, onDetails }: { entries:
   const logs = diaryEntries(entries);
   const today = new Date(`${day}T12:00:00Z`);
   const summary = monthlyTaste(entries, today);
+  const { current, best, thisWeek, thisWeekCount } = weeklyWatchStreak(entries, day);
+  const watchRhythm = current > 0 ? `${current}-week watch streak`
+    : best > 0 ? `Best watch streak: ${best} ${best === 1 ? "week" : "weeks"}` : "Your weekly watch streak";
+  const watchNote = current > 0
+    ? thisWeek ? `${thisWeekCount} watched this week` : "One film this week keeps it going"
+    : best > 0 ? "Pick back up whenever you’re ready" : "Start with your first logged film. No daily pressure.";
   return <section className="taste-diary" aria-labelledby="diary-title">
     <div className="section-title"><div><p className="eyebrow">After the credits</p><h2 id="diary-title">Your taste diary<span className="section-dot">.</span></h2></div><Link className="text-link" href="/">Find my next film →</Link></div>
-    <p className="diary-intro">A few words, a little reflection. No streak to keep up with.</p>
+    <p className="diary-intro">A few words, a little reflection. Watch at your own pace.</p>
+    <p className="diary-watch-streak"><strong>{watchRhythm}</strong><span>{watchNote}</span></p>
     <Link className="text-link" href="/wrapped">Open your Cinema Wrapped →</Link>
     <WeekInFilm entries={entries} day={day} storageScope={storageScope} onDetails={onDetails}/>
     <section className="diary-month" aria-labelledby="diary-month-title"><p className="eyebrow">{today.toLocaleDateString("en", { month: "long", year: "numeric", timeZone: "UTC" })}</p><h3 id="diary-month-title">Top genres this month</h3><p>{summary.current} {summary.current === 1 ? "title" : "titles"} watched this month · {summary.total} logged overall. Skips don’t count.</p>
