@@ -1,16 +1,16 @@
 import { describe, it, expect, beforeEach, vi, type Mock } from "vitest";
 
 vi.mock("@/lib/prisma", () => ({ prisma: { title: { findUnique: vi.fn(), findFirst: vi.fn() } } }));
-vi.mock("@/lib/tmdb", () => ({ getDetails: vi.fn(), getCredits: vi.fn() }));
+vi.mock("@/lib/tmdb", () => ({ getDetails: vi.fn(), getTitleCredits: vi.fn() }));
 
 import { prisma } from "@/lib/prisma";
-import { getDetails, getCredits } from "@/lib/tmdb";
-import { resolveBaseTitle } from "./title-page";
+import { getDetails, getTitleCredits } from "@/lib/tmdb";
+import { getTitleExtras, resolveBaseTitle } from "./title-page";
 import { titleRefFromTmdb, titleHref, parseTitleRef } from "./tmdb-shared";
 
 const titleMock = prisma.title as unknown as Record<string, Mock>;
 const detailsMock = getDetails as unknown as Mock;
-const creditsMock = getCredits as unknown as Mock;
+const creditsMock = getTitleCredits as unknown as Mock;
 
 const row = (over: Record<string, unknown> = {}) => ({
   id: "row-cuid",
@@ -86,6 +86,9 @@ describe("resolveBaseTitle", () => {
     const base = await resolveBaseTitle("tmdb-movie-777");
     expect(base).toMatchObject({ id: "tmdb-movie-777", tmdbId: 777, title: "New Movie" });
     expect(base?.directors).toEqual([{ id: 10, name: "Dir", role: "Director", profilePath: null }]);
+    expect(base?.extras?.cast).toEqual([{ id: 9, name: "A", character: "B", profilePath: null }]);
+    expect(detailsMock).toHaveBeenCalledTimes(1);
+    expect(creditsMock).toHaveBeenCalledTimes(1);
   });
 
   it("uses TV creators as directors for a tmdb TV ref", async () => {
@@ -116,5 +119,38 @@ describe("resolveBaseTitle", () => {
     expect(titleMock.findUnique).not.toHaveBeenCalled();
     expect(titleMock.findFirst).not.toHaveBeenCalled();
     expect(detailsMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("getTitleExtras", () => {
+  it("assembles metadata and full credits without requesting watch providers", async () => {
+    const metadata = {
+      tagline: "A long way from home", releaseDate: "2014-11-07", voteAverage: 8.1, voteCount: 3, imdbId: "tt0816692",
+      status: "Released", originalTitle: "Interstellar", studios: ["Syncopy"], countries: ["US"],
+      languages: ["English"], budget: 165000000, revenue: 700000000, creators: [],
+    };
+    const fullCast = [{ id: 1, name: "Matthew", character: "Cooper", profilePath: null }];
+    const crew = [{ role: "Director", people: [{ id: 2, name: "Christopher Nolan" }] }];
+    detailsMock.mockResolvedValueOnce(metadata);
+    creditsMock.mockResolvedValueOnce({ cast: [], fullCast, crew });
+
+    expect(await getTitleExtras(157336, "MOVIE")).toEqual({ ...metadata, cast: fullCast, crew });
+    expect(detailsMock).toHaveBeenCalledExactlyOnceWith(157336, "movie", { watchLink: false });
+    expect(creditsMock).toHaveBeenCalledExactlyOnceWith(157336, "movie");
+  });
+
+  it("returns empty extras without calling TMDB when disabled", async () => {
+    expect(await getTitleExtras(157336, "MOVIE", { tmdb: false })).toMatchObject({
+      tagline: null, releaseDate: null, voteAverage: null, voteCount: 0, studios: [], cast: [], crew: [],
+    });
+    expect(detailsMock).not.toHaveBeenCalled();
+    expect(creditsMock).not.toHaveBeenCalled();
+  });
+
+  it("keeps successfully fetched credits if metadata fails", async () => {
+    detailsMock.mockRejectedValueOnce(new Error("TMDB unavailable"));
+    const cast = [{ id: 1, name: "A", character: "B", profilePath: null }];
+    creditsMock.mockResolvedValueOnce({ fullCast: cast });
+    expect(await getTitleExtras(157336, "MOVIE")).toMatchObject({ tagline: null, voteAverage: null, voteCount: 0, cast, crew: [] });
   });
 });

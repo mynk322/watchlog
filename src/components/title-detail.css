@@ -1,0 +1,278 @@
+.title-detail {
+  position: relative;
+  isolation: isolate;
+  padding-top: 2.5rem;
+}
+
+.title-detail--with-backdrop {
+  padding-top: clamp(12rem, 29vw, 22rem);
+}
+
+.title-detail-hero {
+  position: absolute;
+  inset: 0 0 auto;
+  height: clamp(19rem, 45vw, 36rem);
+  z-index: -1;
+}
+
+.title-detail-hero::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(0deg, var(--background) 1%, color-mix(in srgb, var(--background) 93%, transparent) 38%, transparent 75%),
+    radial-gradient(ellipse at 50% 28%, transparent 15%, color-mix(in srgb, var(--background) 80%, transparent) 100%);
+}
+
+.title-detail-grid,
+.title-detail-left,
+.title-detail-left-info,
+.title-detail-right,
+.title-detail-story {
+  display: grid;
+  align-content: start;
+  min-width: 0;
+  gap: 1rem;
+}
+
+.title-detail-grid,
+.title-detail-story {
+  gap: 1.5rem;
+}
+
+.title-detail-heading { grid-area: heading; }
+.title-detail-left { grid-area: left; }
+.title-detail-right { grid-area: right; }
+.title-detail-story { grid-area: story; }
+
+.title-detail-grid {
+  grid-template-areas: "heading" "left" "right" "story";
+}
+
+.title-detail-left {
+  grid-template-columns: minmax(0, 8rem) minmax(0, 1fr);
+  align-items: center;
+}
+
+.title-detail-poster {
+  position: relative;
+  width: 100%;
+  max-width: 14rem;
+  aspect-ratio: 2 / 3;
+  justify-self: start;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: .65rem;
+  background: var(--surface);
+  box-shadow: 0 .75rem 2.5rem rgb(0 0 0 / 24%);
+}
+
+.title-detail-name {
+  margin-top: .35rem;
+  font-family: Georgia, serif;
+  font-size: clamp(2.3rem, 5vw, 3.9rem);
+  font-weight: 700;
+  letter-spacing: -.045em;
+  line-height: 1;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+.title-detail-kicker,
+.title-detail-stats dt {
+  color: var(--muted);
+  font-size: .7rem;
+  font-weight: 650;
+  letter-spacing: .13em;
+  text-transform: uppercase;
+}
+
+.title-detail-stats {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: .35rem .65rem;
+  border-block: 1px solid var(--border);
+  padding: .6rem 0;
+}
+
+.title-detail-stats dt { letter-spacing: .04em; }
+
+.title-detail-stats dd {
+  margin-top: .25rem;
+  font-size: .85rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.title-detail-card {
+  min-width: 0;
+  padding: .9rem;
+  border: 1px solid var(--border);
+  border-radius: .75rem;
+  background: var(--surface);
+}
+
+.title-detail-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem;
+  margin-top: .8rem;
+}
+
+.title-detail-actions + .movie-night-calendar {
+  margin-top: .9rem;
+  border-top: 1px solid var(--border);
+  padding-top: .9rem;
+}
+
+.title-detail-tablist {
+  display: flex;
+  flex-wrap: wrap;
+  column-gap: clamp(.6rem, 2.5vw, 1.5rem);
+  border-bottom: 1px solid var(--border);
+}
+
+.title-detail-tablist button {
+  min-height: 2.75rem;
+  border-bottom: 2px solid transparent;
+  padding: .35rem .2rem;
+  color: var(--muted);
+  font-size: .75rem;
+  font-weight: 650;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.title-detail-tablist button:hover,
+.title-detail-tablist button[aria-selected="true"] {
+  color: var(--foreground);
+}
+
+.title-detail-tablist button[aria-selected="true"] { border-bottom-color: var(--accent); }
+
+.title-detail-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .4rem;
+}
+
+.title-detail-chip {
+  min-width: 0;
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+  background: var(--surface);
+  padding: .27rem .6rem;
+  font-size: .8rem;
+  overflow-wrap: anywhere;
+}
+
+.title-detail-data { font-size: .875rem; }
+
+.title-detail-data > div {
+  display: grid;
+  grid-template-columns: minmax(5.6rem, .45fr) minmax(0, 1fr);
+  gap: .75rem;
+  align-items: baseline;
+  padding: .6rem 0;
+}
+
+.title-detail-data > div + div { border-top: 1px solid var(--border); }
+.title-detail-data dt { color: var(--muted); }
+.title-detail-data dd { overflow-wrap: anywhere; }
+
+.title-ad {
+  --ad-height: 5.5rem;
+  display: grid;
+  width: 100%;
+  min-height: var(--ad-height);
+  align-content: center;
+  justify-items: center;
+  gap: .35rem;
+  overflow: hidden;
+  border-radius: .6rem;
+  background: var(--surface);
+  padding: .35rem .5rem;
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+
+.title-ad--rectangle {
+  --ad-height: 250px;
+  grid-column: 1 / -1;
+  width: min(300px, 100vw);
+  justify-self: center;
+}
+
+.title-ad--leaderboard {
+  --ad-height: 50px;
+  position: relative;
+  inset-inline-start: 50%;
+  width: min(320px, 100vw);
+  margin-top: 2.5rem;
+  transform: translateX(-50%);
+}
+
+.title-ad-label {
+  color: var(--muted);
+  font-size: .625rem;
+  font-weight: 600;
+  letter-spacing: .13em;
+  text-transform: uppercase;
+}
+
+.title-ad-sponsor {
+  display: flex;
+  min-width: 0;
+  max-width: 100%;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: .4rem .75rem;
+  color: var(--muted);
+  font-size: .75rem;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.title-ad-sponsor strong { color: var(--foreground); }
+.title-ad-sponsor:hover strong { text-decoration: underline; }
+.title-ad-sponsor img { aspect-ratio: 1; border-radius: .3rem; object-fit: cover; }
+.title-ad--rectangle .title-ad-sponsor { flex-direction: column; }
+.title-ad--network { display: block; padding: 0; }
+.title-ad--network ins { display: block; width: 100%; height: var(--ad-height); }
+
+@media (min-width: 50rem) {
+  .title-ad--leaderboard {
+    --ad-height: 90px;
+    width: 728px;
+  }
+}
+
+@media (min-width: 48rem) {
+  .title-detail-grid {
+    grid-template-columns: 300px minmax(0, 1fr);
+    grid-template-areas: "left heading" "left story" "right story";
+    column-gap: 1.75rem;
+  }
+
+  .title-detail-left { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (min-width: 68rem) {
+  .title-detail-grid {
+    grid-template-columns: 300px minmax(0, 1fr) 14rem;
+    grid-template-areas: "left heading right" "left story right";
+    grid-template-rows: auto 1fr;
+  }
+
+  .title-detail-left {
+    position: sticky;
+    top: 5rem;
+    align-self: start;
+  }
+
+  .title-detail-poster { justify-self: center; }
+}
