@@ -1,5 +1,5 @@
 import { cleanListText, decodeCustomListToken, encodeCustomListToken, MAX_LIST_TOKEN_LENGTH, resolveSharedListMovies } from "./custom-list-share";
-import { movieKey, type DiscoveryMovie } from "./discovery-types";
+import type { DiscoveryMovie } from "./discovery-types";
 import { STARTER_CATALOG } from "./starter-catalog";
 import { movieNightCalendar, nextMovieNight } from "./tonight-plan";
 
@@ -80,7 +80,6 @@ export function bracketCalendar(movie: DiscoveryMovie, winnerUrl: string, now = 
   const startsAt = nextMovieNight(new Date(now.getTime() + 30 * 60_000));
   return movieNightCalendar({
     id: `bracket-${movie.tmdbId}-${new Date(startsAt).getTime()}`,
-    movieKey: movieKey(movie),
     startsAt,
   }, movie, winnerUrl, now);
 }
