@@ -5,11 +5,12 @@ import { movieKey } from "./discovery-types";
 import { movieShareUrl, sharedFilm, WATCHLOG_SHARE_URL } from "./share-links";
 import { STARTER_CATALOG } from "./starter-catalog";
 import { bracketPath, readBracketLink } from "./watchlist-bracket";
+import { decodeWrappedToken, wrappedArchetype, wrappedPeriodLabel, wrappedStats, wrappedUrl } from "./wrapped";
 
 export const PREVIEW_SIZE = { width: 1200, height: 630 };
 
 export interface SharePreview {
-  kind: "home" | "taste" | "film" | "list" | "double-feature" | "bracket";
+  kind: "home" | "taste" | "film" | "list" | "double-feature" | "wrapped" | "bracket";
   title: string;
   heading: string;
   description: string;
@@ -20,6 +21,10 @@ export interface SharePreview {
   posterUrls?: (string | null)[];
   filmCount?: number;
   connectionLabel?: string;
+  period?: string;
+  genres?: string[];
+  director?: string;
+  films?: { title: string; posterUrl: string | null }[];
 }
 
 function previewText(value: string, limit = 90) {
@@ -55,6 +60,39 @@ const HOME_PREVIEW: SharePreview = {
   image: imageUrl({}),
   posterUrl: null,
 };
+
+const WRAPPED_PREVIEW: SharePreview = {
+  kind: "wrapped",
+  title: "Cinema Wrapped · Watchlog",
+  heading: "Your films, wrapped.",
+  description: "See your month or all-time in film: top genres, favourites and your cinema archetype. No signup needed.",
+  detail: "Monthly and all-time stories from your own watches.",
+  url: new URL("/wrapped", WATCHLOG_SHARE_URL).toString(),
+  image: imageUrl({ kind: "wrapped" }),
+  posterUrl: null,
+};
+
+/** The story travels entirely in the link; artwork only ever comes from the bundled catalog. */
+export function wrappedPreview(token: string | null | undefined): SharePreview {
+  const story = decodeWrappedToken(token);
+  if (!story || !token) return WRAPPED_PREVIEW;
+  const period = wrappedPeriodLabel(story.period);
+  const heading = wrappedArchetype(story);
+  const stats = wrappedStats(story);
+  return {
+    ...WRAPPED_PREVIEW,
+    title: `${period} Cinema Wrapped · Watchlog`,
+    heading,
+    description: `A friend’s ${period} in film: ${stats}. ${heading}.${story.director ? ` Most-loved director: ${story.director.name}.` : ""} Make your own, no signup needed.`,
+    detail: stats,
+    url: wrappedUrl(token),
+    image: imageUrl({ kind: "wrapped", story: token }),
+    period,
+    genres: story.genres.map(genre => genre.name),
+    director: story.director ? previewText(story.director.name, 40) : undefined,
+    films: story.films.map(film => ({ title: previewText(film.title, 40), posterUrl: film.posterUrl })),
+  };
+}
 
 /** Only public link fields and the bundled public catalog. Never account data, DB or API keys. */
 export function filmPreview(params: Pick<URLSearchParams, "get">): SharePreview {
