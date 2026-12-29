@@ -20,6 +20,7 @@ export function parseDiscoveryMovie(value: unknown): DiscoveryMovie | null {
     overview: typeof m.overview === "string" ? m.overview.slice(0, 6000) : "",
     genres: Array.isArray(m.genres) ? m.genres.filter((g): g is string => typeof g === "string" && g.length < 60).slice(0, 20) : [],
     runtime: Number.isInteger(m.runtime) && Number(m.runtime) > 0 && Number(m.runtime) < 1500 ? Number(m.runtime) : null,
+    ...(m.shortRuntime === true ? { shortRuntime: true } : {}),
     voteAverage: typeof m.voteAverage === "number" && Number.isFinite(m.voteAverage) ? Math.min(10, Math.max(0, m.voteAverage)) : 0,
   };
 }

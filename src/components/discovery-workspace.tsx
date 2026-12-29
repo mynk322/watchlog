@@ -25,6 +25,7 @@ import { DailyDrop } from "./daily-drop";
 import { filmForWatchlist, watchlistMovieWithKnownRuntime } from "@/lib/tonight-plan";
 import { TasteDiary } from "./taste-diary";
 import { diaryEntries } from "@/lib/watch-log";
+import { watchlistRescuePicks } from "@/lib/watchlist-rescue";
 import { decodeCustomListToken, listSlug, resolveSharedListMovies } from "@/lib/custom-list-share";
 import "./taste-diary.css";
 import "./custom-lists.css";
@@ -39,7 +40,7 @@ export function DiscoveryWorkspace(props: Props) {
 }
 
 function DiscoveryWorkspaceContent({ initialView, catalog, library, signedIn, authEnabled, live, libraryUnavailable, storageScope, initialTaste, sharedMovie, rankingDay: initialRankingDay, pollsEnabled }: Props) {
-  const { preferences: streaming, availability, services } = useStreaming();
+  const { preferences: streaming, availability, services, load } = useStreaming();
   const { day: rankingDay, confirmed: dayConfirmed } = useDiscoveryDay(initialRankingDay);
   const searchParams = useSearchParams();
   const shared = sharedFilm(searchParams);
@@ -68,7 +69,8 @@ function DiscoveryWorkspaceContent({ initialView, catalog, library, signedIn, au
   const explicitChoices = useMemo(() => mergeTasteEntries([],accountTaste,local),[accountTaste,local]);
   const entries = useMemo(() => mergeTasteEntries(serverEntries,accountTaste,local).map(e => {
     const current = catalog.find(m => movieKey(m) === movieKey(e.movie));
-    return current ? { ...e, movie: { ...current, runtime: (current.runtime ?? 0) > 0 ? current.runtime : e.movie.runtime } } : e;
+    return current ? { ...e, movie: { ...current, runtime: (current.runtime ?? 0) > 0 ? current.runtime : e.movie.runtime,
+      shortRuntime: current.shortRuntime || e.movie.shortRuntime } } : e;
   }), [serverEntries, accountTaste, local, catalog]);
   const ratingCount = entries.filter(e => e.action === "love" || e.action === "dislike").length;
   useEffect(() => {
@@ -77,7 +79,16 @@ function DiscoveryWorkspaceContent({ initialView, catalog, library, signedIn, au
   }, [ratingCount]);
   const skipped = entries.filter(e => e.action === "pass").map(e => movieKey(e.movie));
   const loves = entries.filter(e => e.action === "love");
-  const saved = entries.filter(e => e.action === "save");
+  const saved = useMemo(() => entries.filter(e => e.action === "save"), [entries]);
+  const hasSelectedServices = streaming.services.length > 0;
+  useEffect(() => {
+    if (initialView !== "discover" || !hasSelectedServices || !saved.length) return;
+    const controller = new AbortController();
+    void load(saved.map(({ movie }) => movie), controller.signal);
+    return () => controller.abort();
+  }, [initialView, hasSelectedServices, saved, load]);
+  const rescue = useMemo(() => initialView === "discover" ? watchlistRescuePicks(saved, availability, streaming.services, services, undefined, streaming.only) : null,
+    [initialView, saved, availability, streaming.services, streaming.only, services]);
   const genres = tasteGenres(entries);
   const includeGems = filters.mood === "Hidden gems" || filters.reach === "gems";
   const allRanked = useMemo(() => rankDiscoveryPicks(catalog, entries, "For you", rankingDay, includeGems), [catalog, entries, rankingDay, includeGems]);
@@ -364,7 +375,7 @@ function DiscoveryWorkspaceContent({ initialView, catalog, library, signedIn, au
   const reason = (movie: DiscoveryMovie) => loves.length ? recommendationReason(movie,entries) : "A handpicked place to start";
   function movieCard(movie: DiscoveryMovie, context = true) {
     const isSaved = saved.some(e => movieKey(e.movie) === movieKey(movie));
-    return <article className="movie-tile" key={movieKey(movie)}><div className="tile-art"><button className="poster-open" onClick={() => setSelected(movie)} aria-label={`Details for ${movie.title}`}><MovieArt movie={movie}/></button><button className={`tile-save ${isSaved ? "is-saved" : ""}`} aria-label={isSaved ? `${movie.title} is saved` : `Save ${movie.title}`} onClick={event => saveFromTap(movie,event)}>{isSaved ? <Check size={17}/> : <Plus size={18}/>}</button><span className="tile-rating">★ {movie.voteAverage.toFixed(1)}</span></div><button className="tile-title" onClick={() => setSelected(movie)}>{movie.title}</button><p className="tile-subtitle">{movie.releaseYear} <span>·</span> {movie.genres[0] || (movie.mediaType === "TV" ? "Series" : "Film")}</p>{context && <p className="tile-reason"><Sparkles size={11}/>{reason(movie)}</p>}{context && <WatchAvailability movie={movie}/>}</article>;
+    return <article className="movie-tile" key={movieKey(movie)}><div className="tile-art"><button className="poster-open" onClick={() => setSelected(movie)} aria-label={`Details for ${movie.title}`}><MovieArt movie={movie}/></button><button className={`tile-save ${isSaved ? "is-saved" : ""}`} aria-label={isSaved ? `${movie.title} is saved` : `Save ${movie.title}`} onClick={event => saveFromTap(movie,event)}>{isSaved ? <Check size={17}/> : <Plus size={18}/>}</button><span className="tile-rating">★ {movie.voteAverage.toFixed(1)}</span></div><button className="tile-title" onClick={() => setSelected(movie)}>{movie.title}</button><p className="tile-subtitle">{movie.releaseYear} <span>·</span> {movie.genres[0] || (movie.mediaType === "TV" ? "Series" : "Film")}</p>{context && <p className="tile-reason"><Sparkles size={11}/><span>{reason(movie)}</span></p>}{context && <WatchAvailability movie={movie}/>}</article>;
   }
 
   return <div className="discovery-workspace">
@@ -377,12 +388,21 @@ function DiscoveryWorkspaceContent({ initialView, catalog, library, signedIn, au
       <Link className="diary-return" href="/library?tab=diary"><span>Your watches. Your cinema archetype. A week worth sharing.</span><strong>Your Week in Film →</strong></Link>
       <StreamingControls onChange={() => setShuffle(0)}/>
       <div className="discovery-top-grid">
-        {hero ? <section className="tonight-hero" aria-labelledby="tonight-title"><div className="hero-art"><MovieArt movie={hero} backdrop eager/></div><div className="hero-shade"/><div className="hero-topline"><span><Sparkles size={13}/>{loves.length ? "Picked for your taste" : "Tonight’s inspiration"}</span><button className="icon-button" aria-label="Another suggestion" title="Another suggestion" onClick={() => setShuffle(n => n+1)}><Shuffle size={17}/><span>Next</span></button></div><div className="hero-copy"><p className="hero-kicker">Press pause on the search.</p><h2 id="tonight-title">{hero.title}</h2><MovieMeta movie={hero}/><p className="hero-description">{hero.overview}</p><p className="hero-reason"><Sparkles size={13}/>{reason(hero)}</p><WatchAvailability movie={hero}/><div className="hero-buttons"><button className="primary-button" onClick={() => setSelected(hero)}>Meet your next watch <ArrowUpRight size={17}/></button><button className="hero-save" onClick={event => saveFromTap(hero,event)} aria-label={`Save ${hero.title}`}><Bookmark size={19}/></button></div></div><span className="hero-number">{String((shuffle % ranked.length)+1).padStart(2,"0")} / {String(ranked.length).padStart(2,"0")}</span></section> : <div className="empty-state"><Compass size={30}/><h2>You’ve explored this collection.</h2><p>{saved.length ? "Your taste is saved, and your watchlist has your next movie night covered." : "Search for more films below, or review your choices. We won’t recycle films you’ve rated."}</p>{<Link className="primary-button" href={saved.length ? "/library" : skipped.length ? "/taste#hidden-films" : "/library?tab=watched"}>{saved.length ? "Choose from my watchlist" : skipped.length ? "Review hidden films" : "Review my watched films"}<ArrowRight size={17}/></Link>}</div>}
+        {hero ? <section className="tonight-hero" aria-labelledby="tonight-title"><div className="hero-art"><MovieArt movie={hero} backdrop eager/></div><div className="hero-shade"/><div className="hero-topline"><span><Sparkles size={13}/>{loves.length ? "Picked for your taste" : "Tonight’s inspiration"}</span><button className="icon-button" aria-label="Another suggestion" title="Another suggestion" onClick={() => setShuffle(n => n+1)}><Shuffle size={17}/><span>Next</span></button></div><div className="hero-copy"><p className="hero-kicker">Press pause on the search.</p><h2 id="tonight-title">{hero.title}</h2><MovieMeta movie={hero}/><p className="hero-description">{hero.overview}</p><p className="hero-reason"><Sparkles size={13}/><span>{reason(hero)}</span></p><WatchAvailability movie={hero}/><div className="hero-buttons"><button className="primary-button" onClick={() => setSelected(hero)}>Meet your next watch <ArrowUpRight size={17}/></button><button className="hero-save" onClick={event => saveFromTap(hero,event)} aria-label={`Save ${hero.title}`}><Bookmark size={19}/></button></div></div><span className="hero-number">{String((shuffle % ranked.length)+1).padStart(2,"0")} / {String(ranked.length).padStart(2,"0")}</span></section> : <div className="empty-state"><Compass size={30}/><h2>You’ve explored this collection.</h2><p>{saved.length ? "Your taste is saved, and your watchlist has your next movie night covered." : "Search for more films below, or review your choices. We won’t recycle films you’ve rated."}</p>{<Link className="primary-button" href={saved.length ? "/library" : skipped.length ? "/taste#hidden-films" : "/library?tab=watched"}>{saved.length ? "Choose from my watchlist" : skipped.length ? "Review hidden films" : "Review my watched films"}<ArrowRight size={17}/></Link>}</div>}
         <aside className="taste-invite"><div className="invite-top"><span className="eyebrow">The secret ingredient</span><Layers3 size={20}/></div><div className="mini-posters">{allRanked.filter(m => isReleasedDiscoveryFilm(m, rankingDay)).slice(0,3).map(m => <div key={movieKey(m)}><MovieArt movie={m}/></div>)}<span className="mini-heart"><Heart size={20} fill="currentColor"/></span></div><h2>{loves.length ? "A little more you.\nWith every swipe." : "Great picks start\nwith your favourites."}</h2><p>{loves.length ? `${loves.length} favourites. A taste that’s entirely yours. Keep going and find your next unexpected favourite.` : "Love a few films you’ve seen. We’ll take it from there. No account needed."}</p><Link href="/swipe" className="secondary-button">{loves.length ? "Keep shaping my taste" : "Find my taste"}<ArrowRight size={17}/></Link><div className="invite-foot"><span>{loves.length ? `${loves.length} films loved` : "About a minute"}</span><span>{loves.length ? "Always evolving" : "Made for you, not the algorithm"}</span></div></aside>
       </div>
       <DiscoveryFilterControls value={filters} onChange={value => { setFilters(value); setShuffle(0); }} count={discovery.matchingCount} fallback={discovery.fallback}/>
       {shelf.length > 0 && <section id="more-your-speed" className="recommendations-section" aria-labelledby="recommendations-title"><div className="section-title"><div><p className="eyebrow">Find your kind of film</p><h2 id="recommendations-title">{discovery.fallback?.startsWith("services") ? "Other films to explore" : filters.mood !== "For you" && !discovery.fallback ? filters.mood : loves.length ? "More your speed" : "A good place to begin"}<span className="section-dot">.</span></h2></div><Link className="text-link" href="/swipe">Shape your taste <SlidersHorizontal size={15}/></Link></div><p className="discovery-shelf-summary">{discovery.fallback ? "No exact matches — these are other released picks, not matches for every filter." : `Your taste, with tonight’s preferences. ${filters.length !== "Any length" ? filters.length + "." : ""}`}</p><div className="movie-shelf">{shelf.slice(0,6).map(m => movieCard(m))}</div></section>}
-      <section className="watchlist-strip"><span className="strip-icon"><Bookmark size={24}/></span><div><h3>{saved.length ? "Your next movie night is already taking shape." : "Your “we should watch that” list. Finally, in one place."}</h3><p>{saved.length ? `${saved.length} ${saved.length === 1 ? "film" : "films"} saved for whenever the mood strikes.` : "Tap + on any film. Less remembering, more watching."}</p></div><Link href="/library" className="text-link">My watchlist <ArrowRight size={16}/></Link></section>
+      {rescue?.items.length ? <section id="watchlist-rescue" className="recommendations-section watchlist-rescue-section" aria-labelledby="watchlist-rescue-title">
+        <div className="section-title"><div><p className="eyebrow">Already on your list</p><h2 id="watchlist-rescue-title">From your Watchlist tonight<span className="section-dot">.</span></h2></div><Link href="/library" className="text-link">See full watchlist <ArrowRight size={16}/></Link></div>
+        <div className="movie-shelf">{rescue.items.map(({ movie, cue, onServices, quickWatch }) => <article className="movie-tile" key={movieKey(movie)}>
+          <div className="tile-art"><button className="poster-open" onClick={() => setSelected(movie)} aria-label={`Details for ${movie.title}`}><MovieArt movie={movie}/></button></div>
+          <button className="tile-title" onClick={() => setSelected(movie)}>{movie.title}</button>
+          <p className="tile-subtitle">{movie.releaseYear && <>{movie.releaseYear} <span>·</span></>}{movie.genres[0] || (movie.mediaType === "TV" ? "Series" : "Film")}</p>
+          <p className={`rescue-cue${onServices || quickWatch ? " is-match" : ""}`}>{cue}</p>
+          <WatchAvailability movie={movie}/>
+        </article>)}</div>
+      </section> : <section className="watchlist-strip"><span className="strip-icon"><Bookmark size={24}/></span><div><h3>{saved.length ? "No watchlist films confirmed on your services yet." : "Your “we should watch that” list. Finally, in one place."}</h3><p>{saved.length ? "See everything you’ve saved in your library, regardless of where it’s streaming." : "Tap + on any film. Less remembering, more watching."}</p></div><Link href="/library" className="text-link">My watchlist <ArrowRight size={16}/></Link></section>}
       <section className="search-section" aria-labelledby="search-title"><div className="section-title"><div><p className="eyebrow">Something in mind?</p><h2 id="search-title">Find an old love. Or a new one.</h2></div></div><div className="catalog-search"><Search size={20}/><input ref={searchRef} id="find-film" type="search" value={query} onChange={e => {setQuery(e.target.value);setSearchResults([]);}} placeholder={authEnabled ? "Search movies and series…" : "Search the starter collection…"} aria-label="Search movies and series"/>{query && <button aria-label="Clear search" onClick={() => {setQuery("");setSearchResults([]);}}><X size={18}/></button>}</div>{query && <><p className="search-feedback" role="status">{searchState || `${found.length} ${found.length === 1 ? "film" : "films"} found`}{!authEnabled && " · Preview searches the starter collection."}</p><div className="movie-grid">{found.map(m => movieCard(m,false))}</div>{!found.length && !searchState.startsWith("Searching") && <div className="search-empty"><p>Try a title, genre, or a broader phrase. {live ? "Search may be temporarily unavailable." : "This preview covers our handpicked collection, not every film."}</p><button className="text-link" onClick={() => {setQuery("");searchRef.current?.focus();}}>Clear and try again</button><Link className="text-link" href="/swipe">Explore the taste cards <ArrowRight size={15}/></Link></div>}</>}</section>
     </>}
     {initialView === "swipe" && <>
