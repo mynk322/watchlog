@@ -11,7 +11,7 @@ import { buildSwipeDeck, rankDiscoveryPicks } from "@/lib/discovery-picks";
 import { DEFAULT_DISCOVERY_FILTERS, discoveryShelf, isReleasedDiscoveryFilm, isReleasedDiscoveryTitle, type DiscoveryFilters } from "@/lib/discovery-filters";
 import { DiscoveryFilterControls } from "./discovery-filters";
 import { FreshOnServices } from "./fresh-on-services";
-import { backfillSavedRuntime, confirmedGuestImports, getTasteServerSnapshot, getTasteSnapshot, guestTasteImport, mergeTasteEntries, recordTaste, recordWatchLog, restoreTaste, subscribeTaste, writeTaste } from "@/lib/discovery-store";
+import { backfillSavedRuntime, confirmedGuestImports, getTasteServerSnapshot, getTasteSnapshot, guestTasteImport, libraryTasteEntries, mergeTasteEntries, recordTaste, recordWatchLog, restoreTaste, subscribeTaste, writeTaste } from "@/lib/discovery-store";
 import { importLegacyGuest } from "@/lib/discovery-legacy";
 import { parseDiscoveryMovie, parseTasteEntry } from "@/lib/discovery-validation";
 import { MovieArt } from "./movie-art";
@@ -80,7 +80,7 @@ function DiscoveryWorkspaceContent({ initialView, catalog, library, signedIn, au
   const searchRef = useRef<HTMLInputElement>(null);
   const noticeTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastSaveTap = useRef<{ x: number; y: number; at: number } | null>(null);
-  const serverEntries = useMemo<TasteEntry[]>(() => library.map(m => ({ movie:m, action:m.status === "WATCHLIST" ? "save" : (m.rating ?? 0) >= 4 ? "love" : m.rating !== null && m.rating <= 2 ? "dislike" : "seen", updatedAt:"" })), [library]);
+  const serverEntries = useMemo(() => libraryTasteEntries(library), [library]);
   const explicitChoices = useMemo(() => mergeTasteEntries([],accountTaste,local),[accountTaste,local]);
   const hydrateTaste = useMemo(() => {
     const candidates = new Map(catalog.map(movie => [movieKey(movie), movie]));
@@ -515,7 +515,7 @@ function DiscoveryWorkspaceContent({ initialView, catalog, library, signedIn, au
         <span>That shared list link looked incomplete, so we loaded your regular swipe deck instead.</span>
         <div className="list-swipe-banner-links"><Link href="/lists">Browse custom lists →</Link></div>
       </div>}
-      <div className="together-solo-invite"><span>Picking a film with friends?</span><Link href="/swipe-together">Try Swipe Together →</Link></div>
+      <div className="together-solo-invite"><span>Picking a film with friends?</span><Link href="/swipe-together">Try Swipe Together →</Link><Link href="/watch-club">Start a Watch Club →</Link></div>
       <TasteDeck catalog={swipeDeck} entries={entries} onAction={action} onUndo={undoLast} busy={pending} skipped={sharedListKeys ? skipped.filter(k => sharedListKeys.has(k)) : skipped} onResetSkipped={() => revisitSkipped(sharedListKeys ?? undefined)} canUndo={!!undo.length && !busy} topPicks={allRanked.slice(0,5)} savedKeys={savedKeys} onDetails={setSelected} onSave={movie => { void action(movie,"save"); }}/>
     </>}
     {initialView === "library" && <>
