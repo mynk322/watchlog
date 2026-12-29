@@ -32,6 +32,7 @@ export function DiscoveryHeader({ signedIn, authEnabled }: { signedIn: boolean; 
       </div>
       {open && <nav className="more-menu" aria-label="More navigation">
         <Link href="/lists" onClick={() => setOpen(false)}>Custom movie lists</Link>
+        <Link href="/import" aria-current={isCurrent("/import") ? "page" : undefined} onClick={() => setOpen(false)}>Import Letterboxd / IMDb</Link>
         <Link href="/library?tab=diary" onClick={() => setOpen(false)}>My taste diary</Link>
         <div className="menu-theme"><span>Appearance</span><ThemeToggle persist={signedIn}/></div>
         {authEnabled && <>

@@ -26,8 +26,10 @@ function voteOrder(movie: DiscoveryMovie) {
 const byVoteCount = (a: DiscoveryMovie, b: DiscoveryMovie) => voteOrder(b) - voteOrder(a);
 const starterReach = [...STARTER_CATALOG].sort(byVoteCount);
 
-export function buildSwipeDeck(catalog: DiscoveryMovie[], day: string) {
-  const eligible = catalog.filter(movie => movie.mediaType === "MOVIE" && movie.genres.length && isRecommendationEligible(movie, day));
+export function buildSwipeDeck(catalog: DiscoveryMovie[], day: string, includeGems = false) {
+  const eligible = catalog.filter(movie => movie.mediaType === "MOVIE" && movie.genres.length && isRecommendationEligible(
+    movie, day, undefined, undefined, includeGems && isDiscoveryGem(movie) ? MIN_GEM_VOTES : undefined,
+  ));
   const byKey = new Map(eligible.map(movie => [movieKey(movie), movie]));
   const opener = starterReach.flatMap(movie => byKey.get(movieKey(movie)) ?? []).slice(0, 12);
   const openingKeys = new Set(opener.map(movieKey));

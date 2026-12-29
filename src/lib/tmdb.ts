@@ -184,12 +184,12 @@ async function writeSearchCache(key: string, results: TmdbListItem[]): Promise<v
  * dedicated movie/tv search endpoints (which do) in parallel and merges the results, sorted by
  * popularity since there's no single relevance ordering across two separate result sets.
  */
-export async function searchTitles(query: string, options: { year?: number } = {}): Promise<TmdbListItem[]> {
+export async function searchTitles(query: string, options: { year?: number; cache?: boolean } = {}): Promise<TmdbListItem[]> {
   const trimmed = query.trim();
   if (!trimmed) return [];
 
   const cacheKey = options.year ? `${trimmed.toLowerCase()}|y:${options.year}` : trimmed.toLowerCase();
-  const cached = await readSearchCache(cacheKey);
+  const cached = options.cache === false ? null : await readSearchCache(cacheKey);
   if (cached) return cached;
 
   let results: TmdbListItem[];
@@ -220,7 +220,7 @@ export async function searchTitles(query: string, options: { year?: number } = {
     results = data.results.map(normalizeMulti).filter((item): item is TmdbListItem => item !== null);
   }
 
-  await writeSearchCache(cacheKey, results);
+  if (options.cache !== false) await writeSearchCache(cacheKey, results);
   return results;
 }
 
@@ -346,6 +346,33 @@ export async function getCredits(
   } catch {
     return { cast: [], directors: [] };
   }
+}
+
+type RawPersonCredit = RawSearchItem & { job?: string; character?: string; order?: number };
+
+/** A person's movie credits without shorts, which the credits payload alone can't identify. */
+export async function getPersonMovieCredits(personId: number, minVotes: number) {
+  const [data, shorts] = await Promise.all([
+    tmdbFetch<{ name: string; profile_path: string | null; movie_credits?: { cast?: RawPersonCredit[]; crew?: RawPersonCredit[] } }>(
+      `/person/${personId}`, { append_to_response: "movie_credits" }),
+    tmdbFetch<{ results: RawSearchItem[] }>("/discover/movie", {
+      with_people: String(personId), "with_runtime.gte": "1", "with_runtime.lte": "39", sort_by: "vote_count.desc",
+    }),
+  ]);
+  // Discover's runtime filter also returns some features, so confirm each one that could be listed.
+  const shortIds = new Set((await Promise.all(shorts.results.filter((row) => (row.vote_count ?? 0) >= minVotes).map(async (row) => {
+    const { runtime } = await tmdbFetch<{ runtime?: number | null }>(`/movie/${row.id}`);
+    return runtime && runtime < 40 ? row.id : null;
+  }))));
+  const normalize = (rows: RawPersonCredit[] = []) => rows.filter((row) => !shortIds.has(row.id)).map((row) => (
+    { ...normalizeItem(row, "movie"), voteCount: row.vote_count ?? 0, job: row.job, character: row.character, order: row.order }
+  ));
+  return {
+    name: data.name,
+    profilePath: data.profile_path,
+    cast: normalize(data.movie_credits?.cast),
+    crew: normalize(data.movie_credits?.crew),
+  };
 }
 
 const TRENDING_CACHE_TTL_MS = 30 * 60 * 1000;
