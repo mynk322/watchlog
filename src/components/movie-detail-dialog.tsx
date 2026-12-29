@@ -5,7 +5,7 @@ import { Bookmark, Check, Clapperboard, Loader2, Share2, X } from "lucide-react"
 import { movieKey, type DiscoveryMovie, type TasteAction, type WatchLog, type WatchReaction } from "@/lib/discovery-types";
 import { MovieArt } from "./movie-art";
 import { MovieDetailExtras } from "./movie-detail-extras";
-import { WatchAvailability } from "./streaming-provider";
+import { StreamingMovieNightButton, WatchAvailability } from "./streaming-provider";
 import { WatchLogControls } from "./watch-log-controls";
 
 interface MovieDetailProps {
@@ -63,6 +63,7 @@ function MovieDetailContent({ movie, saved, reason, onClose, onAction, onShare, 
           {onPair && <button className="secondary-button df-dialog-trigger" onClick={() => onPair(movie)}><Clapperboard size={17} aria-hidden="true"/> Pair it with… (Double Feature)</button>}
           {shareStatus && <p className="dialog-share-status" role="status">{shareStatus.message}</p>}
           {shareStatus?.manualUrl && <textarea ref={copyField} readOnly rows={3} value={shareStatus.manualUrl} aria-label="Film link to copy" className="taste-share-copy"/>}
+          {movie.mediaType === "MOVIE" && <StreamingMovieNightButton movie={movie}/>}
           <WatchAvailability movie={movie} detailed/>
         </MovieDetailExtras>
   </div>;
