@@ -8,9 +8,9 @@ import { movieKey, type DiscoveryMovie, type TasteEntry } from "@/lib/discovery-
 import { MovieArt } from "./movie-art";
 import "./daily-drop.css";
 
-export function DailyDrop({ day, confirmed, ranked, catalog, entries, storageScope, ready, busy, hasShelf = true, onDetails, onSave }: {
+export function DailyDrop({ day, confirmed, ranked, catalog, entries, storageScope, ready, busy, hasShelf = true, onDetails, onSave, onWatched }: {
   day: string; confirmed: boolean; ranked: DiscoveryMovie[]; catalog: DiscoveryMovie[]; entries: TasteEntry[]; storageScope?: string; ready: boolean; busy: boolean; hasShelf?: boolean;
-  onDetails: (movie: DiscoveryMovie) => void; onSave: (movie: DiscoveryMovie) => void;
+  onDetails: (movie: DiscoveryMovie) => void; onSave: (movie: DiscoveryMovie) => void; onWatched: (movie: DiscoveryMovie) => void;
 }) {
   const store = useMemo(() => ({ subscribe: (callback: () => void) => subscribeDailyDrop(callback, storageScope), snapshot: () => getDailyDrop(storageScope) }), [storageScope]);
   const stored = useSyncExternalStore(store.subscribe, store.snapshot, getDailyDropServer);
@@ -45,7 +45,9 @@ export function DailyDrop({ day, confirmed, ranked, catalog, entries, storageSco
     <p className="drop-intro">A little shortlist of released favourites, picked for you. New drop at 00:00 UTC.</p>
     <div className="drop-picks">
       {ready && picks.map((movie, index) => {
-        const choice = entries.find(e => movieKey(e.movie) === movieKey(movie))?.action;
+        const entry = entries.find(e => movieKey(e.movie) === movieKey(movie));
+        const choice = entry?.action;
+        const watchLabel = entry?.watchLog || choice === "seen" ? "Edit log" : "Watched";
         const label = choice === "save" ? "Saved" : choice === "love" ? "Loved" : choice === "seen" ? "Watched" : choice === "dislike" ? "Not for me" : choice === "pass" ? "Skipped" : null;
         const dismissed = choice === "dislike" || choice === "pass";
         return <article className="drop-pick" key={movieKey(movie)}>
@@ -55,9 +57,12 @@ export function DailyDrop({ day, confirmed, ranked, catalog, entries, storageSco
           </button>
           <button className="drop-title" onClick={() => onDetails(movie)}>{movie.title}</button>
           <p className="drop-meta">{movie.releaseYear ?? (movie.mediaType === "TV" ? "Series" : "Film")}</p>
-          <button className={`drop-save${label ? " drop-chosen" : ""}`} disabled={busy || !!label} onClick={() => onSave(movie)} aria-label={label ? `${movie.title}: ${label}` : `Save daily pick ${movie.title}`}>
-            {label ? <Check size={14}/> : <Bookmark size={14}/>}<span>{label ?? "Save"}</span>
-          </button>
+          <div className="drop-actions">
+            <button className={`drop-save${label ? " drop-chosen" : ""}`} disabled={busy || !!label} onClick={() => onSave(movie)} aria-label={label ? `${movie.title}: ${label}` : `Save daily pick ${movie.title}`}>
+              {label ? <Check size={14}/> : <Bookmark size={14}/>}<span>{label ?? "Save"}</span>
+            </button>
+            <button className="drop-save" onClick={() => onWatched(movie)} aria-label={`${watchLabel}: ${movie.title}`}>{watchLabel}</button>
+          </div>
         </article>;
       })}
     </div>
