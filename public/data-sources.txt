@@ -1,6 +1,8 @@
 Lesser-known guest picks: public TMDB movie-detail metadata verified 2026-12-16.
 https://developer.themoviedb.org/reference/movie-details
 Movie IDs: 805627, 513434, 414453, 2056, 453278, 653664, 916405.
+Director names for the starter films (Cinema Wrapped): public TMDB movie credits.
+https://developer.themoviedb.org/reference/movie-credits
 Watchlog starter collection — metadata and image attribution
 
 Movie metadata and artwork: The Movie Database (TMDB), https://www.themoviedb.org/
