@@ -6,11 +6,20 @@ import {
 import { BLEND_DIR, BLEND_MODES, readBlendSnapshots, type BlendMode, type BlendSnapshot } from "./blend-snapshot";
 import { COHORT_GENRES } from "./blend-cohort";
 
+const BASE_BLEND: DiscoveryBlend = {
+  ...DISCOVERY_BLEND,
+  director: 0,
+  cast: 0,
+  keyword: 0,
+  language: 0,
+  runtime: 0,
+};
+
 const LOCKED_BLEND: DiscoveryBlend = {
   warmPopularity: 0.70, warmQuality: 0.12, warmGenre: 0.38, coLike: 0.95,
   coldPopularity: 0.95, coldConfidenceDiscount: 0.30, coldQuality: 0.20, coldGenre: 0.30,
   tmdbAffinity: 0.28, avoid: 0.23, freshness: 0.045, diversity: 0.10,
-  director: 0, cast: 0, keyword: 0.10, decade: 0, narrowGenre: 0.025,
+  director: 0, cast: 0, keyword: 0.10, language: 0, runtime: 0, decade: 0, narrowGenre: 0.025,
 };
 
 const CHOICE_FILE = `${BLEND_DIR}/chosen.json`;
@@ -62,7 +71,9 @@ function prepare({ day, keywords, rows }: BlendSnapshot) {
     };
     const pick = (weights: DiscoveryBlend) => rankPreparedDiscovery(features, weights, 10)
       .map(({ tmdbId, mediaType }) => mediaType === "MOVIE" ? tmdbId : -tmdbId);
-    if (pick(DISCOVERY_BLEND).join(",") !== shipped.join(",")) throw new Error(`Shipped ranking parity failed for ${id}`);
+    const replayShipped = rankPreparedDiscovery(prepareDiscoveryRanking(catalog, entries, "For you", day), DISCOVERY_BLEND, 10)
+      .map(({ tmdbId, mediaType }) => mediaType === "MOVIE" ? tmdbId : -tmdbId);
+    if (replayShipped.join(",") !== shipped.join(",")) throw new Error(`Shipped ranking parity failed for ${id}`);
     const affinity = (genre: string) => {
       const matches = loves.filter(({ genres }) => genres.includes(genre)).length;
       return matches >= 5 && matches / loves.length >= 0.3;
@@ -138,37 +149,42 @@ export async function tuneBlend() {
     warm: mean(prepared.warm.map(({ shipped }) => shipped)).hit,
     cold: mean(prepared.cold.map(({ shipped }) => shipped)).hit,
   };
-  const objective = (weights: DiscoveryBlend) => {
+  const evaluate = (weights: DiscoveryBlend) => {
     const metric = (mode: BlendMode) => mean(prepared[mode].map((row) => row.score(row.pick(weights))));
     const warm = metric("warm");
     const cold = metric("cold");
-    if (warm.hit < gates.warm || cold.hit < gates.cold) return null;
     const temporal = metric("temporal");
     const temporalCold = metric("temporal-cold");
     return { objective: (temporal.ndcg + temporalCold.ndcg) / 2, warm, cold, temporal, temporalCold };
   };
-  let weights = { ...DISCOVERY_BLEND };
-  const baseline = objective(weights)!;
-  let selected = baseline;
+  const objective = (weights: DiscoveryBlend) => {
+    const result = evaluate(weights);
+    if (result.warm.hit < gates.warm || result.cold.hit < gates.cold) return null;
+    return result;
+  };
+  let weights = { ...BASE_BLEND };
+  const baseline = evaluate(weights);
+  let selected = objective(weights);
   let evaluated = 1;
   const tried = new Set([JSON.stringify(weights)]);
   for (let pass = 0; pass < rounds; pass++) {
     for (const [key, values] of Object.entries(SEARCH_VALUES) as [keyof DiscoveryBlend, number[]][]) {
       const origin = weights;
-      for (const value of [...new Set([DISCOVERY_BLEND[key], ...values])]) {
+      for (const value of [...new Set([BASE_BLEND[key], ...values])]) {
         const candidate = { ...origin, [key]: value };
         const signature = JSON.stringify(candidate);
         if (tried.has(signature)) continue;
         tried.add(signature);
         const result = objective(candidate);
         evaluated++;
-        if (result && result.objective > selected.objective + EPSILON) {
+        if (result && (!selected || result.objective > selected.objective + EPSILON)) {
           weights = candidate;
           selected = result;
         }
       }
     }
   }
+  if (!selected) throw new Error("No candidate blend met the shipped warm/cold hit-rate gate");
   const report = { ids, splitHash: splitHash(ids), evaluated, weights, baseline, selected };
   await writeFile(CHOICE_FILE, JSON.stringify(report, null, 2) + "\n");
   return { ...report, ids: undefined };
