@@ -24,6 +24,11 @@ export interface DiscoveryMovie {
   watchUrl?: string | null;
   /** Optional public TMDB collection identity; used only for blend-list diversity. */
   collectionId?: number | null;
+  /** Optional TMDB metadata signals used by hybrid taste ranking when present. */
+  directorIds?: number[];
+  castIds?: number[];
+  keywords?: string[];
+  originalLanguage?: string | null;
 }
 
 export type TasteAction = "love" | "dislike" | "save" | "pass" | "seen";
