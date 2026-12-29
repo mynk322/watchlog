@@ -7,15 +7,18 @@ import { movieKey, type DiscoveryMovie } from "@/lib/discovery-types";
 import { loadProviderItems, providerRetryDelay } from "@/lib/provider-lookup";
 import { DEFAULT_STREAMING, getStreamingPreferences, saveStreamingPreferences, subscribeStreaming, validStreamingPreferences, type StreamingPreferences } from "@/lib/streaming-preferences";
 import { WATCH_COUNTRIES, collapseProviderVariants, isWatchCountry, matchesServices, providerMatchesServices, searchWatchServices, type WatchAvailability, type WatchProvider } from "@/lib/watch-providers";
+import { PlanMovieNightButton, type PinnedMovieNight } from "./plan-movie-night-button";
 import "./streaming.css";
 
 const EMPTY: Record<string, WatchAvailability> = {};
+export const STREAMING_PICKER_ID = "streaming-service-picker";
 const UNAVAILABLE: WatchAvailability = { status: "unavailable", link: null, subscription: [], free: [], ads: [], rent: [], buy: [] };
 interface StreamingContextValue {
   preferences: StreamingPreferences;
   change: (value: StreamingPreferences) => void;
   availability: Record<string, WatchAvailability>;
   services: WatchProvider[];
+  hasSavedServices: boolean;
   status: "loading" | "available" | "unavailable";
   storageNotice: string;
   load: (movies: DiscoveryMovie[], signal?: AbortSignal) => Promise<void>;
@@ -95,7 +98,7 @@ export function StreamingProvider({ catalog, scope, children }: { catalog: Disco
   function retry() {
     if (retryTimer.current === undefined) runRetry();
   }
-  return <StreamingContext value={{ preferences, change, availability: regions[country] ?? EMPTY, services: list?.services ?? [], status: list?.status ?? "loading", storageNotice, load, retry, retryQueued }}>{children}</StreamingContext>;
+  return <StreamingContext value={{ preferences, change, availability: regions[country] ?? EMPTY, services: list?.services ?? [], hasSavedServices: saved.services.length > 0, status: list?.status ?? "loading", storageNotice, load, retry, retryQueued }}>{children}</StreamingContext>;
 }
 
 export function StreamingControls({ onChange }: { onChange?: () => void }) {
@@ -109,7 +112,7 @@ export function StreamingControls({ onChange }: { onChange?: () => void }) {
     <div className="streaming-heading"><div><p className="eyebrow"><Tv size={13}/> Watch what works for you</p><h2 id="streaming-title">Your night. Your services.</h2></div><label>Watching in<select value={preferences.country} onChange={event => {
       if (isWatchCountry(event.target.value)) { change({ country: event.target.value, services: [], only: false }); setSearch(""); }
     }}>{Object.entries(WATCH_COUNTRIES).map(([code, name]) => <option key={code} value={code}>{name}</option>)}</select></label></div>
-    <details className="streaming-picker"><summary><span>{selected.length ? `${selected.length} ${selected.length === 1 ? "service" : "services"} selected` : "Pick your streaming services"}</span><ChevronDown size={16}/></summary>
+    <details id={STREAMING_PICKER_ID} className="streaming-picker"><summary><span>{selected.length ? `${selected.length} ${selected.length === 1 ? "service" : "services"} selected` : "Pick your streaming services"}</span><ChevronDown size={16}/></summary>
       <p>Pick your subscription services. Rentals and purchases don’t count as included.</p>
       {status === "loading" && <p role="status">Loading services…</p>}
       {status === "available" && <><input type="search" aria-label="Find a streaming service" placeholder="Find Netflix, Prime Video…" value={search} onChange={event => setSearch(event.target.value)}/><div className="streaming-options" role="group" aria-label="Your streaming services">{matchingServices.map(provider => <button key={provider.id} type="button" aria-pressed={selected.includes(provider.id)} onClick={() => change({ ...preferences, services: selected.includes(provider.id) ? selected.filter(id => id !== provider.id) : [...selected, provider.id] })}>{provider.name}</button>)}</div>{!matchingServices.length && <p>No services found. Try another name or country.</p>}</>}
@@ -130,13 +133,24 @@ export function TmdbAttribution() {
   return <div className="tmdb-attribution"><a href="https://www.themoviedb.org/" target="_blank" rel="noopener noreferrer"><Image src="/tmdb-logo.svg" width={92} height={12} alt="TMDB"/></a><p>This product uses the TMDB API but is not endorsed or certified by TMDB.</p></div>;
 }
 
+const watchOffersUrl = (movie: DiscoveryMovie, country: StreamingPreferences["country"], item?: WatchAvailability) =>
+  item?.link ?? `https://www.themoviedb.org/${movie.mediaType === "TV" ? "tv" : "movie"}/${movie.tmdbId}/watch?locale=${country}`;
+
+export function StreamingMovieNightButton({ movie, pinned }: { movie: DiscoveryMovie; pinned?: PinnedMovieNight }) {
+  const { preferences, availability, load } = useStreaming();
+  const key = movieKey(movie);
+  useEffect(() => { void load([movie]); }, [movie, load]);
+  return <PlanMovieNightButton key={key} title={movie.title} tmdbId={movie.tmdbId} mediaType={movie.mediaType} runtime={movie.runtime}
+    watchUrl={watchOffersUrl(movie, preferences.country, availability[key])} pinned={pinned}/>;
+}
+
 export function WatchAvailability({ movie, detailed = false }: { movie: DiscoveryMovie; detailed?: boolean }) {
   const { preferences, availability, services, load, retry, retryQueued } = useStreaming();
   const key = movieKey(movie);
   useEffect(() => { void load([movie]); }, [movie, load]);
   const item = availability[key];
   const countryName = WATCH_COUNTRIES[preferences.country];
-  const watchUrl = item?.link ?? `https://www.themoviedb.org/${movie.mediaType === "TV" ? "tv" : "movie"}/${movie.tmdbId}/watch?locale=${preferences.country}`;
+  const watchUrl = watchOffersUrl(movie, preferences.country, item);
   const groups = item ? [
     { label: "Subscription", providers: item.subscription }, { label: "Free", providers: item.free }, { label: "With ads", providers: item.ads },
     ...(detailed ? [{ label: "Rent", providers: item.rent }, { label: "Buy", providers: item.buy }] : []),

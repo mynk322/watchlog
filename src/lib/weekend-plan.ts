@@ -1,6 +1,6 @@
 import { movieKey, type DiscoveryMovie } from "./discovery-types";
+import { calendarDate, calendarText, foldCalendarLine } from "./movie-night-calendar";
 import { movieShareUrl } from "./share-links";
-import { calendarDate, calendarText, foldCalendarLine } from "./tonight-plan";
 import { collapseProviderVariants, providerMatchesServices, streamingProviders, type WatchAvailability, type WatchCountry, type WatchProvider } from "./watch-providers";
 
 export const WEEKEND_SLOTS = ["fri", "sat", "sun"] as const;
