@@ -1,0 +1,66 @@
+.discover-heading-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.quick-pick-trigger { white-space: nowrap; }
+
+.quick-pick-drawer {
+  position: fixed;
+  inset: 0 0 0 auto;
+  margin: 0;
+  width: min(100%, 500px);
+  max-width: 100%;
+  height: 100dvh;
+  max-height: 100dvh;
+  padding: 0;
+  border: 0;
+  border-inline-start: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--foreground);
+  overscroll-behavior: contain;
+  box-shadow: -18px 0 60px #0005;
+}
+.quick-pick-drawer[open] { animation: quick-pick-slide-in .22s ease-out; }
+.quick-pick-drawer::backdrop { background: #09090dbb; }
+@keyframes quick-pick-slide-in { from { transform: translateX(100%); } }
+.quick-pick-panel { min-height: 100%; padding: 24px clamp(14px, 5vw, 28px) max(24px, env(safe-area-inset-bottom)); }
+.quick-pick-heading { display: flex; align-items: start; justify-content: space-between; gap: 12px; }
+.quick-pick-heading h2 { font-family: Georgia, "Times New Roman", serif; font-size: clamp(25px, 6vw, 36px); margin: 6px 0; line-height: 1.1; }
+.quick-pick-heading p:not(.eyebrow), .quick-pick-note { color: var(--muted); font-size: 13px; line-height: 1.45; }
+.quick-pick-heading .icon-button { flex: 0 0 44px; height: 44px; }
+.quick-pick-controls { display: grid; gap: 12px; padding-block: 18px; }
+.quick-pick-controls fieldset { min-width: 0; padding: 0; border: 0; }
+.quick-pick-controls legend { margin-bottom: 6px; color: var(--muted); font-size: 12px; font-weight: 650; }
+.quick-pick-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+.quick-pick-pills button {
+  min-height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 12px;
+}
+.quick-pick-pills button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); font-weight: 650; }
+.quick-pick-switch { display: inline-flex; align-items: center; justify-self: start; gap: 9px; min-height: 40px; font-size: 13px; }
+.quick-pick-switch > span { display: inline-flex; align-items: center; width: 34px; height: 20px; padding-inline: 3px; border-radius: 99px; background: var(--surface-elevated); border: 1px solid var(--muted); color: var(--muted); }
+.quick-pick-switch > span::before { content: ""; width: 12px; height: 12px; border-radius: 50%; background: currentColor; }
+.quick-pick-switch[aria-checked="true"] > span { justify-content: end; background: var(--accent); border-color: var(--accent); color: var(--cinema-dark); }
+.quick-pick-list { display: grid; list-style: none; gap: 10px; }
+.quick-pick-card { display: grid; grid-template-columns: clamp(58px, 20vw, 88px) minmax(0, 1fr); align-items: start; gap: 12px; padding: 10px; border: 1px solid var(--border); border-radius: 12px; background: var(--background); }
+.quick-pick-poster { position: relative; width: 100%; aspect-ratio: 2 / 3; overflow: hidden; border-radius: 6px; background: var(--surface-elevated); }
+.quick-pick-poster img { width: 100%; height: 100%; object-fit: cover; }
+.quick-pick-poster .art-fallback { padding: 0; }
+.quick-pick-poster .art-fallback span { display: none; }
+.quick-pick-rank { position: absolute; top: 4px; left: 4px; border-radius: 4px; background: #09090de8; color: white; padding: 3px 5px; font-size: 10px; font-weight: 750; }
+.quick-pick-copy { display: grid; gap: 5px; overflow-wrap: anywhere; }
+.quick-pick-copy h3 { font-size: 15px; line-height: 1.25; font-weight: 700; }
+.quick-pick-copy h3 button { text-align: start; }
+.quick-pick-copy h3 button:hover { text-decoration: underline; }
+.quick-pick-copy > p { color: var(--muted); font-size: 12px; line-height: 1.45; }
+.quick-pick-card-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.quick-pick-card-actions .secondary-button { gap: 5px; min-height: 36px; padding: 6px 8px; }
+.quick-pick-card-actions button[aria-disabled="true"] { color: var(--muted); cursor: default; }
+
+@media (max-width: 680px) {
+  .page-heading:has(.discover-heading-actions) { flex-direction: column; gap: 12px; }
+  .discover-heading-actions .heading-search { margin-top: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .quick-pick-drawer[open] { animation: none; }
+}

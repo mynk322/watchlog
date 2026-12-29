@@ -24,6 +24,7 @@ export interface TmdbListItem {
   runtime: number | null;
   shortRuntime?: boolean;
   livePopularity?: true;
+  originalLanguage?: string | null;
 }
 
 export interface DirectorCredit {
@@ -60,12 +61,12 @@ function authHeaders(): HeadersInit {
   };
 }
 
-async function tmdbFetch<T>(path: string, params: Record<string, string> = {}): Promise<T> {
+async function tmdbFetch<T>(path: string, params: Record<string, string> = {}, revalidate = 0): Promise<T> {
   const url = new URL(`${TMDB_API_BASE}${path}`);
   for (const [key, value] of Object.entries(params)) {
     url.searchParams.set(key, value);
   }
-  const res = await fetch(url, { headers: authHeaders(), next: { revalidate: 0 } });
+  const res = await fetch(url, { headers: authHeaders(), next: { revalidate }, ...(revalidate > 0 ? { signal: AbortSignal.timeout(8000) } : {}) });
   if (!res.ok) {
     const body = await res.text().catch(() => "");
     throw new Error(`TMDB request failed (${res.status}): ${path} ${body}`);
@@ -87,6 +88,7 @@ interface RawSearchItem {
   vote_count?: number;
   popularity?: number;
   genre_ids?: number[];
+  original_language?: string;
   runtime?: number;
   episode_run_time?: number[];
 }
@@ -118,12 +120,39 @@ function normalizeItem(item: RawSearchItem, mediaType: MediaType): TmdbListItem 
     popularity: item.popularity ?? 0,
     genres: (item.genre_ids ?? []).flatMap((id) => GENRE_NAMES.get(id) ?? []),
     runtime: item.runtime ?? item.episode_run_time?.[0] ?? null,
+    originalLanguage: item.original_language || null,
   };
 }
 
 function normalizeMulti(item: RawSearchItem): TmdbListItem | null {
   if (item.media_type !== "movie" && item.media_type !== "tv") return null;
   return normalizeItem(item, item.media_type);
+}
+
+interface RawVideo {
+  key: string;
+  site: string;
+  type: string;
+  official?: boolean;
+  published_at?: string;
+}
+
+export async function getDetailExtras(tmdbId: number, mediaType: MediaType) {
+  const data = await tmdbFetch<{
+    videos?: { results: RawVideo[] };
+    recommendations?: { results: RawSearchItem[] };
+  }>(`/${mediaType}/${tmdbId}`, {
+    append_to_response: mediaType === "movie" ? "videos,recommendations" : "videos",
+  }, 86_400);
+  const trailer = data.videos?.results.filter(video =>
+    video.site === "YouTube" && video.type === "Trailer" && /^[\w-]{11}$/.test(video.key))
+    .sort((a, b) => Number(!!b.official) - Number(!!a.official) || (b.published_at ?? "").localeCompare(a.published_at ?? ""))[0];
+  return {
+    trailerId: trailer?.key ?? null,
+    similar: mediaType === "movie" ? (data.recommendations?.results ?? [])
+      .filter(item => !item.media_type || item.media_type === "movie")
+      .map(item => ({ ...normalizeItem(item, "movie"), mediaType: "MOVIE" as const })) : [],
+  };
 }
 
 /**
@@ -217,21 +246,8 @@ async function getWatchLink(tmdbId: number, mediaType: MediaType): Promise<strin
   }
 }
 
-interface RawDetails {
-  id: number;
-  title?: string;
-  name?: string;
-  release_date?: string;
-  first_air_date?: string;
-  poster_path: string | null;
-  backdrop_path: string | null;
-  overview?: string;
-  vote_average?: number;
-  vote_count?: number;
-  popularity?: number;
+interface RawDetails extends RawSearchItem {
   genres?: { id: number; name: string }[];
-  runtime?: number;
-  episode_run_time?: number[];
   /** TMDB stopped populating episode_run_time for most TV shows; this is the fallback source for per-episode runtime. */
   last_episode_to_air?: { runtime?: number | null } | null;
   homepage?: string;
@@ -282,6 +298,7 @@ export async function getDetails(tmdbId: number, mediaType: MediaType): Promise<
     popularity: raw.popularity ?? 0,
     genres: raw.genres?.map((g) => g.name) ?? [],
     runtime,
+    originalLanguage: raw.original_language || null,
     watchUrl: watchUrl ?? raw.homepage ?? null,
     numberOfSeasons: mediaType === "tv" ? raw.number_of_seasons ?? null : null,
     seasonEpisodeCounts: mediaType === "tv" ? extractSeasonEpisodeCounts(raw.seasons) : [],
