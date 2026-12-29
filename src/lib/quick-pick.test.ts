@@ -73,7 +73,7 @@ describe("buildQuickPicks", () => {
     const movie = film(1, { title: "Film & Friends?", runtime: null, shortRuntime: true });
     const [item] = buildQuickPicks([movie], [{ movie: film(2), action: "love", updatedAt: "" }], day,
       { ...defaults, company: "date" }).picks;
-    expect(item.explanation).toBe("Shares drama with Film 2 — likely under two hours for date night.");
+    expect(item.explanation).toBe("Because you loved Film 2 · Drama — likely under two hours for date night.");
     const url = new URL(item.trailerUrl);
     expect(url.origin + url.pathname).toBe("https://www.youtube.com/results");
     expect(url.searchParams.get("search_query")).toBe("Film & Friends? 2020 official trailer");
