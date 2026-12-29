@@ -1,9 +1,11 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { Bookmark, Check, Loader2, Share2, X } from "lucide-react";
+import { ArrowUpRight, Bookmark, Check, Loader2, Share2, X } from "lucide-react";
 import { movieKey, type DiscoveryMovie, type TasteAction, type WatchLog, type WatchReaction } from "@/lib/discovery-types";
 import type { FilmPerson } from "@/lib/filmography";
+import { titleHref } from "@/lib/tmdb-shared";
 import { FilmPeople } from "./filmography";
 import { MovieArt } from "./movie-art";
 import { MovieDetailExtras } from "./movie-detail-extras";
@@ -62,6 +64,9 @@ function MovieDetailContent({ movie, saved, reason, onClose, onAction, onShare, 
         <WatchLogControls movie={movie} log={watchLog} onLog={onLog} onDone={onClose}/>
         <p className="reason-line"><span/> {reason}</p><p className="movie-synopsis">{movie.overview || "Open TMDB for the full story and more details about this title."}</p>
         <div className="genre-chips">{movie.genres.map(g => <span key={g}>{g}</span>)}</div>
+        <Link href={titleHref(movie.tmdbId, movie.mediaType)} className="secondary-button mt-4" prefetch={false}>
+          Full page <ArrowUpRight size={14} aria-hidden="true" />
+        </Link>
         <MovieDetailExtras movie={movie} day={day} onSelect={onSelect}>
           <div className="dialog-primary-actions"><button className="primary-button" onClick={() => onAction(movie,"save")}>{saved ? <Check size={18}/> : <Bookmark size={18}/>} {saved ? "Saved to your library" : "Want to watch"}</button><button className="secondary-button" disabled={sharePending} aria-busy={sharePending} onClick={() => void share()} aria-label={`Share ${movie.title}`}>{sharePending ? <Loader2 size={18} className="animate-spin"/> : <Share2 size={18}/>}</button></div>
           {shareStatus && <p className="dialog-share-status" role="status">{shareStatus.message}</p>}

@@ -2,14 +2,15 @@ import { notFound } from "next/navigation";
 import Image from "next/image";
 import Link from "next/link";
 import type { Metadata } from "next";
-import { Film, Tv } from "lucide-react";
+import { cache } from "react";
+import { ArrowUpRight, Film, Tv } from "lucide-react";
 import { auth } from "@clerk/nextjs/server";
 import { prisma } from "@/lib/prisma";
 import { StarRating } from "@/components/star-rating";
-import { RatingBadge } from "@/components/rating-badge";
+import { AdBanner } from "@/components/ad-banner";
 import { ShareButton } from "@/components/share-button";
 import { ReviewSection } from "@/components/review-section";
-import { CastList } from "@/components/cast-list";
+import { TitleDetailTabs } from "@/components/title-detail-tabs";
 import { PublicReviewList } from "@/components/public-review-list";
 import { FeaturesCarousel } from "@/components/features-carousel";
 import { AddToWatchlistButton } from "@/components/add-to-watchlist-button";
@@ -18,17 +19,19 @@ import { AddToListMenu } from "@/components/add-to-list-menu";
 import { RecommendButton } from "@/components/recommend-button";
 import { PlanMovieNightButton } from "@/components/plan-movie-night-button";
 import { authConfigured } from "@/lib/app-mode";
+import { getAdBanners } from "@/lib/ad-banners";
 import { getReviewsForTitle } from "@/lib/reviews";
 import { getPublicTitleReviews } from "@/lib/public-title";
 import { isFavorited } from "@/lib/favorites";
 import { formatRuntime } from "@/lib/utils";
 import { googleSearchUrl } from "@/lib/tmdb-shared";
-import { resolveBaseTitle } from "@/lib/title-page";
+import { getTitleExtras, resolveBaseTitle } from "@/lib/title-page";
 import type { CastMemberDTO, DirectorCreditDTO } from "@/lib/types";
+import "@/components/title-detail.css";
 
 export const dynamic = "force-dynamic";
 
-const resolveTitle = (id: string) => resolveBaseTitle(id, { database: !!process.env.DATABASE_URL, tmdb: !!process.env.TMDB_API_KEY });
+const resolveTitle = cache((id: string) => resolveBaseTitle(id, { database: !!process.env.DATABASE_URL, tmdb: !!process.env.TMDB_API_KEY }));
 
 /** The current user's own row for this title, if they've added it — source of their rating/status. */
 async function getViewerTitle(tmdbId: number, mediaType: "MOVIE" | "TV", userId: string) {
@@ -57,118 +60,144 @@ export default async function TitlePage({ params }: { params: Promise<{ id: stri
   const [title, { userId }] = await Promise.all([resolveTitle(id), accounts && process.env.DATABASE_URL ? auth() : { userId: null }]);
   if (!title) notFound();
 
-  const viewerTitle = userId ? await getViewerTitle(title.tmdbId, title.mediaType, userId) : null;
+  const [viewerTitle, { cast: liveCast, crew: liveCrew, creators, tagline, voteCount, ...details }] = await Promise.all([
+    userId ? getViewerTitle(title.tmdbId, title.mediaType, userId) : null,
+    title.extras ?? getTitleExtras(title.tmdbId, title.mediaType, { tmdb: !!process.env.TMDB_API_KEY }),
+  ]);
   // Only titles the viewer has added can be favorited.
   const favorited = userId && viewerTitle ? await isFavorited(userId, title.tmdbId, title.mediaType) : false;
   const href = title.watchUrl || googleSearchUrl(title.title, title.releaseYear);
+  const isTV = title.mediaType === "TV";
+  const runtime = formatRuntime(title.runtime);
+  const ads = getAdBanners();
+  const legacyCredits = (title.directors as DirectorCreditDTO[] | null) ?? [];
+  const livePrimaryCredits = isTV ? creators : liveCrew.find(({ role }) => role === "Director")?.people ?? [];
+  const creditedPeople = livePrimaryCredits.length ? livePrimaryCredits : legacyCredits;
+  const primaryCredit = isTV ? "Creator" : "Director";
+  const crew = liveCrew.some(({ role }) => role === primaryCredit) || !creditedPeople.length
+    ? liveCrew
+    : [{ role: primaryCredit, people: creditedPeople.map(({ id, name }) => ({ id, name })) }, ...liveCrew];
+  const cast = liveCast.length ? liveCast : (title.topCast as CastMemberDTO[] | null) ?? [];
+  const score = title.voteAverage && title.voteAverage > 0 ? title.voteAverage : null;
+  const viewerRating = viewerTitle?.status === "WATCHED" ? viewerTitle.rating : null;
 
   return (
-    <div className="relative">
+    <div className={`title-detail ${title.backdropUrl ? "title-detail--with-backdrop" : ""}`}>
       {title.backdropUrl && (
-        <div className="absolute inset-x-0 top-0 -z-10 h-[50vh] overflow-hidden">
-          <Image src={title.backdropUrl} alt="" fill priority sizes="100vw" className="object-cover object-top" />
-          <div className="absolute inset-0 bg-gradient-to-t from-background via-background/70 to-background/20" />
+        <div className="title-detail-hero" aria-hidden="true">
+          <Image src={title.backdropUrl} alt="" fill preload sizes="100vw" className="object-cover object-[center_33%]" />
         </div>
       )}
 
-      <div className="flex flex-col gap-6 px-4 pb-16 pt-40 sm:flex-row sm:px-8 sm:pt-56">
-        <div className="relative aspect-2/3 w-40 shrink-0 overflow-hidden rounded-xl bg-surface shadow-2xl shadow-black/50 sm:w-56">
-          {title.posterUrl ? (
-            <Image src={title.posterUrl} alt={title.title} fill sizes="224px" className="object-cover" priority />
-          ) : (
-            <div className="flex h-full w-full items-center justify-center">
-              {title.mediaType === "TV" ? (
-                <Tv size={32} className="text-muted" />
+      <div className="relative mx-auto max-w-6xl px-4 pb-24 sm:px-6">
+        <div className="title-detail-grid">
+          <header className="title-detail-heading">
+            <p className="title-detail-kicker">{isTV ? "TV series" : "Film"}</p>
+            <h1 className="title-detail-name">{title.title}</h1>
+            {(title.releaseYear || creditedPeople.length > 0) && <p className="mt-2 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-sm text-muted">
+              {title.releaseYear && <span>{title.releaseYear}</span>}
+              {creditedPeople.length > 0 && (
+                <span>{isTV ? "Created by" : "Directed by"}{" "}
+                  <span className="font-medium text-foreground">{creditedPeople.map(({ name }) => name).join(", ")}</span>
+                </span>
+              )}
+            </p>}
+          </header>
+
+          <div className="title-detail-left">
+            <div className="title-detail-poster">
+              {title.posterUrl ? (
+                <Image src={title.posterUrl} alt={`${title.title} poster`} fill sizes="(min-width: 768px) 224px, 128px" className="object-cover" loading="eager" />
               ) : (
-                <Film size={32} className="text-muted" />
+                <div className="grid h-full place-items-center text-muted" aria-hidden="true">
+                  {isTV ? <Tv size={32} /> : <Film size={32} />}
+                </div>
               )}
             </div>
-          )}
-        </div>
-
-        <div className="flex min-w-0 flex-1 flex-col gap-4">
-          <div>
-            <div className="mb-2 flex items-center gap-2 text-sm text-muted">
-              {title.mediaType === "TV" ? <Tv size={14} /> : <Film size={14} />}
-              {title.releaseYear ?? "—"}
-              {title.runtime ? <span>&middot; {formatRuntime(title.runtime)}</span> : null}
+            <div className="title-detail-left-info">
+              <dl className="title-detail-stats">
+                <div><dt>TMDB</dt><dd>{score?.toFixed(1) ?? "—"}</dd></div>
+                <div><dt>Runtime</dt><dd>{runtime ?? "—"}</dd></div>
+                <div><dt>Year</dt><dd>{title.releaseYear ?? "—"}</dd></div>
+              </dl>
+              <section className="title-detail-card">
+                <h2 className="title-detail-kicker">Where to watch</h2>
+                <a href={href} target="_blank" rel="noreferrer"
+                  className="mt-2 flex items-center justify-between gap-2 text-sm font-medium hover:underline">
+                  {title.watchUrl ? "Watch options" : "Search for streaming"} <ArrowUpRight size={15} aria-hidden="true" />
+                </a>
+              </section>
             </div>
-            <h1 className="text-3xl font-bold text-foreground sm:text-4xl">{title.title}</h1>
-            {title.genres.length > 0 && <p className="mt-2 text-sm text-muted">{title.genres.join(" · ")}</p>}
+            <AdBanner slot="rectangle" ad={ads.rectangle} />
           </div>
 
-          <div className="flex flex-wrap items-center gap-4">
-            <RatingBadge voteAverage={title.voteAverage} />
-            {viewerTitle?.status === "WATCHED" && viewerTitle.rating ? (
-              <div className="flex items-center gap-2">
-                <span className="text-xs text-muted">Your rating</span>
-                <StarRating value={viewerTitle.rating} readOnly size={16} />
+          <div className="title-detail-right">
+            <section className="title-detail-card">
+              <h2 className="title-detail-kicker">Actions</h2>
+              <div className="title-detail-actions">
+                <a href={href} target="_blank" rel="noreferrer"
+                  className="inline-flex min-h-10 items-center gap-1.5 rounded-full bg-accent px-4 text-sm font-semibold text-accent-foreground hover:opacity-90">
+                  Watch <ArrowUpRight size={14} aria-hidden="true" />
+                </a>
+                {accounts && !viewerTitle && (
+                  <AddToWatchlistButton tmdbId={title.tmdbId} mediaType={title.mediaType} title={title.title} posterUrl={title.posterUrl} />
+                )}
+                {viewerTitle && (
+                  <FavoriteButton tmdbId={title.tmdbId} mediaType={title.mediaType} initialFavorited={favorited} />
+                )}
+                {userId && <AddToListMenu tmdbId={title.tmdbId} mediaType={title.mediaType} />}
+                {userId && <RecommendButton tmdbId={title.tmdbId} mediaType={title.mediaType} title={title.title} />}
+                <ShareButton url={`/t/${title.id}`} title={title.title}
+                  text={viewerRating ? `I watched ${title.title} — ${viewerRating}★` : `Check out ${title.title}`} />
               </div>
-            ) : null}
+              {!isTV && (
+                <PlanMovieNightButton title={title.title} tmdbId={title.tmdbId} mediaType={title.mediaType}
+                  runtime={title.runtime} watchUrl={href} sharePath={`/t/${title.id}`} />
+              )}
+            </section>
+            <section className="title-detail-card">
+              <h2 className="title-detail-kicker">Ratings</h2>
+              {score !== null ? (
+                <div className="mt-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-2xl font-semibold tabular-nums">{(score / 2).toFixed(1)}</span>
+                    <StarRating value={Number((score / 2).toFixed(1))} readOnly variant="surface" size={15} />
+                  </div>
+                  <p className="mt-1 text-xs text-muted">
+                    {score.toFixed(1)}/10 on TMDB
+                    {voteCount > 0 && ` · ${voteCount.toLocaleString("en-US")} ${voteCount === 1 ? "vote" : "votes"}`}
+                  </p>
+                </div>
+              ) : <p className="mt-2 text-sm text-muted">No TMDB rating yet.</p>}
+              {!!viewerRating && (
+                <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-border pt-3">
+                  <span className="text-xs text-muted">Your rating</span>
+                  <StarRating value={viewerRating} readOnly variant="surface" size={15} />
+                </div>
+              )}
+            </section>
           </div>
 
-          {title.overview && <p className="max-w-2xl text-sm leading-relaxed text-muted">{title.overview}</p>}
-
-          <div className="flex flex-wrap gap-3 pt-2">
-            <a
-              href={href}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="rounded-full bg-accent px-5 py-2.5 text-sm font-semibold text-accent-foreground transition-opacity hover:opacity-90"
-            >
-              Watch
-            </a>
-            {/* Signed-out visitors add to a local (browser) list; signed-in visitors who haven't
-                already added this title get a real add. Owners manage it from their own grids. */}
-            {accounts && !viewerTitle && (
-              <AddToWatchlistButton
-                tmdbId={title.tmdbId}
-                mediaType={title.mediaType}
-                title={title.title}
-                posterUrl={title.posterUrl}
-              />
+          <div className="title-detail-story">
+            {(tagline || title.overview) && (
+              <div className="space-y-3">
+                {tagline && <p className="title-detail-kicker">{tagline}</p>}
+                {title.overview && <p className="whitespace-pre-line leading-relaxed text-foreground/85">{title.overview}</p>}
+              </div>
             )}
-            {viewerTitle && (
-              <FavoriteButton tmdbId={title.tmdbId} mediaType={title.mediaType} initialFavorited={favorited} />
+            <TitleDetailTabs cast={cast} crew={crew} details={details} runtime={runtime}
+              genres={title.genres} mediaType={title.mediaType} tmdbId={title.tmdbId} />
+            <AdBanner slot="inline" ad={ads.inline} />
+            {accounts && process.env.DATABASE_URL && (
+              userId ? (
+                <ReviewSection tmdbId={title.tmdbId} mediaType={title.mediaType}
+                  initialReviews={await getReviewsForTitle(title.tmdbId, title.mediaType, userId)} ratingHint={viewerRating} />
+              ) : <PublicReviews tmdbId={title.tmdbId} mediaType={title.mediaType} titleName={title.title} />
             )}
-            {userId && <AddToListMenu tmdbId={title.tmdbId} mediaType={title.mediaType} />}
-            {userId && (
-              <RecommendButton tmdbId={title.tmdbId} mediaType={title.mediaType} title={title.title} />
-            )}
-            <ShareButton
-              url={`/t/${title.id}`}
-              title={title.title}
-              text={
-                viewerTitle?.status === "WATCHED" && viewerTitle.rating
-                  ? `I watched ${title.title} — ${viewerTitle.rating}★`
-                  : `Check out ${title.title}`
-              }
-            />
           </div>
-          {title.mediaType === "MOVIE" && <PlanMovieNightButton title={title.title} tmdbId={title.tmdbId} mediaType={title.mediaType}
-            runtime={title.runtime} watchUrl={href} sharePath={`/t/${title.id}`}/>}
         </div>
+        <AdBanner slot="leaderboard" ad={ads.leaderboard} />
       </div>
-
-      <div className="px-4 pb-10 sm:px-8">
-        <CastList
-          cast={(title.topCast as unknown as CastMemberDTO[] | null) ?? null}
-          directors={(title.directors as unknown as DirectorCreditDTO[] | null) ?? null}
-        />
-      </div>
-
-      {accounts && process.env.DATABASE_URL && <div className="px-4 pb-16 sm:px-8">
-        {userId ? (
-          <ReviewSection
-            tmdbId={title.tmdbId}
-            mediaType={title.mediaType}
-            initialReviews={await getReviewsForTitle(title.tmdbId, title.mediaType, userId)}
-            ratingHint={viewerTitle?.status === "WATCHED" ? viewerTitle.rating : null}
-          />
-        ) : (
-          <PublicReviews tmdbId={title.tmdbId} mediaType={title.mediaType} titleName={title.title} />
-        )}
-      </div>}
     </div>
   );
 }
@@ -187,7 +216,7 @@ async function PublicReviews({
   const reviews = await getPublicTitleReviews(tmdbId, mediaType);
 
   return (
-    <div className="grid gap-8 lg:grid-cols-[1.4fr_1fr]">
+    <div className="grid gap-8">
       <div className="flex flex-col gap-4">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <h2 className="text-xl font-bold text-foreground">Reviews</h2>

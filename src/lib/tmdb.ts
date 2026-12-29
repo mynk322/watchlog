@@ -3,6 +3,7 @@ import { prisma } from "./prisma";
 import { posterUrl, backdropUrl } from "./tmdb-shared";
 
 const TMDB_API_BASE = "https://api.themoviedb.org/3";
+const TITLE_METADATA_REVALIDATE = 3600;
 
 export type MediaType = "movie" | "tv";
 
@@ -42,6 +43,16 @@ export interface CastMember {
 }
 
 export interface TmdbDetails extends TmdbListItem {
+  tagline: string | null;
+  voteCount: number;
+  imdbId: string | null;
+  status: string | null;
+  originalTitle: string | null;
+  studios: string[];
+  countries: string[];
+  languages: string[];
+  budget: number | null;
+  revenue: number | null;
   watchUrl: string | null;
   numberOfSeasons: number | null;
   /** TV only — episode count per season, 1-indexed (index 0 = season 1). Excludes season 0 (specials). */
@@ -248,6 +259,16 @@ async function getWatchLink(tmdbId: number, mediaType: MediaType): Promise<strin
 
 interface RawDetails extends RawSearchItem {
   genres?: { id: number; name: string }[];
+  tagline?: string;
+  imdb_id?: string | null;
+  status?: string;
+  original_title?: string;
+  original_name?: string;
+  production_companies?: { name: string }[];
+  production_countries?: { name: string }[];
+  spoken_languages?: { english_name?: string; name?: string }[];
+  budget?: number;
+  revenue?: number;
   /** TMDB stopped populating episode_run_time for most TV shows; this is the fallback source for per-episode runtime. */
   last_episode_to_air?: { runtime?: number | null } | null;
   homepage?: string;
@@ -275,10 +296,10 @@ function extractSeasonEpisodeCounts(seasons: RawDetails["seasons"]): number[] {
   return counts;
 }
 
-export async function getDetails(tmdbId: number, mediaType: MediaType): Promise<TmdbDetails> {
+export async function getDetails(tmdbId: number, mediaType: MediaType, { watchLink = true } = {}): Promise<TmdbDetails> {
   const [raw, watchUrl] = await Promise.all([
-    tmdbFetch<RawDetails>(`/${mediaType}/${tmdbId}`),
-    getWatchLink(tmdbId, mediaType),
+    tmdbFetch<RawDetails>(`/${mediaType}/${tmdbId}`, {}, TITLE_METADATA_REVALIDATE),
+    watchLink ? getWatchLink(tmdbId, mediaType) : null,
   ]);
   const title = raw.title ?? raw.name ?? "Untitled";
   const dateStr = raw.release_date || raw.first_air_date || null;
@@ -295,6 +316,15 @@ export async function getDetails(tmdbId: number, mediaType: MediaType): Promise<
     overview: raw.overview ?? "",
     voteAverage: raw.vote_average ?? 0,
     voteCount: raw.vote_count ?? 0,
+    tagline: raw.tagline?.trim() || null,
+    imdbId: raw.imdb_id || null,
+    status: raw.status || null,
+    originalTitle: raw.original_title || raw.original_name || null,
+    studios: (raw.production_companies ?? []).map(({ name }) => name).filter(Boolean),
+    countries: (raw.production_countries ?? []).map(({ name }) => name).filter(Boolean),
+    languages: (raw.spoken_languages ?? []).map(({ english_name, name }) => english_name || name || "").filter(Boolean),
+    budget: raw.budget && raw.budget > 0 ? raw.budget : null,
+    revenue: raw.revenue && raw.revenue > 0 ? raw.revenue : null,
     popularity: raw.popularity ?? 0,
     genres: raw.genres?.map((g) => g.name) ?? [],
     runtime,
@@ -319,21 +349,42 @@ interface RawCredits {
   crew?: { id: number; name: string; job?: string; profile_path: string | null }[];
 }
 
+const crewRoles = {
+  Director: ["Director"],
+  "Writer / Screenplay": ["Writer", "Screenplay", "Teleplay"],
+  Producer: ["Producer"],
+  "Director of Photography": ["Director of Photography"],
+  "Original Music Composer": ["Original Music Composer"],
+  Editor: ["Editor"],
+};
+
+interface TmdbCredits {
+  cast: CastMember[];
+  directors: DirectorCredit[];
+  fullCast: CastMember[];
+  crew: { role: string; people: { id: number; name: string }[] }[];
+}
+
 /**
  * Cast & crew are genuinely static once a title is released — callers fetch this once (at add
  * time, or a one-time cron backfill) and persist the result; there's no ongoing-refresh case.
  */
-export async function getCredits(
+export async function getCredits(tmdbId: number, mediaType: MediaType, maxDirectors = 2) {
+  const { cast, directors } = await getTitleCredits(tmdbId, mediaType, maxDirectors);
+  return { cast, directors };
+}
+
+export async function getTitleCredits(
   tmdbId: number,
   mediaType: MediaType,
   maxDirectors = 2
-): Promise<{ cast: CastMember[]; directors: DirectorCredit[] }> {
+): Promise<TmdbCredits> {
   try {
-    const data = await tmdbFetch<RawCredits>(`/${mediaType}/${tmdbId}/credits`);
-    const cast = (data.cast ?? [])
+    const data = await tmdbFetch<RawCredits>(`/${mediaType}/${tmdbId}/credits`, {}, TITLE_METADATA_REVALIDATE);
+    const fullCast = (data.cast ?? [])
       .slice()
       .sort((a, b) => (a.order ?? 999) - (b.order ?? 999))
-      .slice(0, 5)
+      .slice(0, 24)
       .map((c) => ({ id: c.id, name: c.name, character: c.character ?? "", profilePath: c.profile_path }));
     const directors =
       mediaType === "movie"
@@ -342,9 +393,16 @@ export async function getCredits(
             .slice(0, maxDirectors)
             .map((c) => ({ id: c.id, name: c.name, role: "Director" as const, profilePath: c.profile_path }))
         : [];
-    return { cast, directors };
+    const crew = Object.entries(crewRoles).flatMap(([role, jobs]) => {
+      const people = new Map<number, { id: number; name: string }>();
+      for (const { id, name, job } of data.crew ?? []) {
+        if (job && jobs.includes(job)) people.set(id, { id, name });
+      }
+      return people.size ? [{ role, people: [...people.values()] }] : [];
+    });
+    return { cast: fullCast.slice(0, 5), directors, fullCast, crew };
   } catch {
-    return { cast: [], directors: [] };
+    return { cast: [], directors: [], fullCast: [], crew: [] };
   }
 }
 

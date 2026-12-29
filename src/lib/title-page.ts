@@ -1,6 +1,6 @@
 import "server-only";
 import { prisma } from "./prisma";
-import { getDetails, getCredits } from "./tmdb";
+import { getDetails, getTitleCredits } from "./tmdb";
 import { toTmdbMediaType } from "./dto";
 import { parseTitleRef } from "./tmdb-shared";
 import { STARTER_CATALOG } from "./starter-catalog";
@@ -27,6 +27,51 @@ export interface BaseTitle {
   watchUrl: string | null;
   topCast: unknown;
   directors: unknown;
+  extras?: TitleExtras;
+}
+
+type Details = Awaited<ReturnType<typeof getDetails>>;
+type Credits = Awaited<ReturnType<typeof getTitleCredits>>;
+
+export interface TitleExtras extends Pick<Details,
+  "tagline" | "releaseDate" | "voteCount" | "imdbId" | "status" | "originalTitle" | "studios" |
+  "countries" | "languages" | "budget" | "revenue" | "creators"
+> {
+  cast: Credits["fullCast"];
+  crew: Credits["crew"];
+}
+
+function titleExtras(details?: Details, credits?: Credits): TitleExtras {
+  return {
+    tagline: details?.tagline ?? null,
+    releaseDate: details?.releaseDate ?? null,
+    voteCount: details?.voteCount ?? 0,
+    imdbId: details?.imdbId ?? null,
+    status: details?.status ?? null,
+    originalTitle: details?.originalTitle ?? null,
+    studios: details?.studios ?? [],
+    countries: details?.countries ?? [],
+    languages: details?.languages ?? [],
+    budget: details?.budget ?? null,
+    revenue: details?.revenue ?? null,
+    creators: details?.creators ?? [],
+    cast: credits?.fullCast ?? credits?.cast ?? [],
+    crew: credits?.crew ?? [],
+  };
+}
+
+export async function getTitleExtras(tmdbId: number, mediaType: MediaType, { tmdb = true } = {}): Promise<TitleExtras> {
+  if (!tmdb) return titleExtras();
+
+  const type = toTmdbMediaType(mediaType);
+  const [details, credits] = await Promise.allSettled([
+    getDetails(tmdbId, type, { watchLink: false }),
+    getTitleCredits(tmdbId, type),
+  ]);
+  return titleExtras(
+    details.status === "fulfilled" ? details.value : undefined,
+    credits.status === "fulfilled" ? credits.value : undefined,
+  );
 }
 
 function fromRow(row: {
@@ -70,7 +115,7 @@ async function fromTmdb(ref: string, tmdbId: number, mediaType: MediaType): Prom
     const tmdbMediaType = toTmdbMediaType(mediaType);
     const [details, credits] = await Promise.all([
       getDetails(tmdbId, tmdbMediaType),
-      getCredits(tmdbId, tmdbMediaType),
+      getTitleCredits(tmdbId, tmdbMediaType),
     ]);
     return {
       id: ref,
@@ -87,6 +132,7 @@ async function fromTmdb(ref: string, tmdbId: number, mediaType: MediaType): Prom
       watchUrl: details.watchUrl,
       topCast: credits.cast,
       directors: mediaType === "TV" ? details.creators : credits.directors,
+      extras: titleExtras(details, credits),
     };
   } catch {
     return null;
