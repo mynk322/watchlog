@@ -28,26 +28,103 @@ function TasteTickets() {
   </div>;
 }
 
-function PreviewCard({ preview, poster }: { preview: SharePreview; poster: string | null }) {
+function PosterCollage({ posters, filmCount }: { posters: string[]; filmCount?: number }) {
+  const slots = [0, 1, 2, 3];
+  const extraCount = filmCount && filmCount > 4 ? filmCount - 4 : 0;
+  return (
+    <div style={{ display: "flex", position: "relative", width: 344, height: 408, flexWrap: "wrap", gap: 14, alignContent: "center", justifyContent: "center" }}>
+      {slots.map((slot) => {
+        const src = posters[slot];
+        return src ? (
+          // Artwork is pre-fetched with a timeout; invalid bytes trigger the illustrated fallback.
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            key={slot}
+            src={src}
+            alt=""
+            width={158}
+            height={194}
+            style={{ borderRadius: 14, objectFit: "cover", border: "2px solid #35473e", boxShadow: "0 14px 32px #0008" }}
+          />
+        ) : (
+          <div
+            key={slot}
+            style={{
+              width: 158,
+              height: 194,
+              borderRadius: 14,
+              border: "2px solid #35473e",
+              background: slot % 2 === 0 ? "linear-gradient(150deg, #274437, #162420)" : "linear-gradient(150deg, #2f232c, #191a20)",
+              display: "flex",
+              flexDirection: "column",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: 10,
+            }}
+          >
+            <svg width="44" height="44" viewBox="0 0 100 100">
+              <circle cx="50" cy="50" r="44" stroke="#b8f2ce" strokeWidth="3" fill="none" />
+              <path d="m41 31 28 19-28 19Z" fill="#b8f2ce" />
+            </svg>
+            <span style={{ fontSize: 12, letterSpacing: 2, color: "#b8f2ce" }}>WATCHLOG</span>
+          </div>
+        );
+      })}
+      {extraCount > 0 && (
+        <div
+          style={{
+            position: "absolute",
+            right: 8,
+            bottom: 4,
+            display: "flex",
+            padding: "6px 14px",
+            borderRadius: 999,
+            background: "#101a18ee",
+            border: "1.5px solid #b8f2ce",
+            color: "#b8f2ce",
+            fontSize: 16,
+            fontWeight: 700,
+          }}
+        >
+          +{extraCount} more
+        </div>
+      )}
+    </div>
+  );
+}
+
+function PreviewCard({ preview, poster, posters }: { preview: SharePreview; poster: string | null; posters: string[] }) {
   const taste = preview.kind === "taste";
   const film = preview.kind === "film";
+  const list = preview.kind === "list";
+  const badge = taste ? "A TASTE INVITE" : list ? "CURATED MOVIE LIST" : film ? "SHARED WITH YOU" : "FOLLOW YOUR TASTE";
+  const footerCta = taste
+    ? "Compare your taste"
+    : list
+      ? "Swipe this list · Save to Watchlist"
+      : film
+        ? "Find your next great watch"
+        : "Find your people. Find your films.";
   return <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", padding: "45px 56px 36px", background: "#101a18", backgroundImage: "radial-gradient(ellipse at 95% 5%, #28483d 0%, #101a18 70%)", color: "#f3f6ef" }}>
     <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
       <div style={{ display: "flex", alignItems: "center", gap: 11 }}>
         <svg width="34" height="34" viewBox="0 0 34 34"><rect width="34" height="34" rx="10" fill="#b8f2ce"/><path d="m9 10 4 15 4-10 4 10 4-15" fill="none" stroke="#101a18" strokeWidth="3" strokeLinejoin="round"/></svg>
         <span style={{ fontSize: 31, fontWeight: 700, letterSpacing: -1 }}>watchlog</span>
       </div>
-      <span style={{ fontSize: 17, color: "#b8f2ce", letterSpacing: 2 }}>{taste ? "A TASTE INVITE" : film ? "SHARED WITH YOU" : "FOLLOW YOUR TASTE"}</span>
+      <span style={{ fontSize: 17, color: "#b8f2ce", letterSpacing: 2 }}>{badge}</span>
     </div>
     <div style={{ display: "flex", flex: 1, alignItems: "center", justifyContent: "space-between", gap: 32 }}>
-      <div style={{ display: "flex", flexDirection: "column", width: 700, gap: 20 }}>
+      <div style={{ display: "flex", flexDirection: "column", width: list ? 680 : 700, gap: 20 }}>
         {film && <span style={{ fontSize: 23, color: "#b8f2ce" }}>Worth watching together?</span>}
-        <div style={{ display: "flex", flexDirection: "column", fontSize: taste ? 66 : preview.heading.length > 50 ? 51 : 66, lineHeight: 1.06, fontWeight: 700, letterSpacing: -2, wordBreak: "break-word" }}>
+        {list && <span style={{ fontSize: 22, color: "#b8f2ce" }}>Shared custom list</span>}
+        <div style={{ display: "flex", flexDirection: "column", fontSize: taste ? 66 : preview.heading.length > 36 ? 50 : 62, lineHeight: 1.06, fontWeight: 700, letterSpacing: -2, wordBreak: "break-word" }}>
           {taste ? ["Your taste.", "Their taste.", "Movie night, sorted."].map((line, index) => <div key={line} style={{ display: "flex", color: index === 2 ? "#b8f2ce" : "#f3f6ef" }}>{line}</div>) : preview.heading}
         </div>
         <span style={{ fontSize: 24, color: "#b0c1b9", lineHeight: 1.35 }}>{preview.detail}</span>
       </div>
-      {taste || !film ? <TasteTickets/> : poster ? (
+      {list ? (
+        <PosterCollage posters={posters} filmCount={preview.filmCount} />
+      ) : taste || !film ? <TasteTickets/> : poster ? (
         // Artwork is pre-fetched with a timeout; invalid bytes trigger the illustrated fallback.
         // eslint-disable-next-line @next/next/no-img-element
         <img src={poster} alt="" width={258} height={387} style={{ borderRadius: 15, objectFit: "cover", boxShadow: "0 16px 40px #0007" }}/>
@@ -57,7 +134,7 @@ function PreviewCard({ preview, poster }: { preview: SharePreview; poster: strin
       </div>}
     </div>
     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", paddingTop: 20, borderTop: "1px solid #35473e" }}>
-      <span style={{ fontSize: 22, color: "#b8f2ce" }}>{taste ? "Compare your taste" : film ? "Find your next great watch" : "Find your people. Find your films."}<span style={{ color: "#b0c1b9" }}> · No signup needed</span></span>
+      <span style={{ fontSize: 22, color: "#b8f2ce" }}>{footerCta}<span style={{ color: "#b0c1b9" }}> · No signup needed</span></span>
       <span style={{ fontSize: 19, color: "#b0c1b9" }}>watchlog.mynk322.in</span>
     </div>
   </div>;
@@ -65,13 +142,16 @@ function PreviewCard({ preview, poster }: { preview: SharePreview; poster: strin
 
 /** Buffer before responding so even a corrupt upstream image degrades to a valid PNG. */
 export async function renderSharePreview(preview: SharePreview) {
-  const poster = await previewPoster(preview.posterUrl);
+  const poster = preview.kind === "list" ? null : await previewPoster(preview.posterUrl);
+  const posters = preview.kind === "list"
+    ? (await Promise.all((preview.posterUrls ?? []).slice(0, 4).map(previewPoster))).filter((src): src is string => Boolean(src))
+    : [];
   let image: ArrayBuffer;
   try {
-    image = await new ImageResponse(<PreviewCard preview={preview} poster={poster}/>, PREVIEW_SIZE).arrayBuffer();
+    image = await new ImageResponse(<PreviewCard preview={preview} poster={poster} posters={posters}/>, PREVIEW_SIZE).arrayBuffer();
   } catch (error) {
-    if (!poster) throw error;
-    image = await new ImageResponse(<PreviewCard preview={preview} poster={null}/>, PREVIEW_SIZE).arrayBuffer();
+    if (!poster && posters.length === 0) throw error;
+    image = await new ImageResponse(<PreviewCard preview={preview} poster={null} posters={[]}/>, PREVIEW_SIZE).arrayBuffer();
   }
   return new Response(image, { headers: {
     "Content-Type": "image/png",

@@ -58,6 +58,19 @@ it("does not create a room from an unconfirmed or too-short deck", async () => {
   expect(mocks.create).not.toHaveBeenCalled();
 });
 
+it("keeps seed IDs out of room metadata and fails if any seed is unconfirmed", async () => {
+  const seedIds = [40, 60, 50];
+  const films = seedIds.map(tmdbId => ({ tmdbId }));
+  mocks.deck.mockResolvedValueOnce(films.slice(1)).mockResolvedValueOnce(films);
+  expect(await createRoom({ country: "IN", title: null, seedIds })).toEqual({ status: "not-enough" });
+  expect(mocks.create).not.toHaveBeenCalled();
+  expect((await createRoom({ country: "IN", title: null, seedIds })).status).toBe("created");
+  expect(mocks.deck).toHaveBeenCalledWith("IN", seedIds);
+  const data = mocks.create.mock.calls[0][0].data;
+  expect(data).not.toHaveProperty("seedIds");
+  expect(data.films.create).toEqual(films.map((film, position) => ({ ...film, position })));
+});
+
 it("locks the room and hashes the participant; a second like freezes the shared first match", async () => {
   expect(await swipeRoom("room", 278, token, true)).toBe("saved");
   expect(mocks.query.mock.calls[0][0].join("")).toContain("FOR UPDATE");

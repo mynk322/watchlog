@@ -18,10 +18,19 @@ export function tasteGenres(entries: TasteEntry[]): { name: string; count: numbe
 }
 
 export function recommendationReason(movie: DiscoveryMovie, entries: TasteEntry[]): string {
-  const seed = entries.filter(e => e.action === "love" && movieKey(e.movie) !== movieKey(movie))
-    .map(e => ({ movie: e.movie, overlap: e.movie.genres.filter(g => movie.genres.includes(g)).length }))
-    .sort((a,b) => b.overlap - a.overlap)[0];
-  return seed?.overlap ? `Shares ${seed.movie.genres.find(g => movie.genres.includes(g))?.toLowerCase()} with ${seed.movie.title}` : "A little outside your usual orbit";
+  const seed = entries.filter(e => e.action === "love" && movieKey(e.movie) !== movieKey(movie) &&
+    (!e.watchLog || e.watchLog.reaction === "loved" || e.watchLog.reaction === "liked"))
+    .map(entry => {
+      const updatedAt = Date.parse(entry.updatedAt);
+      return { entry, shared: [...new Set(entry.movie.genres)].filter(genre => movie.genres.includes(genre)),
+        liked: entry.watchLog?.reaction === "liked", updatedAt: Number.isFinite(updatedAt) ? updatedAt : -Infinity };
+    })
+    .sort((a, b) => b.shared.length - a.shared.length || Number(a.liked) - Number(b.liked) ||
+      b.updatedAt - a.updatedAt || a.entry.movie.tmdbId - b.entry.movie.tmdbId ||
+      a.entry.movie.mediaType.localeCompare(b.entry.movie.mediaType))[0];
+  return seed?.shared.length
+    ? `Because you ${seed.liked ? "liked" : "loved"} ${seed.entry.movie.title} · ${seed.shared[0]}`
+    : "A little outside your usual orbit";
 }
 
 function genreSimilarity(a: string[], b: string[]) {

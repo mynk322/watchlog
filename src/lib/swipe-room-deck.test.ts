@@ -36,6 +36,16 @@ it("samples fresh room subsets without mutating the cached eligible pool", async
   expect(pool.map(film => film.tmdbId)).toEqual(Array.from({ length: 24 }, (_, index) => index));
 });
 
+it("keeps the exact confirmed seed order, never fills with generic films, and drops ineligible seeds", async () => {
+  const { loadRoomDeck } = await import("./swipe-room-deck");
+  const ids = [951222, 951111, 951333];
+  expect((await loadRoomDeck("IN", ids)).map(film => film.tmdbId)).toEqual(ids);
+  expect(mocks.availability.mock.calls).toEqual(ids.map(id => [id, "MOVIE", "IN"]));
+  mocks.availability.mockResolvedValueOnce({ status: "unavailable" });
+  expect((await loadRoomDeck("IN", ids)).map(film => film.tmdbId)).toEqual(ids.slice(1));
+  expect(mocks.details).toHaveBeenCalledTimes(6);
+});
+
 it.each(["future", "low-rated", "few-votes", "unknown-date", "no-offer", "unlinked", "failed"])("fails closed on %s evidence", async failure => {
   if (failure === "no-offer") mocks.availability.mockResolvedValue({ status: "available", link: "https://www.themoviedb.org/movie/1/watch", subscription: [], free: [], ads: [], rent: [], buy: [] });
   else if (failure === "unlinked") mocks.availability.mockResolvedValue({ status: "available", link: "https://example.com/", subscription: [{ id: 1, name: "Service" }] });
