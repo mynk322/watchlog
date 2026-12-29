@@ -7,8 +7,8 @@ const isPublicRoute = createRouteMatcher([
   "/swipe",
   "/taste",
   "/taste/blend",
-  "/versus",
-  "/versus/opengraph-image",
+  "/taste/passport",
+  "/taste/passport/og",
   "/library",
   "/wrapped",
   "/bracket",
@@ -40,6 +40,7 @@ const isPublicRoute = createRouteMatcher([
   "/api/discovery/providers",
   "/api/discovery/runtime",
   "/api/discovery/day",
+  "/api/discovery/fresh",
   "/api/discovery/directors",
   "/api/discovery/details",
 ]);
@@ -50,8 +51,11 @@ const isPollRoute = createRouteMatcher([
   "/watch-club", "/watch-club/:id", "/api/watch-clubs", "/api/watch-clubs/:id",
 ]);
 
+const publicVersusRoutes = ["/versus", "/versus/opengraph-image"];
+const isVersusRoute = createRouteMatcher(publicVersusRoutes);
+
 const authenticatedProxy = clerkMiddleware(async (auth, req) => {
-  if (!isPublicRoute(req) && !isPollRoute(req)) {
+  if (!isPublicRoute(req) && !isPollRoute(req) && !isVersusRoute(req)) {
     await auth.protect();
   }
 });
@@ -60,9 +64,10 @@ export default function proxy(req: NextRequest, event: NextFetchEvent) {
   // Old guest bookmarks now have a real successor, including the safe legacy import.
   if (req.nextUrl.pathname === "/list") return NextResponse.redirect(new URL("/library", req.url));
   if (authConfigured()) return authenticatedProxy(req, event);
+  if (publicVersusRoutes.includes(req.nextUrl.pathname)) return NextResponse.next();
   if (isPollRoute(req)) return NextResponse.next();
   // Configuration-free preview is discovery only, never account data or write APIs.
-  const publicPreview = ["/", "/swipe", "/taste", "/taste/blend", "/versus", "/versus/opengraph-image", "/library", "/wrapped", "/bracket", "/lists", "/icon", "/apple-icon", "/manifest.webmanifest", "/opengraph-image", "/share/preview", "/api/discovery/day", "/api/discovery/runtime", "/api/discovery/details", "/api/discovery/directors"];
+  const publicPreview = ["/", "/swipe", "/taste", "/taste/blend", "/taste/passport", "/taste/passport/og", "/library", "/wrapped", "/bracket", "/lists", "/icon", "/apple-icon", "/manifest.webmanifest", "/opengraph-image", "/share/preview", "/api/discovery/day", "/api/discovery/runtime", "/api/discovery/fresh", "/api/discovery/details", "/api/discovery/directors"];
   if (publicPreview.includes(req.nextUrl.pathname) || req.nextUrl.pathname === "/api/discovery/providers" || req.nextUrl.pathname.startsWith("/lists/") ||
     /^\/t\/tmdb-(movie|tv)-\d+(\/opengraph-image)?$/.test(req.nextUrl.pathname)) return NextResponse.next();
   if (req.nextUrl.pathname.startsWith("/api/")) return NextResponse.json({ error: "Account services are not configured in this preview." }, { status: 503 });
