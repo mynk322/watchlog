@@ -38,6 +38,7 @@ export function DiscoveryHeader({ signedIn, authEnabled }: { signedIn: boolean; 
           <Link href="/people" onClick={() => setOpen(false)}><Users size={17}/>Find your people</Link>
           {signedIn && <><Link href="/movie-nights" onClick={() => setOpen(false)}>Movie nights</Link><Link href="/feed" onClick={() => setOpen(false)}>Friends’ activity</Link><Link href="/inbox" onClick={() => setOpen(false)}>Suggestions inbox</Link><Link href="/stats" onClick={() => setOpen(false)}>Your stats</Link><Link href="/me" onClick={() => setOpen(false)}>Your public profile</Link></>}
         </>}
+        <Link href="/wrapped" onClick={() => setOpen(false)}>Cinema Wrapped</Link>
         <Link href="/taste" onClick={() => setOpen(false)}>How your recommendations work</Link>
         {!authEnabled && <p>Preview mode · your taste stays on this device.</p>}
       </nav>}
