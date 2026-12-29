@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Bookmark, Check, Loader2, Share2, X } from "lucide-react";
+import { Bookmark, Check, Clapperboard, Loader2, Share2, X } from "lucide-react";
 import { movieKey, type DiscoveryMovie, type TasteAction, type WatchLog, type WatchReaction } from "@/lib/discovery-types";
 import type { FilmPerson } from "@/lib/filmography";
 import { FilmPeople } from "./filmography";
@@ -13,6 +13,7 @@ import { WatchLogControls } from "./watch-log-controls";
 interface MovieDetailProps {
   movie: DiscoveryMovie; saved: boolean; reason: string; onClose: () => void;
   onAction: (movie: DiscoveryMovie, action: TasteAction) => void; onShare: (movie: DiscoveryMovie) => Promise<{ message: string; manualUrl?: string } | undefined>;
+  onPair?: (movie: DiscoveryMovie) => void;
   watchLog?: WatchLog; onLog: (movie: DiscoveryMovie, reaction: WatchReaction, note: string) => Promise<boolean>;
   lastDay?: string; today?: string; onLastDay?: (movie: DiscoveryMovie, lastDay: string | null) => void;
   day: string; onSelect: (movie: DiscoveryMovie) => void;
@@ -43,7 +44,7 @@ export function MovieDetailDialog(props: MovieDetailProps) {
   </dialog>;
 }
 
-function MovieDetailContent({ movie, saved, reason, onClose, onAction, onShare, watchLog, onLog, day, onSelect, onPerson, lastDay, today, onLastDay }: MovieDetailProps) {
+function MovieDetailContent({ movie, saved, reason, onClose, onAction, onShare, onPair, watchLog, onLog, day, onSelect, onPerson, lastDay, today, onLastDay }: MovieDetailProps) {
   const copyField = useRef<HTMLTextAreaElement>(null);
   const dateField = useRef<HTMLInputElement>(null);
   const [shareStatus, setShareStatus] = useState<{ message: string; manualUrl?: string }>();
@@ -64,6 +65,7 @@ function MovieDetailContent({ movie, saved, reason, onClose, onAction, onShare, 
         <div className="genre-chips">{movie.genres.map(g => <span key={g}>{g}</span>)}</div>
         <MovieDetailExtras movie={movie} day={day} onSelect={onSelect}>
           <div className="dialog-primary-actions"><button className="primary-button" onClick={() => onAction(movie,"save")}>{saved ? <Check size={18}/> : <Bookmark size={18}/>} {saved ? "Saved to your library" : "Want to watch"}</button><button className="secondary-button" disabled={sharePending} aria-busy={sharePending} onClick={() => void share()} aria-label={`Share ${movie.title}`}>{sharePending ? <Loader2 size={18} className="animate-spin"/> : <Share2 size={18}/>}</button></div>
+          {onPair && <button className="secondary-button df-dialog-trigger" onClick={() => onPair(movie)}><Clapperboard size={17} aria-hidden="true"/> Pair it with… (Double Feature)</button>}
           {shareStatus && <p className="dialog-share-status" role="status">{shareStatus.message}</p>}
           {shareStatus?.manualUrl && <textarea ref={copyField} readOnly rows={3} value={shareStatus.manualUrl} aria-label="Film link to copy" className="taste-share-copy"/>}
           {movie.mediaType === "MOVIE" && <StreamingMovieNightButton movie={movie}/>}

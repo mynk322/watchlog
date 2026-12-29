@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 const encode = vi.hoisted(() => vi.fn());
 vi.mock("next/og", () => ({ ImageResponse: class { arrayBuffer = encode; } }));
 import { previewPoster, renderSharePreview } from "./share-preview-image";
-import { filmPreview, listPreview } from "./share-preview";
+import { doubleFeaturePreview, filmPreview, listPreview } from "./share-preview";
 import { encodeCustomListToken } from "./custom-list-share";
 import { STARTER_CATALOG } from "./starter-catalog";
 
@@ -55,6 +55,17 @@ describe("preview artwork resilience", () => {
     encode.mockRejectedValueOnce(new Error("Cannot decode collage poster")).mockResolvedValueOnce(png);
     const token = encodeCustomListToken({ name: "Date Night", movies: STARTER_CATALOG.slice(0, 4) });
     const result = await renderSharePreview(listPreview(token, "date-night"));
+    expect(encode).toHaveBeenCalledTimes(2);
+    expect(result.status).toBe(200);
+    expect(result.headers.get("content-type")).toBe("image/png");
+    expect(await result.arrayBuffer()).toEqual(png);
+  });
+
+  it("renders a Double-Feature PNG and degrades cleanly on corrupt poster bytes", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("bad bytes", { headers: { "content-type": "image/jpeg" } })));
+    const png = new Uint8Array([137, 80, 78, 71]).buffer;
+    encode.mockRejectedValueOnce(new Error("Cannot decode double feature poster")).mockResolvedValueOnce(png);
+    const result = await renderSharePreview(doubleFeaturePreview(new URLSearchParams({ a: "244786:MOVIE", b: "313369:MOVIE" })));
     expect(encode).toHaveBeenCalledTimes(2);
     expect(result.status).toBe(200);
     expect(result.headers.get("content-type")).toBe("image/png");
