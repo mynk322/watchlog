@@ -125,7 +125,7 @@ describe("resolveBaseTitle", () => {
 describe("getTitleExtras", () => {
   it("assembles metadata and full credits without requesting watch providers", async () => {
     const metadata = {
-      tagline: "A long way from home", releaseDate: "2014-11-07", voteCount: 3, imdbId: "tt0816692",
+      tagline: "A long way from home", releaseDate: "2014-11-07", voteAverage: 8.1, voteCount: 3, imdbId: "tt0816692",
       status: "Released", originalTitle: "Interstellar", studios: ["Syncopy"], countries: ["US"],
       languages: ["English"], budget: 165000000, revenue: 700000000, creators: [],
     };
@@ -141,7 +141,7 @@ describe("getTitleExtras", () => {
 
   it("returns empty extras without calling TMDB when disabled", async () => {
     expect(await getTitleExtras(157336, "MOVIE", { tmdb: false })).toMatchObject({
-      tagline: null, releaseDate: null, voteCount: 0, studios: [], cast: [], crew: [],
+      tagline: null, releaseDate: null, voteAverage: null, voteCount: 0, studios: [], cast: [], crew: [],
     });
     expect(detailsMock).not.toHaveBeenCalled();
     expect(creditsMock).not.toHaveBeenCalled();
@@ -151,6 +151,6 @@ describe("getTitleExtras", () => {
     detailsMock.mockRejectedValueOnce(new Error("TMDB unavailable"));
     const cast = [{ id: 1, name: "A", character: "B", profilePath: null }];
     creditsMock.mockResolvedValueOnce({ fullCast: cast });
-    expect(await getTitleExtras(157336, "MOVIE")).toMatchObject({ tagline: null, cast, crew: [] });
+    expect(await getTitleExtras(157336, "MOVIE")).toMatchObject({ tagline: null, voteAverage: null, voteCount: 0, cast, crew: [] });
   });
 });

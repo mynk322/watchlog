@@ -60,7 +60,7 @@ export default async function TitlePage({ params }: { params: Promise<{ id: stri
   const [title, { userId }] = await Promise.all([resolveTitle(id), accounts && process.env.DATABASE_URL ? auth() : { userId: null }]);
   if (!title) notFound();
 
-  const [viewerTitle, { cast: liveCast, crew: liveCrew, creators, tagline, voteCount, ...details }] = await Promise.all([
+  const [viewerTitle, { cast: liveCast, crew: liveCrew, creators, tagline, voteAverage, voteCount: liveVoteCount, ...details }] = await Promise.all([
     userId ? getViewerTitle(title.tmdbId, title.mediaType, userId) : null,
     title.extras ?? getTitleExtras(title.tmdbId, title.mediaType, { tmdb: !!process.env.TMDB_API_KEY }),
   ]);
@@ -78,7 +78,9 @@ export default async function TitlePage({ params }: { params: Promise<{ id: stri
     ? liveCrew
     : [{ role: primaryCredit, people: creditedPeople.map(({ id, name }) => ({ id, name })) }, ...liveCrew];
   const cast = liveCast.length ? liveCast : (title.topCast as CastMemberDTO[] | null) ?? [];
-  const score = title.voteAverage && title.voteAverage > 0 ? title.voteAverage : null;
+  const voteCount = voteAverage !== null ? liveVoteCount : 0;
+  const average = voteCount > 0 ? voteAverage : title.voteAverage;
+  const score = average !== null && average > 0 ? average : null;
   const viewerRating = viewerTitle?.status === "WATCHED" ? viewerTitle.rating : null;
 
   return (

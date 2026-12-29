@@ -37,6 +37,7 @@ export interface TitleExtras extends Pick<Details,
   "tagline" | "releaseDate" | "voteCount" | "imdbId" | "status" | "originalTitle" | "studios" |
   "countries" | "languages" | "budget" | "revenue" | "creators"
 > {
+  voteAverage: number | null;
   cast: Credits["fullCast"];
   crew: Credits["crew"];
 }
@@ -45,6 +46,7 @@ function titleExtras(details?: Details, credits?: Credits): TitleExtras {
   return {
     tagline: details?.tagline ?? null,
     releaseDate: details?.releaseDate ?? null,
+    voteAverage: details?.voteAverage ?? null,
     voteCount: details?.voteCount ?? 0,
     imdbId: details?.imdbId ?? null,
     status: details?.status ?? null,
