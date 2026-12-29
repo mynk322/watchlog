@@ -17,9 +17,13 @@ export function tasteBlendUrl(movies: DiscoveryMovie[], base = "https://watchlog
   return url.toString();
 }
 
+export function hasTasteBlendParam(hash: string): boolean {
+  return new URLSearchParams(hash.replace(/^#/, "")).has("taste");
+}
+
 export function parseTasteBlend(hash: string): DiscoveryMovie[] | null {
   try {
-    const token = new URLSearchParams(hash.replace(/^#/, "")).get("taste");
+    const token = new URLSearchParams(hash.replace(/^#/, "")).get("taste")?.trim();
     if (!token || token.length > MAX_LINK_DATA || !/^[A-Za-z0-9_-]+$/.test(token)) return null;
     const raw: unknown = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(Uint8Array.from(atob(token.replaceAll("-", "+").replaceAll("_", "/")), char => char.charCodeAt(0))));
     if (!raw || typeof raw !== "object" || !("v" in raw) || raw.v !== 1 || !("favourites" in raw) || !Array.isArray(raw.favourites) || raw.favourites.length < 1 || raw.favourites.length > 6) return null;
