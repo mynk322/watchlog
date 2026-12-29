@@ -93,6 +93,80 @@ function PosterCollage({ posters, filmCount }: { posters: string[]; filmCount?: 
   );
 }
 
+function DoubleFeaturePosters({ posters }: { posters: (string | null)[] }) {
+  const slots = [0, 1];
+  return (
+    <div style={{ display: "flex", position: "relative", width: 390, height: 390, alignItems: "center", justifyContent: "center", gap: 18 }}>
+      {slots.map((slot) => {
+        const src = posters[slot];
+        return src ? (
+          // Artwork is pre-fetched with a timeout; invalid bytes trigger the illustrated fallback.
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            key={slot}
+            src={src}
+            alt=""
+            width={182}
+            height={273}
+            style={{
+              borderRadius: 16,
+              objectFit: "cover",
+              border: "2px solid #456857",
+              boxShadow: "0 18px 40px #0009",
+              transform: slot === 0 ? "rotate(-4deg) translateY(-10px)" : "rotate(4deg) translateY(12px)",
+            }}
+          />
+        ) : (
+          <div
+            key={slot}
+            style={{
+              width: 182,
+              height: 273,
+              borderRadius: 16,
+              border: "2px solid #456857",
+              background: slot === 0 ? "linear-gradient(155deg, #274839, #15231f)" : "linear-gradient(155deg, #322436, #181a22)",
+              display: "flex",
+              flexDirection: "column",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: 14,
+              transform: slot === 0 ? "rotate(-4deg) translateY(-10px)" : "rotate(4deg) translateY(12px)",
+              boxShadow: "0 18px 40px #0009",
+            }}
+          >
+            <svg width="56" height="56" viewBox="0 0 100 100">
+              <circle cx="50" cy="50" r="44" stroke="#b8f2ce" strokeWidth="3" fill="none" />
+              <path d="m41 31 28 19-28 19Z" fill="#b8f2ce" />
+            </svg>
+            <span style={{ fontSize: 15, letterSpacing: 2, color: "#b8f2ce" }}>{slot === 0 ? "FEATURE 1" : "FEATURE 2"}</span>
+          </div>
+        );
+      })}
+      <div
+        style={{
+          position: "absolute",
+          left: 168,
+          top: 168,
+          width: 54,
+          height: 54,
+          borderRadius: 999,
+          background: "#b8f2ce",
+          color: "#101a18",
+          border: "3px solid #101a18",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          fontSize: 32,
+          fontWeight: 800,
+          boxShadow: "0 8px 24px #0009",
+        }}
+      >
+        +
+      </div>
+    </div>
+  );
+}
+
 function WrappedPosters({ films, posters }: { films: NonNullable<SharePreview["films"]>; posters: (string | null)[] }) {
   return <div style={{ display: "flex", gap: 14 }}>
     {films.map((film, index) => <div key={index} style={{ display: "flex", flexDirection: "column", width: 150, gap: 12 }}>
@@ -124,20 +198,23 @@ function PreviewCard({ preview, poster, posters }: { preview: SharePreview; post
   const film = preview.kind === "film";
   const list = preview.kind === "list";
   const roulette = preview.kind === "roulette";
+  const doubleFeature = preview.kind === "double-feature";
   const wrapped = preview.kind === "wrapped";
   const bracket = preview.kind === "bracket";
-  const badge = roulette ? "MOVIE NIGHT WHEEL" : wrapped ? "CINEMA WRAPPED" : taste ? "A TASTE INVITE" : list ? "CURATED MOVIE LIST" : film ? "SHARED WITH YOU" : bracket ? "TONIGHT’S PICK" : "FOLLOW YOUR TASTE";
+  const badge = roulette ? "MOVIE NIGHT WHEEL" : wrapped ? "CINEMA WRAPPED" : taste ? "A TASTE INVITE" : doubleFeature ? "DOUBLE FEATURE NIGHT" : list ? "CURATED MOVIE LIST" : film ? "SHARED WITH YOU" : bracket ? "TONIGHT’S PICK" : "FOLLOW YOUR TASTE";
   const footerCta = roulette
     ? "Spin your own wheel"
     : wrapped
     ? "Get your Cinema Wrapped"
     : taste
     ? "Compare your taste"
-    : list
-      ? "Swipe this list · Save to Watchlist"
-      : film
-        ? "Find your next great watch"
-        : bracket ? "Play the same bracket" : "Find your people. Find your films.";
+    : doubleFeature
+      ? "Open double feature · Save both"
+      : list
+        ? "Swipe this list · Save to Watchlist"
+        : film
+          ? "Find your next great watch"
+          : bracket ? "Play the same bracket" : "Find your people. Find your films.";
   return <div style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column", padding: "45px 56px 36px", background: "#101a18", backgroundImage: "radial-gradient(ellipse at 95% 5%, #28483d 0%, #101a18 70%)", color: "#f3f6ef" }}>
     <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
       <div style={{ display: "flex", alignItems: "center", gap: 11 }}>
@@ -147,16 +224,19 @@ function PreviewCard({ preview, poster, posters }: { preview: SharePreview; post
       <span style={{ fontSize: 17, color: "#b8f2ce", letterSpacing: 2 }}>{badge}</span>
     </div>
     {wrapped ? <WrappedCard preview={preview} posters={posters}/> : <div style={{ display: "flex", flex: 1, alignItems: "center", justifyContent: "space-between", gap: 32 }}>
-      <div style={{ display: "flex", flexDirection: "column", width: list ? 680 : 700, gap: 20 }}>
+      <div style={{ display: "flex", flexDirection: "column", width: doubleFeature ? 650 : list ? 680 : 700, gap: 20 }}>
         {film && <span style={{ fontSize: 23, color: "#b8f2ce" }}>Worth watching together?</span>}
         {list && <span style={{ fontSize: 22, color: "#b8f2ce" }}>Shared custom list</span>}
         {roulette && <span style={{ fontSize: 23, color: "#b8f2ce" }}>{preview.url.includes("?") ? "Tonight’s pick" : "Movie night, decided"}</span>}
-        <div style={{ display: "flex", flexDirection: "column", fontSize: taste ? 66 : preview.heading.length > 36 ? 50 : 62, lineHeight: 1.06, fontWeight: 700, letterSpacing: -2, wordBreak: "break-word" }}>
+        {doubleFeature && <span style={{ fontSize: 22, color: "#b8f2ce" }}>{preview.connectionLabel || "Curated double bill"}</span>}
+        <div style={{ display: "flex", flexDirection: "column", fontSize: taste ? 66 : preview.heading.length > 36 ? 48 : 60, lineHeight: 1.06, fontWeight: 700, letterSpacing: -2, wordBreak: "break-word" }}>
           {taste ? ["Your taste.", "Their taste.", "Movie night, sorted."].map((line, index) => <div key={line} style={{ display: "flex", color: index === 2 ? "#b8f2ce" : "#f3f6ef" }}>{line}</div>) : preview.heading}
         </div>
         <span style={{ fontSize: 24, color: "#b0c1b9", lineHeight: 1.35 }}>{preview.detail}</span>
       </div>
-      {list ? (
+      {doubleFeature ? (
+        <DoubleFeaturePosters posters={posters} />
+      ) : list ? (
         <PosterCollage posters={posters.filter((src): src is string => Boolean(src))} filmCount={preview.filmCount} />
       ) : taste || !(film || roulette || bracket) ? <TasteTickets/> : poster ? (
         // Artwork is pre-fetched with a timeout; invalid bytes trigger the illustrated fallback.
@@ -176,11 +256,14 @@ function PreviewCard({ preview, poster, posters }: { preview: SharePreview; post
 
 /** Buffer before responding so even a corrupt upstream image degrades to a valid PNG. */
 export async function renderSharePreview(preview: SharePreview) {
-  const poster = preview.kind === "list" ? null : await previewPoster(preview.posterUrl);
-  // Wrapped keeps empty slots so artwork stays beside its own title.
-  const posters = preview.kind === "list"
-    ? (await Promise.all((preview.posterUrls ?? []).slice(0, 4).map(previewPoster))).filter((src): src is string => Boolean(src))
-    : await Promise.all((preview.films ?? []).map(film => previewPoster(film.posterUrl)));
+  const multiPoster = preview.kind === "list" || preview.kind === "double-feature";
+  const poster = multiPoster ? null : await previewPoster(preview.posterUrl);
+  // Double-feature and wrapped keep empty slots so artwork stays in its own slot.
+  const posters = preview.kind === "double-feature"
+    ? await Promise.all((preview.posterUrls ?? []).slice(0, 2).map(url => previewPoster(url)))
+    : preview.kind === "list"
+      ? (await Promise.all((preview.posterUrls ?? []).slice(0, 4).map(previewPoster))).filter((src): src is string => Boolean(src))
+      : await Promise.all((preview.films ?? []).map(film => previewPoster(film.posterUrl)));
   let image: ArrayBuffer;
   try {
     image = await new ImageResponse(<PreviewCard preview={preview} poster={poster} posters={posters}/>, PREVIEW_SIZE).arrayBuffer();
