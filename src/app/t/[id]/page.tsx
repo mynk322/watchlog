@@ -60,7 +60,7 @@ export default async function TitlePage({ params }: { params: Promise<{ id: stri
   const [title, { userId }] = await Promise.all([resolveTitle(id), accounts && process.env.DATABASE_URL ? auth() : { userId: null }]);
   if (!title) notFound();
 
-  const [viewerTitle, { cast: liveCast, crew: liveCrew, creators, tagline, voteAverage, voteCount: liveVoteCount, ...details }] = await Promise.all([
+  const [viewerTitle, { cast: liveCast, crew: liveCrew, creators, tagline, voteAverage, voteCount: liveVoteCount, runtime: liveRuntime, ...details }] = await Promise.all([
     userId ? getViewerTitle(title.tmdbId, title.mediaType, userId) : null,
     title.extras ?? getTitleExtras(title.tmdbId, title.mediaType, { tmdb: !!process.env.TMDB_API_KEY }),
   ]);
@@ -68,7 +68,8 @@ export default async function TitlePage({ params }: { params: Promise<{ id: stri
   const favorited = userId && viewerTitle ? await isFavorited(userId, title.tmdbId, title.mediaType) : false;
   const href = title.watchUrl || googleSearchUrl(title.title, title.releaseYear);
   const isTV = title.mediaType === "TV";
-  const runtime = formatRuntime(title.runtime);
+  const runtimeMinutes = title.runtime ?? liveRuntime;
+  const runtime = formatRuntime(runtimeMinutes);
   const ads = getAdBanners();
   const legacyCredits = (title.directors as DirectorCreditDTO[] | null) ?? [];
   const livePrimaryCredits = isTV ? creators : liveCrew.find(({ role }) => role === "Director")?.people ?? [];
@@ -154,7 +155,7 @@ export default async function TitlePage({ params }: { params: Promise<{ id: stri
               </div>
               {!isTV && (
                 <PlanMovieNightButton title={title.title} tmdbId={title.tmdbId} mediaType={title.mediaType}
-                  runtime={title.runtime} watchUrl={href} sharePath={`/t/${title.id}`} />
+                  runtime={runtimeMinutes} watchUrl={href} sharePath={`/t/${title.id}`} />
               )}
             </section>
             <section className="title-detail-card">
