@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import { bracketPreview, filmPreview, listPreview, TASTE_PREVIEW } from "@/lib/share-preview";
+import { bracketPreview, filmPreview, listPreview, TASTE_PREVIEW, wrappedPreview } from "@/lib/share-preview";
 import { renderSharePreview } from "@/lib/share-preview-image";
 
 export async function GET(request: NextRequest) {
@@ -9,8 +9,10 @@ export async function GET(request: NextRequest) {
     ? TASTE_PREVIEW
     : kind === "list"
       ? listPreview(params.get("d"), params.get("slug") ?? undefined)
-      : kind === "bracket"
-        ? bracketPreview(params.get("b"), params.get("w")) ?? filmPreview(new URLSearchParams())
-        : filmPreview(params);
+      : kind === "wrapped"
+        ? wrappedPreview(params.get("story"))
+        : kind === "bracket"
+          ? bracketPreview(params.get("b"), params.get("w")) ?? filmPreview(new URLSearchParams())
+          : filmPreview(params);
   return renderSharePreview(preview);
 }
