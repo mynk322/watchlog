@@ -32,6 +32,13 @@ describe("TMDB title detail payloads", () => {
       expect.objectContaining({ next: { revalidate: 3600 } }));
   });
 
+  it("requests the IMDb ID in the existing TV details call", async () => {
+    fetch.mockResolvedValueOnce(Response.json({ id: 7, name: "Show", external_ids: { imdb_id: "tt1234567" } }));
+    expect(await getDetails(7, "tv", { watchLink: false })).toMatchObject({ imdbId: "tt1234567" });
+    expect(fetch).toHaveBeenCalledExactlyOnceWith(new URL("https://api.themoviedb.org/3/tv/7?append_to_response=external_ids"),
+      expect.objectContaining({ next: { revalidate: 3600 } }));
+  });
+
   it("preserves legacy top billing and delivers up to 24 ordered cast members and grouped crew", async () => {
     fetch.mockResolvedValueOnce(Response.json({
       cast: Array.from({ length: 26 }, (_, i) => ({

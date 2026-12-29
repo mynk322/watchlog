@@ -261,6 +261,7 @@ interface RawDetails extends RawSearchItem {
   genres?: { id: number; name: string }[];
   tagline?: string;
   imdb_id?: string | null;
+  external_ids?: { imdb_id?: string | null } | null;
   status?: string;
   original_title?: string;
   original_name?: string;
@@ -297,8 +298,9 @@ function extractSeasonEpisodeCounts(seasons: RawDetails["seasons"]): number[] {
 }
 
 export async function getDetails(tmdbId: number, mediaType: MediaType, { watchLink = true } = {}): Promise<TmdbDetails> {
+  const params: Record<string, string> = mediaType === "tv" ? { append_to_response: "external_ids" } : {};
   const [raw, watchUrl] = await Promise.all([
-    tmdbFetch<RawDetails>(`/${mediaType}/${tmdbId}`, {}, TITLE_METADATA_REVALIDATE),
+    tmdbFetch<RawDetails>(`/${mediaType}/${tmdbId}`, params, TITLE_METADATA_REVALIDATE),
     watchLink ? getWatchLink(tmdbId, mediaType) : null,
   ]);
   const title = raw.title ?? raw.name ?? "Untitled";
@@ -317,7 +319,7 @@ export async function getDetails(tmdbId: number, mediaType: MediaType, { watchLi
     voteAverage: raw.vote_average ?? 0,
     voteCount: raw.vote_count ?? 0,
     tagline: raw.tagline?.trim() || null,
-    imdbId: raw.imdb_id || null,
+    imdbId: raw.imdb_id ?? raw.external_ids?.imdb_id ?? null,
     status: raw.status || null,
     originalTitle: raw.original_title || raw.original_name || null,
     studios: (raw.production_companies ?? []).map(({ name }) => name).filter(Boolean),
