@@ -1,6 +1,7 @@
-import type { DiscoveryMovie } from "./discovery-types";
+import { movieKey, type DiscoveryMovie } from "./discovery-types";
 import extraShelf from "./starter-shelf.json";
 import starterGems from "./starter-gems.json";
+import starterMetadata from "./starter-metadata.json";
 
 // An editorial starting collection, not a claim of live availability or trending data.
 // Movie metadata and artwork: TMDB. It also keeps first use useful during an API outage.
@@ -73,4 +74,6 @@ while (chosen.size < all.length) {
   for (const genre of genreOrder) add(all.find(m => !chosen.has(m.tmdbId) && m.genres.includes(genre)));
   if (chosen.size === before) all.filter(m => !chosen.has(m.tmdbId)).forEach(add);
 }
-export const STARTER_CATALOG = [...chosen.values()];
+const metadata: Record<number, Pick<DiscoveryMovie, "directorIds" | "castIds" | "keywords" | "originalLanguage">> = starterMetadata;
+export const STARTER_CATALOG = [...chosen.values()].map(movie => ({ ...movie, ...metadata[movie.tmdbId] }));
+export const STARTER_BY_KEY = new Map(STARTER_CATALOG.map(movie => [movieKey(movie), movie]));
