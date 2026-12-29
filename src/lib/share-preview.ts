@@ -4,11 +4,12 @@ import { movieKey } from "./discovery-types";
 import { resultShareUrl, sharedResult } from "./roulette";
 import { movieShareUrl, sharedFilm, WATCHLOG_SHARE_URL } from "./share-links";
 import { STARTER_CATALOG } from "./starter-catalog";
+import { bracketPath, readBracketLink } from "./watchlist-bracket";
 
 export const PREVIEW_SIZE = { width: 1200, height: 630 };
 
 export interface SharePreview {
-  kind: "home" | "taste" | "film" | "list" | "roulette";
+  kind: "home" | "taste" | "film" | "list" | "roulette" | "bracket";
   title: string;
   heading: string;
   description: string;
@@ -90,6 +91,23 @@ const LIST_FALLBACK_PREVIEW: SharePreview = {
   posterUrl: null,
   posterUrls: STARTER_CATALOG.slice(0, 4).map((m) => m.posterUrl).filter((url): url is string => Boolean(url)),
 };
+
+export function bracketPreview(token: string | null, winnerIndex: string | null): SharePreview | null {
+  const link = readBracketLink(token, winnerIndex);
+  if (!link?.winner) return null;
+  const movie = link.winner;
+  const name = previewText(movie.title, 60);
+  return {
+    kind: "bracket",
+    title: `Tonight’s Pick: ${name} · Watchlog`,
+    heading: name,
+    description: `${name} won this Watchlist Bracket Showdown. Play the same bracket and see what you’d pick.`,
+    detail: [movie.releaseYear, ...movie.genres.slice(0, 2)].filter(Boolean).join(" · ") || "Watchlist Bracket Showdown winner",
+    url: new URL(bracketPath(link.token, link.winnerIndex), WATCHLOG_SHARE_URL).toString(),
+    image: imageUrl({ kind: "bracket", b: link.token, w: String(link.winnerIndex) }),
+    posterUrl: movie.posterUrl,
+  };
+}
 
 /** Only validated list payloads and bundled catalog artwork. Never account data, DB, or arbitrary URLs. */
 export function listPreview(token: string | null | undefined, slug?: string): SharePreview {

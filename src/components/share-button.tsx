@@ -11,6 +11,7 @@ interface ShareButtonProps {
   className?: string;
   label?: string;
   variant?: "default" | "pill";
+  onUnavailable?: (url: string) => void;
 }
 
 const VARIANT_CLASSES: Record<NonNullable<ShareButtonProps["variant"]>, string> = {
@@ -19,7 +20,7 @@ const VARIANT_CLASSES: Record<NonNullable<ShareButtonProps["variant"]>, string> 
   pill: "inline-flex items-center gap-1.5 rounded-full border border-white/30 bg-white/10 px-3 py-1.5 text-xs font-medium text-white backdrop-blur transition-colors hover:bg-white/20 cursor-pointer",
 };
 
-export function ShareButton({ url, title, text, className, label = "Share", variant = "default" }: ShareButtonProps) {
+export function ShareButton({ url, title, text, className, label = "Share", variant = "default", onUnavailable }: ShareButtonProps) {
   const [copied, setCopied] = useState(false);
 
   async function handleShare() {
@@ -39,7 +40,7 @@ export function ShareButton({ url, title, text, className, label = "Share", vari
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
-      // clipboard unavailable — nothing more we can do
+      onUnavailable?.(absoluteUrl);
     }
   }
 
