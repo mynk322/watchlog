@@ -15,10 +15,10 @@ export function resolveMovieNightSlot(preset: MovieNightPreset, now = new Date()
   return slot;
 }
 
-const calendarText = (value: string) => value.replace(/\\/g, "\\\\").replace(/\r\n|\r|\n/g, "\\n").replace(/;/g, "\\;").replace(/,/g, "\\,");
-const calendarDate = (date: Date) => date.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}Z$/, "Z");
+export const calendarText = (value: string) => value.replace(/\\/g, "\\\\").replace(/\r\n|\r|\n/g, "\\n").replace(/;/g, "\\;").replace(/,/g, "\\,");
+export const calendarDate = (date: Date) => date.toISOString().replace(/[-:]/g, "").replace(/\.\d{3}Z$/, "Z");
 
-function foldCalendarLine(line: string) {
+export function foldCalendarLine(line: string) {
   const encoder = new TextEncoder();
   let chunk = "", bytes = 0;
   const lines: string[] = [];
