@@ -1,0 +1,66 @@
+.filmography-drawer { position: fixed; inset: 0 0 0 auto; width: 460px; max-width: 100%; height: 100dvh; max-height: 100dvh; margin: 0 0 0 auto; padding: 0; overflow: hidden; color: var(--foreground); background: var(--surface); border: 0; border-left: 1px solid var(--border); }
+.filmography-drawer[open] { display: flex; flex-direction: column; }
+.filmography-drawer::backdrop { background: rgb(0 0 0 / .7); }
+.filmography-drawer > header { flex-shrink: 0; display: flex; justify-content: space-between; align-items: flex-start; gap: 14px; padding: 18px 20px 14px; border-bottom: 1px solid var(--border); }
+.filmography-drawer > header > div { min-width: 0; }
+.filmography-drawer h2 { font-size: 24px; font-weight: 650; line-height: 1.2; letter-spacing: -.6px; margin-top: 6px; overflow-wrap: anywhere; }
+.filmography-drawer > header .icon-button { min-width: 44px; height: 44px; }
+.filmography-content { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 16px 20px; }
+.filmography-drawer > footer { flex-shrink: 0; padding: 12px 20px max(14px, env(safe-area-inset-bottom)); border-top: 1px solid var(--border); }
+.filmography-drawer > footer > .primary-button { width: 100%; }
+.filmography-drawer > footer > .primary-button:disabled { opacity: .55; }
+.filmography-drawer > footer p { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; font-size: 12px; line-height: 1.5; margin-bottom: 8px; }
+.filmography-drawer > footer p .text-link { min-height: 44px; }
+.filmography-drawer > footer small { display: block; margin-top: 7px; font-size: 11px; color: var(--muted); text-align: center; }
+
+.filmography-summary > div:first-child { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 14px; }
+.filmography-summary strong { font-size: 26px; }
+.filmography-summary ul { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 9px; font-size: 12px; color: var(--muted); }
+.filmography-summary li::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: var(--surface-elevated); border: 1px solid var(--muted); }
+.filmography-summary li.is-loved::before { background: var(--accent); border-color: var(--accent); }
+.filmography-summary li.is-seen::before { background: var(--chart-blue); border-color: var(--chart-blue); }
+.filmography-bar { display: flex; width: 100%; height: 8px; margin-top: 10px; overflow: hidden; border-radius: 999px; background: var(--surface-elevated); }
+.filmography-bar-loved { background: var(--accent); }
+.filmography-bar-seen { background: var(--chart-blue); }
+.filmography-badge { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; padding: 3px 9px; border: 1px solid var(--border); border-radius: 999px; font-size: 11px; font-weight: 650; }
+.filmography-badge.is-complete { color: var(--gold); border-color: var(--gold); }
+
+.filmography-films { margin-top: 14px; }
+.filmography-films li { border-bottom: 1px solid var(--border); }
+.filmography-films button { display: flex; align-items: center; gap: 12px; width: 100%; padding: 9px 0; text-align: left; }
+.filmography-poster { position: relative; flex-shrink: 0; width: 44px; height: 66px; overflow: hidden; border-radius: 6px; background: var(--surface-elevated); }
+.filmography-poster img { width: 100%; height: 100%; object-fit: cover; }
+.filmography-poster .art-fallback span { display: none; }
+.filmography-film-copy { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.filmography-film-copy strong { font-size: 13px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+.filmography-film-copy small { font-size: 11px; color: var(--muted); }
+.filmography-status { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; font-size: 11px; color: var(--muted); }
+.filmography-status.is-loved { color: var(--accent); }
+.filmography-status.is-seen { color: var(--chart-blue); }
+.filmography-status.is-saved { color: var(--positive); }
+.filmography-fineprint, .filmography-intro { font-size: 12px; line-height: 1.6; color: var(--muted); }
+.filmography-fineprint { margin-top: 14px; font-size: 11px; }
+.filmography-note { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 14px; font-size: 13px; }
+
+.filmography-shelf { margin-top: 43px; }
+.filmography-shelf h2 { font-size: 25px; font-weight: 600; letter-spacing: -.8px; margin: 5px 0 8px; }
+.filmography-shelf > ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); gap: 10px; margin-top: 16px; }
+.filmography-shelf li button { width: 100%; height: 100%; padding: 14px; text-align: left; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+.filmography-shelf li button:hover { border-color: var(--muted); }
+.filmography-shelf small { display: block; margin-top: 5px; font-size: 11px; color: var(--muted); }
+.filmography-card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 14px; }
+.filmography-card-head strong { min-width: 0; overflow-wrap: anywhere; }
+
+.film-people { margin-top: 20px; }
+.film-people > div { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 9px; }
+.film-people button { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 6px 12px; border: 1px solid var(--border); border-radius: 9px; font-size: 12px; font-weight: 600; text-align: left; }
+.film-people button:hover { border-color: var(--accent); }
+.film-people small { display: block; font-size: 10px; font-weight: 400; color: var(--muted); }
+
+@media (max-width: 600px) {
+  .filmography-drawer { inset: auto 0 0 0; width: 100%; height: 92dvh; margin: auto 0 0; border-left: 0; border-top: 1px solid var(--border); border-radius: 18px 18px 0 0; }
+  .filmography-drawer > header { padding: 14px 16px 12px; }
+  .filmography-drawer h2 { font-size: 20px; }
+  .filmography-content { padding: 14px 16px; }
+  .filmography-drawer > footer { padding-left: 16px; padding-right: 16px; }
+}
