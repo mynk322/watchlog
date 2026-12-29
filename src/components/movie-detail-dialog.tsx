@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { Bookmark, Check, Loader2, Share2, X } from "lucide-react";
 import { movieKey, type DiscoveryMovie, type TasteAction, type WatchLog, type WatchReaction } from "@/lib/discovery-types";
+import type { FilmPerson } from "@/lib/filmography";
+import { FilmPeople } from "./filmography";
 import { MovieArt } from "./movie-art";
 import { MovieDetailExtras } from "./movie-detail-extras";
 import { StreamingMovieNightButton, WatchAvailability } from "./streaming-provider";
@@ -14,6 +16,7 @@ interface MovieDetailProps {
   watchLog?: WatchLog; onLog: (movie: DiscoveryMovie, reaction: WatchReaction, note: string) => Promise<boolean>;
   lastDay?: string; today?: string; onLastDay?: (movie: DiscoveryMovie, lastDay: string | null) => void;
   day: string; onSelect: (movie: DiscoveryMovie) => void;
+  onPerson: (person: FilmPerson) => void;
 }
 
 export function MovieDetailDialog(props: MovieDetailProps) {
@@ -40,7 +43,7 @@ export function MovieDetailDialog(props: MovieDetailProps) {
   </dialog>;
 }
 
-function MovieDetailContent({ movie, saved, reason, onClose, onAction, onShare, watchLog, onLog, day, onSelect, lastDay, today, onLastDay }: MovieDetailProps) {
+function MovieDetailContent({ movie, saved, reason, onClose, onAction, onShare, watchLog, onLog, day, onSelect, onPerson, lastDay, today, onLastDay }: MovieDetailProps) {
   const copyField = useRef<HTMLTextAreaElement>(null);
   const dateField = useRef<HTMLInputElement>(null);
   const [shareStatus, setShareStatus] = useState<{ message: string; manualUrl?: string }>();
@@ -64,6 +67,7 @@ function MovieDetailContent({ movie, saved, reason, onClose, onAction, onShare, 
           {shareStatus && <p className="dialog-share-status" role="status">{shareStatus.message}</p>}
           {shareStatus?.manualUrl && <textarea ref={copyField} readOnly rows={3} value={shareStatus.manualUrl} aria-label="Film link to copy" className="taste-share-copy"/>}
           {movie.mediaType === "MOVIE" && <StreamingMovieNightButton movie={movie}/>}
+          {movie.mediaType === "MOVIE" && <FilmPeople movie={movie} onSelect={onPerson}/>}
           <WatchAvailability movie={movie} detailed/>
           {onLastDay && movie.mediaType === "MOVIE" && <div className="leaving-control"><label>Leaving your service or rental? Last day to watch<input ref={dateField} type="date" min={today} defaultValue={lastDay ?? ""} suppressHydrationWarning onChange={e => { if (!e.target.value || e.target.value >= (today ?? "")) onLastDay(movie, e.target.value || null); }}/></label>{lastDay && <button type="button" className="text-link" onClick={() => { if (dateField.current) dateField.current.value = ""; onLastDay(movie, null); }}>Remove date</button>}</div>}
         </MovieDetailExtras>
