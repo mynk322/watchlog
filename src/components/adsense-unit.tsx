@@ -1,9 +1,16 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import Script from "next/script";
+import type { AdSlot } from "@/lib/ad-banners";
+import { useAdConsent } from "@/lib/ad-consent";
 
-export function AdSenseUnit({ client, slotId }: { client: string; slotId: string }) {
+export function AdSenseUnit({ slot, client, slotId }: { slot: AdSlot; client: string; slotId: string }) {
+  const consent = useAdConsent();
+  if (consent !== "granted") return null;
+  return <AdSensePlacement key={`${client}/${slotId}`} slot={slot} client={client} slotId={slotId} />;
+}
+
+function AdSensePlacement({ slot, client, slotId }: { slot: AdSlot; client: string; slotId: string }) {
   const initialized = useRef(false);
 
   useEffect(() => {
@@ -16,10 +23,8 @@ export function AdSenseUnit({ client, slotId }: { client: string; slotId: string
   }, []);
 
   return (
-    <>
-      <Script src={`https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=${client}`}
-        crossOrigin="anonymous" />
+    <aside className={`title-ad title-ad--${slot} title-ad--network`} aria-label="Advertisement" data-ad-slot={slot}>
       <ins className="adsbygoogle" data-ad-client={client} data-ad-slot={slotId} />
-    </>
+    </aside>
   );
 }

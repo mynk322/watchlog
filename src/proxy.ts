@@ -12,6 +12,7 @@ const isPublicRoute = createRouteMatcher([
   "/taste/passport",
   "/taste/passport/og",
   "/library",
+  "/privacy",
   "/roulette",
   "/roulette/opengraph-image",
   "/wrapped",
@@ -72,7 +73,7 @@ export default function proxy(req: NextRequest, event: NextFetchEvent) {
   if (publicVersusRoutes.includes(req.nextUrl.pathname)) return NextResponse.next();
   if (isPollRoute(req)) return NextResponse.next();
   // Configuration-free preview is discovery only, never account data or write APIs.
-  const publicPreview = ["/", "/swipe", "/taste", "/taste/blend", "/taste/passport", "/taste/passport/og", "/double-feature", "/library", "/wrapped", "/bracket", "/roulette", "/roulette/opengraph-image", "/lists", "/icon", "/apple-icon", "/manifest.webmanifest", "/opengraph-image", "/share/preview", "/api/discovery/day", "/api/discovery/runtime", "/api/discovery/filmography", "/api/discovery/fresh", "/api/discovery/details", "/api/discovery/directors"];
+  const publicPreview = ["/", "/swipe", "/taste", "/taste/blend", "/taste/passport", "/taste/passport/og", "/double-feature", "/library", "/privacy", "/wrapped", "/bracket", "/roulette", "/roulette/opengraph-image", "/lists", "/icon", "/apple-icon", "/manifest.webmanifest", "/opengraph-image", "/share/preview", "/api/discovery/day", "/api/discovery/runtime", "/api/discovery/filmography", "/api/discovery/fresh", "/api/discovery/details", "/api/discovery/directors"];
   if (publicPreview.includes(req.nextUrl.pathname) || req.nextUrl.pathname === "/api/discovery/providers" || req.nextUrl.pathname.startsWith("/lists/") ||
     /^\/t\/tmdb-(movie|tv)-\d+(\/opengraph-image)?$/.test(req.nextUrl.pathname)) return NextResponse.next();
   if (req.nextUrl.pathname === "/import") return NextResponse.next();
