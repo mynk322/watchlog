@@ -4,7 +4,7 @@ import { WATCHLOG_SHARE_URL } from "./share-links";
 import { movieShareUrl } from "./share-links";
 import type { WeekInFilm } from "./week-in-film";
 
-function poster(url: string | null): Promise<HTMLImageElement | null> {
+export function loadCardPoster(url: string | null): Promise<HTMLImageElement | null> {
   if (!url) return Promise.resolve(null);
   return new Promise(resolve => {
     const image = new Image();
@@ -32,7 +32,7 @@ export async function createTasteCard(movies: DiscoveryMovie[], genres: string[]
   if (!favourites.length && !week) throw new Error("Choose a favourite before making a taste card.");
   const [{ default: qrcode }, images] = await Promise.all([
     import("qrcode-generator"),
-    Promise.all(favourites.map(movie => poster(movie.posterUrl))),
+    Promise.all(favourites.map(movie => loadCardPoster(movie.posterUrl))),
     document.fonts.ready,
   ]);
   const canvas = document.createElement("canvas");
