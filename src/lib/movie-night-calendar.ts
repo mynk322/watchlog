@@ -31,10 +31,10 @@ export function foldCalendarLine(line: string) {
 }
 
 interface MovieNightEvent {
-  movie: Pick<DiscoveryMovie, "title" | "runtime" | "tmdbId" | "mediaType">;
+  movie: Pick<DiscoveryMovie, "title"> & Partial<Pick<DiscoveryMovie, "runtime" | "tmdbId" | "mediaType">>;
   startsAt: Date;
   appUrl: string;
-  watchUrl: string;
+  watchUrl?: string;
   now?: Date;
   uid?: string;
 }
@@ -47,7 +47,7 @@ export function buildMovieNightIcs({ movie, startsAt, appUrl, watchUrl, now = ne
   const remainder = minutes % 60;
   const duration = [hours ? `${hours}h` : "", remainder ? `${remainder}m` : ""].filter(Boolean).join(" ");
   const summary = calendarText(`Movie night: ${movie.title}`);
-  const description = calendarText(`Runtime: ${duration}${knownRuntime ? "" : " (estimated)"}\nWhere to watch: ${watchUrl}`);
+  const description = calendarText(`Runtime: ${duration}${knownRuntime ? "" : " (estimated)"}${watchUrl ? `\nWhere to watch: ${watchUrl}` : ""}`);
   const url = new URL(appUrl);
   if (url.protocol !== "https:" && url.protocol !== "http:") throw new Error("Invalid Watchlog link");
   const start = calendarDate(startsAt);

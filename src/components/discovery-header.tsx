@@ -34,6 +34,7 @@ export function DiscoveryHeader({ signedIn, authEnabled }: { signedIn: boolean; 
         <Link href="/lists" onClick={() => setOpen(false)}>Custom movie lists</Link>
         <Link href="/import" aria-current={isCurrent("/import") ? "page" : undefined} onClick={() => setOpen(false)}>Import Letterboxd / IMDb</Link>
         <Link href="/library?tab=diary" onClick={() => setOpen(false)}>My taste diary</Link>
+        <Link href="/roulette" onClick={() => setOpen(false)}>Movie night spin wheel</Link>
         <Link href="/versus" aria-current={isCurrent("/versus") ? "page" : undefined} onClick={() => setOpen(false)}>2-Film Versus</Link>
         <div className="menu-theme"><span>Appearance</span><ThemeToggle persist={signedIn}/></div>
         {authEnabled && <>

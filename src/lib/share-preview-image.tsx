@@ -197,11 +197,14 @@ function PreviewCard({ preview, poster, posters }: { preview: SharePreview; post
   const taste = preview.kind === "taste";
   const film = preview.kind === "film";
   const list = preview.kind === "list";
+  const roulette = preview.kind === "roulette";
   const doubleFeature = preview.kind === "double-feature";
   const wrapped = preview.kind === "wrapped";
   const bracket = preview.kind === "bracket";
-  const badge = wrapped ? "CINEMA WRAPPED" : taste ? "A TASTE INVITE" : doubleFeature ? "DOUBLE FEATURE NIGHT" : list ? "CURATED MOVIE LIST" : film ? "SHARED WITH YOU" : bracket ? "TONIGHT’S PICK" : "FOLLOW YOUR TASTE";
-  const footerCta = wrapped
+  const badge = roulette ? "MOVIE NIGHT WHEEL" : wrapped ? "CINEMA WRAPPED" : taste ? "A TASTE INVITE" : doubleFeature ? "DOUBLE FEATURE NIGHT" : list ? "CURATED MOVIE LIST" : film ? "SHARED WITH YOU" : bracket ? "TONIGHT’S PICK" : "FOLLOW YOUR TASTE";
+  const footerCta = roulette
+    ? "Spin your own wheel"
+    : wrapped
     ? "Get your Cinema Wrapped"
     : taste
     ? "Compare your taste"
@@ -224,6 +227,7 @@ function PreviewCard({ preview, poster, posters }: { preview: SharePreview; post
       <div style={{ display: "flex", flexDirection: "column", width: doubleFeature ? 650 : list ? 680 : 700, gap: 20 }}>
         {film && <span style={{ fontSize: 23, color: "#b8f2ce" }}>Worth watching together?</span>}
         {list && <span style={{ fontSize: 22, color: "#b8f2ce" }}>Shared custom list</span>}
+        {roulette && <span style={{ fontSize: 23, color: "#b8f2ce" }}>{preview.url.includes("?") ? "Tonight’s pick" : "Movie night, decided"}</span>}
         {doubleFeature && <span style={{ fontSize: 22, color: "#b8f2ce" }}>{preview.connectionLabel || "Curated double bill"}</span>}
         <div style={{ display: "flex", flexDirection: "column", fontSize: taste ? 66 : preview.heading.length > 36 ? 48 : 60, lineHeight: 1.06, fontWeight: 700, letterSpacing: -2, wordBreak: "break-word" }}>
           {taste ? ["Your taste.", "Their taste.", "Movie night, sorted."].map((line, index) => <div key={line} style={{ display: "flex", color: index === 2 ? "#b8f2ce" : "#f3f6ef" }}>{line}</div>) : preview.heading}
@@ -234,7 +238,7 @@ function PreviewCard({ preview, poster, posters }: { preview: SharePreview; post
         <DoubleFeaturePosters posters={posters} />
       ) : list ? (
         <PosterCollage posters={posters.filter((src): src is string => Boolean(src))} filmCount={preview.filmCount} />
-      ) : taste || (!film && !bracket) ? <TasteTickets/> : poster ? (
+      ) : taste || !(film || roulette || bracket) ? <TasteTickets/> : poster ? (
         // Artwork is pre-fetched with a timeout; invalid bytes trigger the illustrated fallback.
         // eslint-disable-next-line @next/next/no-img-element
         <img src={poster} alt="" width={258} height={387} style={{ borderRadius: 15, objectFit: "cover", boxShadow: "0 16px 40px #0007" }}/>
