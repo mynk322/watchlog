@@ -8,6 +8,7 @@ const isPublicRoute = createRouteMatcher([
   "/taste",
   "/taste/blend",
   "/library",
+  "/bracket",
   "/sign-in(.*)",
   "/sign-up(.*)",
   "/api/cron/refresh",
@@ -57,7 +58,7 @@ export default function proxy(req: NextRequest, event: NextFetchEvent) {
   if (authConfigured()) return authenticatedProxy(req, event);
   if (isPollRoute(req)) return NextResponse.next();
   // Configuration-free preview is discovery only, never account data or write APIs.
-  const publicPreview = ["/", "/swipe", "/taste", "/taste/blend", "/library", "/lists", "/icon", "/apple-icon", "/manifest.webmanifest", "/opengraph-image", "/share/preview", "/api/discovery/day", "/api/discovery/runtime", "/api/discovery/fresh", "/api/discovery/details"];
+  const publicPreview = ["/", "/swipe", "/taste", "/taste/blend", "/library", "/bracket", "/lists", "/icon", "/apple-icon", "/manifest.webmanifest", "/opengraph-image", "/share/preview", "/api/discovery/day", "/api/discovery/runtime", "/api/discovery/fresh", "/api/discovery/details"];
   if (publicPreview.includes(req.nextUrl.pathname) || req.nextUrl.pathname === "/api/discovery/providers" || req.nextUrl.pathname.startsWith("/lists/") ||
     /^\/t\/tmdb-(movie|tv)-\d+(\/opengraph-image)?$/.test(req.nextUrl.pathname)) return NextResponse.next();
   if (req.nextUrl.pathname.startsWith("/api/")) return NextResponse.json({ error: "Account services are not configured in this preview." }, { status: 503 });

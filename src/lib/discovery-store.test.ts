@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { STARTER_CATALOG } from "./starter-catalog";
-import { backfillSavedRuntime, getTasteSnapshot, mergeTasteEntries, recordTaste, restoreTaste } from "./discovery-store";
+import { backfillSavedRuntime, getTasteSnapshot, mergeTasteEntries, recordTaste, recordWatchLog, restoreTaste } from "./discovery-store";
 
 const movie = STARTER_CATALOG[0];
 beforeEach(() => {
@@ -39,6 +39,17 @@ describe("taste persistence", () => {
     recordTaste(movie, "love");
     recordTaste(movie, "save");
     expect(getTasteSnapshot()[0].action).toBe("love");
+  });
+
+  it("keeps account and browser thematic metadata when updating a diary note from a sparse search result", () => {
+    const browser = { ...movie, directorIds: [11], castIds: [22], keywords: ["space"], originalLanguage: "en" };
+    const { entry: original } = recordWatchLog(browser, "loved", "First note", "alice");
+    const account = { ...original, movie: { ...browser, directorIds: [33], castIds: undefined } };
+    const search = { ...movie, directorIds: undefined, castIds: undefined, keywords: undefined, originalLanguage: null };
+    const { entry } = recordWatchLog(search, "loved", "Updated note", "alice", account);
+    expect(entry.movie).toMatchObject({ directorIds: [33], castIds: [22], keywords: ["space"], originalLanguage: "en" });
+    expect(entry.watchLog).toMatchObject({ note: "Updated note", watchedAt: original.watchLog?.watchedAt });
+    expect(getTasteSnapshot("alice")[0]).toEqual(entry);
   });
 
   it("backfills runtime without changing the timestamp or restoring a removed or rated save", () => {
