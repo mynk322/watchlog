@@ -64,7 +64,7 @@ describe("buildPersonalizedShelves", () => {
     });
     expect(shelves).toHaveLength(1);
     expect(shelves[0].items).toHaveLength(3);
-    expect(shelves[0].items[0]).toEqual({ movie: strict, reason: "Under the radar · shares thriller with A thriller you loved" });
+    expect(shelves[0].items[0]).toEqual({ movie: strict, reason: "Under the radar · because you loved A thriller you loved · Thriller" });
     expect(shelves[0].items.slice(1).every(({ movie, reason }) =>
       alternatives.includes(movie) && reason.startsWith("Highly rated, less in the spotlight"))).toBe(true);
   });
@@ -102,8 +102,8 @@ describe("buildPersonalizedShelves", () => {
     expect(shelves.map(shelf => shelf.id)).toEqual(["world-cinema"]);
     expect(shelves[0].items).toHaveLength(2);
     expect(shelves[0].items).toEqual(expect.arrayContaining([
-      { movie: korean, badge: "Korean", reason: "Korean-language film · shares thriller with Film 1" },
-      { movie: cantonese, badge: "Cantonese", reason: "Cantonese-language film · shares thriller with Film 1" },
+      { movie: korean, badge: "Korean", reason: "Korean-language film · because you loved Film 1 · Thriller" },
+      { movie: cantonese, badge: "Cantonese", reason: "Cantonese-language film · because you loved Film 1 · Thriller" },
     ]));
   });
 

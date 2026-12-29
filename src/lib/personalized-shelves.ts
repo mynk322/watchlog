@@ -99,7 +99,7 @@ export function buildPersonalizedShelves({ catalog, entries, day, excludeKeys, m
   const { matches, editorial } = deepDives(ranked, released, seeds);
   const tasteReason = (movie: DiscoveryMovie) => {
     const loves = recommendationReason(movie, positives);
-    if (loves.startsWith("Shares ")) return sentenceFragment(loves);
+    if (loves !== recommendationReason(movie, [])) return sentenceFragment(loves);
     const saved = positives.find(entry => entry.action === "save" && entry.movie.genres.some(genre => movie.genres.includes(genre)));
     return saved ? `shares ${saved.movie.genres.find(genre => movie.genres.includes(genre))!.toLowerCase()} with ${saved.movie.title} on your watchlist`
       : positives.length ? sentenceFragment(loves) : "an editorial pick to get you started";

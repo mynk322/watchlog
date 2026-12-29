@@ -4,25 +4,23 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { ArrowLeft, Heart, Link2, Users } from "lucide-react";
-import { isRoomId, isRoomToken, ROOM_TITLE_LIMIT } from "@/lib/swipe-room";
-import { WATCH_COUNTRIES } from "@/lib/watch-providers";
+import { isRoomId, isRoomToken, ROOM_SEED_SIZE, ROOM_TITLE_LIMIT } from "@/lib/swipe-room";
+import { WATCH_COUNTRIES, type WatchCountry } from "@/lib/watch-providers";
 import { saveRoomCreatorToken } from "./room-creator-token";
 import "./swipe-together.css";
 
-export function CreateSwipeRoom({ enabled }: { enabled: boolean }) {
+function useCreateSwipeRoom() {
   const router = useRouter();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
-  async function create(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!enabled || pending) return;
-    const data = new FormData(event.currentTarget);
+  async function create(input: { title: FormDataEntryValue | null; country: FormDataEntryValue | null; seedIds?: number[] }) {
+    if (pending) return;
     setPending(true);
     setError("");
     try {
       const response = await fetch("/api/swipe-rooms", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ title: data.get("title"), country: data.get("country") }),
+        body: JSON.stringify(input),
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error ?? "Couldn’t create this room. Try again.");
@@ -34,6 +32,28 @@ export function CreateSwipeRoom({ enabled }: { enabled: boolean }) {
       setError(error instanceof Error ? error.message : "Couldn’t create this room. Try again.");
       setPending(false);
     }
+  }
+  return { create, pending, error };
+}
+
+export function CreateSeededSwipeRoom({ enabled, country, filmIds }: { enabled: boolean; country: WatchCountry; filmIds: number[] }) {
+  const { create, pending, error } = useCreateSwipeRoom();
+  return <div className="poll-create">
+    <div><h3>Swipe Together</h3><p className="poll-note">Swipe on these three picks with a friend. Two likes make a match.</p></div>
+    {!enabled ? <p className="poll-note">Shared rooms aren’t available here.</p> : filmIds.length === ROOM_SEED_SIZE
+      ? <button type="button" className="primary-button" disabled={pending} onClick={() => void create({ country, title: "", seedIds: filmIds })}>{pending ? "Checking films and opening room…" : "Start Swipe Together"}</button>
+      : <p className="poll-note">You need three films with confirmed at-home offers.</p>}
+    {error && <p role="alert" className="poll-note">{error}</p>}
+  </div>;
+}
+
+export function CreateSwipeRoom({ enabled }: { enabled: boolean }) {
+  const { create, pending, error } = useCreateSwipeRoom();
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!enabled) return;
+    const data = new FormData(event.currentTarget);
+    void create({ title: data.get("title"), country: data.get("country") });
   }
   return <div className="together-page">
     <Link href="/swipe" className="together-back"><ArrowLeft size={16} /> Solo swipe</Link>
@@ -48,7 +68,7 @@ export function CreateSwipeRoom({ enabled }: { enabled: boolean }) {
       <li><Users size={18} /><span><strong>Same deck</strong>Swipe on your own phones.</span></li>
       <li><Heart size={18} /><span><strong>Two likes = a match</strong>Everyone gets the where-to-watch link.</span></li>
     </ol>
-    {enabled ? <form className="together-panel together-form" onSubmit={create}>
+    {enabled ? <form className="together-panel together-form" onSubmit={submit}>
       <label>Room name <span>(optional)</span><input name="title" maxLength={ROOM_TITLE_LIMIT} placeholder="Friday on the sofa" /></label>
       <label>Where are you watching?<select name="country" defaultValue="IN">
         {Object.entries(WATCH_COUNTRIES).map(([code, name]) => <option key={code} value={code}>{name}</option>)}
