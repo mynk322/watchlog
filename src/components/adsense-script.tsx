@@ -11,8 +11,8 @@ export function AdSenseScript({ client }: { client: string }) {
   useEffect(() => {
     if (consent === "granted") {
       started.current = true;
-    } else if (consent !== undefined && started.current && readStoredAdConsent() !== "granted") {
-      // Unmounting next/script does not stop code that has already executed.
+    } else if (consent === "denied" && started.current && readStoredAdConsent() === "denied") {
+      // Unmounting next/script cannot stop executed code, but reloading would lose an unsaved choice.
       window.location.reload();
     }
   }, [consent]);
