@@ -127,7 +127,7 @@ describe("getTitleExtras", () => {
     const metadata = {
       tagline: "A long way from home", releaseDate: "2014-11-07", voteAverage: 8.1, voteCount: 3, imdbId: "tt0816692",
       status: "Released", originalTitle: "Interstellar", studios: ["Syncopy"], countries: ["US"],
-      languages: ["English"], budget: 165000000, revenue: 700000000, creators: [],
+      languages: ["English"], budget: 165000000, revenue: 700000000, creators: [], runtime: 169,
     };
     const fullCast = [{ id: 1, name: "Matthew", character: "Cooper", profilePath: null }];
     const crew = [{ role: "Director", people: [{ id: 2, name: "Christopher Nolan" }] }];
@@ -139,9 +139,20 @@ describe("getTitleExtras", () => {
     expect(creditsMock).toHaveBeenCalledExactlyOnceWith(157336, "movie");
   });
 
+  it("provides live runtime for a title whose stored runtime is missing", async () => {
+    titleMock.findUnique.mockResolvedValueOnce(row({ runtime: null }));
+    detailsMock.mockResolvedValueOnce({ runtime: 139 });
+    creditsMock.mockResolvedValueOnce({ cast: [], crew: [] });
+
+    const base = (await resolveBaseTitle("row-cuid"))!;
+    expect(base.runtime).toBeNull();
+    expect(await getTitleExtras(base.tmdbId, base.mediaType)).toMatchObject({ runtime: 139 });
+  });
+
   it("returns empty extras without calling TMDB when disabled", async () => {
     expect(await getTitleExtras(157336, "MOVIE", { tmdb: false })).toMatchObject({
       tagline: null, releaseDate: null, voteAverage: null, voteCount: 0, studios: [], cast: [], crew: [],
+      runtime: null,
     });
     expect(detailsMock).not.toHaveBeenCalled();
     expect(creditsMock).not.toHaveBeenCalled();
@@ -151,6 +162,6 @@ describe("getTitleExtras", () => {
     detailsMock.mockRejectedValueOnce(new Error("TMDB unavailable"));
     const cast = [{ id: 1, name: "A", character: "B", profilePath: null }];
     creditsMock.mockResolvedValueOnce({ fullCast: cast });
-    expect(await getTitleExtras(157336, "MOVIE")).toMatchObject({ tagline: null, voteAverage: null, voteCount: 0, cast, crew: [] });
+    expect(await getTitleExtras(157336, "MOVIE")).toMatchObject({ tagline: null, voteAverage: null, voteCount: 0, cast, crew: [], runtime: null });
   });
 });

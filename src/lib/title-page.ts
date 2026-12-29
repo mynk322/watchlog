@@ -35,7 +35,7 @@ type Credits = Awaited<ReturnType<typeof getTitleCredits>>;
 
 export interface TitleExtras extends Pick<Details,
   "tagline" | "releaseDate" | "voteCount" | "imdbId" | "status" | "originalTitle" | "studios" |
-  "countries" | "languages" | "budget" | "revenue" | "creators"
+  "countries" | "languages" | "budget" | "revenue" | "creators" | "runtime"
 > {
   voteAverage: number | null;
   cast: Credits["fullCast"];
@@ -57,6 +57,7 @@ function titleExtras(details?: Details, credits?: Credits): TitleExtras {
     budget: details?.budget ?? null,
     revenue: details?.revenue ?? null,
     creators: details?.creators ?? [],
+    runtime: details?.runtime ?? null,
     cast: credits?.fullCast ?? credits?.cast ?? [],
     crew: credits?.crew ?? [],
   };
