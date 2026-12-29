@@ -63,7 +63,7 @@ export function listSlug(name: string): string {
   return cleaned || "movie-list";
 }
 
-function toBase64Url(text: string): string {
+export function toBase64Url(text: string): string {
   const bytes = new TextEncoder().encode(text);
   let binary = "";
   for (let i = 0; i < bytes.length; i++) {
@@ -72,7 +72,7 @@ function toBase64Url(text: string): string {
   return btoa(binary).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
 }
 
-function fromBase64Url(token: string): string {
+export function fromBase64Url(token: string): string {
   const padded = token.replaceAll("-", "+").replaceAll("_", "/") + "=".repeat((4 - (token.length % 4)) % 4);
   const binary = atob(padded);
   const bytes = new Uint8Array(binary.length);

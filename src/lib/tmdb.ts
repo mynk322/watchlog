@@ -325,7 +325,8 @@ interface RawCredits {
  */
 export async function getCredits(
   tmdbId: number,
-  mediaType: MediaType
+  mediaType: MediaType,
+  maxDirectors = 2
 ): Promise<{ cast: CastMember[]; directors: DirectorCredit[] }> {
   try {
     const data = await tmdbFetch<RawCredits>(`/${mediaType}/${tmdbId}/credits`);
@@ -338,7 +339,7 @@ export async function getCredits(
       mediaType === "movie"
         ? (data.crew ?? [])
             .filter((c) => c.job === "Director")
-            .slice(0, 2)
+            .slice(0, maxDirectors)
             .map((c) => ({ id: c.id, name: c.name, role: "Director" as const, profilePath: c.profile_path }))
         : [];
     return { cast, directors };
@@ -419,6 +420,25 @@ export function getDiscoveryCandidates() {
     return [...deduped.values()];
   });
   discoveryCache = { items, until: Date.now() + TRENDING_CACHE_TTL_MS };
+  return items;
+}
+
+const weeklyDrops = new Map<string, { until: number; items: Promise<(Omit<TmdbListItem, "mediaType"> & { mediaType: "MOVIE" })[]> }>();
+
+/** Digital releases in one country over the seven days ending on `day`, shared across callers for six hours. */
+export function getWeeklyDrops(country: string, day: string) {
+  const key = `${country}:${day}`;
+  const cached = weeklyDrops.get(key);
+  if (cached && cached.until > Date.now()) return cached.items;
+  const from = new Date(Date.parse(`${day}T00:00:00Z`) - 6 * 86_400_000).toISOString().slice(0, 10);
+  const items = tmdbFetch<{ results: RawSearchItem[] }>("/discover/movie", {
+    region: country, with_release_type: "4", "release_date.gte": from, "release_date.lte": day,
+    sort_by: "popularity.desc", include_adult: "false",
+  }).then(({ results }) => results.filter((row) => row.poster_path).slice(0, 10)
+    .map((row) => ({ ...normalizeItem(row, "movie"), mediaType: "MOVIE" as const })));
+  if (weeklyDrops.size >= 100) weeklyDrops.clear();
+  weeklyDrops.set(key, { items, until: Date.now() + 6 * 60 * 60 * 1000 });
+  items.catch(() => weeklyDrops.delete(key));
   return items;
 }
 
