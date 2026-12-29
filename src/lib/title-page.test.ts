@@ -106,4 +106,15 @@ describe("resolveBaseTitle", () => {
     creditsMock.mockRejectedValueOnce(new Error("TMDB request failed (404)"));
     expect(await resolveBaseTitle("tmdb-movie-999999999")).toBeNull();
   });
+
+  it("resolves a starter film without either account services or TMDB credentials", async () => {
+    expect(await resolveBaseTitle("tmdb-movie-157336", { database: false, tmdb: false })).toMatchObject({
+      id: "tmdb-movie-157336", title: "Interstellar", runtime: 169,
+    });
+    expect(await resolveBaseTitle("tmdb-movie-999999999", { database: false, tmdb: false })).toBeNull();
+    expect(await resolveBaseTitle("row-cuid", { database: false, tmdb: false })).toBeNull();
+    expect(titleMock.findUnique).not.toHaveBeenCalled();
+    expect(titleMock.findFirst).not.toHaveBeenCalled();
+    expect(detailsMock).not.toHaveBeenCalled();
+  });
 });

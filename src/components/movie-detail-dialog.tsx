@@ -7,7 +7,7 @@ import type { FilmPerson } from "@/lib/filmography";
 import { FilmPeople } from "./filmography";
 import { MovieArt } from "./movie-art";
 import { MovieDetailExtras } from "./movie-detail-extras";
-import { WatchAvailability } from "./streaming-provider";
+import { StreamingMovieNightButton, WatchAvailability } from "./streaming-provider";
 import { WatchLogControls } from "./watch-log-controls";
 
 interface MovieDetailProps {
@@ -64,6 +64,7 @@ function MovieDetailContent({ movie, saved, reason, onClose, onAction, onShare, 
           <div className="dialog-primary-actions"><button className="primary-button" onClick={() => onAction(movie,"save")}>{saved ? <Check size={18}/> : <Bookmark size={18}/>} {saved ? "Saved to your library" : "Want to watch"}</button><button className="secondary-button" disabled={sharePending} aria-busy={sharePending} onClick={() => void share()} aria-label={`Share ${movie.title}`}>{sharePending ? <Loader2 size={18} className="animate-spin"/> : <Share2 size={18}/>}</button></div>
           {shareStatus && <p className="dialog-share-status" role="status">{shareStatus.message}</p>}
           {shareStatus?.manualUrl && <textarea ref={copyField} readOnly rows={3} value={shareStatus.manualUrl} aria-label="Film link to copy" className="taste-share-copy"/>}
+          {movie.mediaType === "MOVIE" && <StreamingMovieNightButton movie={movie}/>}
           {movie.mediaType === "MOVIE" && <FilmPeople movie={movie} onSelect={onPerson}/>}
           <WatchAvailability movie={movie} detailed/>
         </MovieDetailExtras>
